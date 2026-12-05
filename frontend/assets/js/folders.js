@@ -6,7 +6,7 @@ import { api } from "./api.js";
 import { forgetArt, thumb } from "./art.js";
 import { countLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
 import { $, badge, cap, dotIc, el, emptyState, folderKind, helpLink, icon, size, stagger, state } from "./core.js";
-import { PREFIX_LABEL, padCell, versionLabel } from "./library.js";
+import { padCell, prefixCell, versionLabel } from "./library.js";
 import { notice, proposalItems } from "./detail/autorun.js";
 import { autorunEditor } from "./detail/kv-form.js";
 import { currentFolder, folderState, init as initFolderDetail, openFolder, refreshFolder } from "./folder-detail.js";
@@ -14,7 +14,7 @@ import { closeMenu, filterDropdown } from "./menu.js";
 import { queued } from "./tasks.js";
 import { whenOf } from "./when.js";
 
-export const folders = { items: [], selected: new Set(), state: "", system: "",
+export const folders = { items: [], selected: new Set(), state: "", system: "", type: "", pad: "",
   layout: "list", sort: { key: "folder", dir: 1 } };
 
 export async function loadFolders() {
@@ -33,10 +33,24 @@ export async function loadFolders() {
   refreshFolder(folders.items);
 }
 
+// Filtres Prefix et Manette, comme dans Images (mêmes choix, mêmes icônes) : [valeur, icône, ton, libellé]
+const FOLDER_FILTERS = [
+  { key: "type", label: "Prefix", all: "Tous les prefix", options: [["wine", "windows", "t-accent", "wine"], ["wine_proton", "atom", "t-violet", "proton"], ["game_only", "app", "t-neutral", "aucun"]] },
+  { key: "pad", label: "Manette", all: "Toutes les manettes", options: [["hidraw", "dualsense", "t-violet", "DualSense"], ["xinput", "xbox", "t-off", "Xbox"]] },
+];
+
+// Un dossier correspond-il à la valeur d'un filtre ? Même prefix que sa colonne (kindCell) et même manette que Images
+function folderMatches(f, key, value) {
+  if (!value) return true;
+  const lib = libOf(f);
+  if (key === "type") return value === "game_only" ? f.kind === "pc" : f.kind !== "pc" && (value === "wine_proton") === (lib?.type === "wine_proton");
+  return (value === "hidraw") === (lib?.hidraw === true);
+}
+
 function visibleFolders() {
   const q = $("g-search").value.trim().toLowerCase(), { system, state: st } = folders;
   return folders.items.filter((f) => (!q || f.folder.toLowerCase().includes(q)) && (!system || f.system === system)
-    && (!st || folderState(f).key === st))
+    && (!st || folderState(f).key === st) && FOLDER_FILTERS.every(({ key }) => folderMatches(f, key, folders[key])))
     .sort((a, b) => a.folder.localeCompare(b.folder, "fr", { numeric: true, sensitivity: "base" }));
 }
 
@@ -46,11 +60,10 @@ function folderStatus(f) {
   return [s.label, s.cls, s.rank];
 }
 
+// Colonne Contenu : seulement la présence de l'autorun (terminal, violet si présent)
 function folderProfile(f) {
   return el("div", { className: "profile" },
-    f.task ? dotIc("clock", "t-accent", f.task === "running" ? "Compression en cours" : "Compression en attente") : null,
-    dotIc("terminal", f.has_autorun ? "t-violet" : "t-accent", f.has_autorun ? "autorun.cmd présent" : "Sans autorun : il sera proposé"),
-    dotIc("layers", f.image_exists ? "t-violet" : "t-off", f.image_exists ? "Image .wsquashfs déjà présente" : "Pas encore d'image"));
+    dotIc("terminal", f.has_autorun ? "t-violet" : "t-accent", f.has_autorun ? "autorun.cmd présent" : "Sans autorun : il sera proposé"));
 }
 
 // Illustration du dossier : galerie (aperçu) ; après écriture, la vignette est relue
@@ -110,51 +123,45 @@ let listSig = null;      // filtre, système, recherche et tri : les lignes entr
 // Ligne de bibliothèque du dossier (même identifiant) : taille, version, préfixe, sauvegardes, manette
 const libOf = (f) => state.byId?.get(f.id);
 
-// Préfixe du dossier : `.pc` = jeu lancé tel quel ; `.wine` = prefix de travail, à empaqueter
+// Prefix du dossier, comme dans Images : `.pc` = jeu lancé tel quel (aucun) ; `.wine` = prefix intégré (logo Windows,
+// atome pour Proton), dossier de travail à empaqueter. Pas d'icône de contenu (autorun, image) ici : elles sont dans Contenu.
 function kindCell(f, lib) {
   const pc = f.kind === "pc";
-  return el("span", { className: `prefix c-prefix${pc ? " none" : ""}`, title: pc ? `${f.folder} : jeu en dossier, lancé tel quel` : `${f.folder} : prefix de travail, à empaqueter` },
-    dotIc(pc ? "terminal" : "cpu", pc ? "t-violet" : "t-accent", pc ? "Dossier .pc" : "Dossier .wine"),
-    el("span", { textContent: pc ? "Aucun" : (PREFIX_LABEL[lib?.type] || "Wine") }));
+  const type = pc ? "game_only" : lib?.type === "wine_proton" ? "wine_proton" : "wine_batocera";
+  return prefixCell(type, pc ? `${f.folder} : jeu en dossier, lancé tel quel` : `${f.folder} : prefix intégré, dossier de travail à empaqueter`);
 }
 
 function renderFolderList(visible) {
   const { key, dir } = folders.sort;
-  const sig = JSON.stringify([folders.state, folders.system, folders.sort, $("g-search").value.trim()]);
+  const sig = JSON.stringify([folders.state, folders.system, folders.type, folders.pad, folders.sort, $("g-search").value.trim()]);
   const enter = sig !== listSig;
   listSig = sig;
-  const text = (f) => key === "system" ? `${f.system || ""} ${f.folder}` : f.folder;
-  const byName = (a, b) => text(a).localeCompare(text(b), "fr", { numeric: true, sensitivity: "base" });
+  const byName = (a, b) => a.folder.localeCompare(b.folder, "fr", { numeric: true, sensitivity: "base" });
   const sizeOf = (f) => libOf(f)?.size || 0;
   const rows = [...visible].sort((a, b) => {
-    if (key === "state") return (folderStatus(a)[2] - folderStatus(b)[2]) * dir || byName(a, b);
     if (key === "size") return (sizeOf(a) - sizeOf(b)) * dir || byName(a, b);
     return byName(a, b) * dir;
   });
   const all = selectAllBox(rows.map((f) => f.id), folders.selected, renderFolders);
   const sortBtn = sortHeader(folders.sort, (sort) => { folders.sort = sort; renderFolders(); });
-  // Mêmes colonnes et même ordre que Images (Jeu, Manette, Taille, Prefix, Sauveg., État, Réglages), plus Système
-  $("g-thead").replaceChildren(all, sortBtn("folder", "Dossier"), sortBtn("system", "Système", "c-system"),
+  // Mêmes colonnes et même ordre que Images (Jeu, Manette, Taille, Prefix, Sauveg.), plus Contenu (autorun)
+  $("g-thead").replaceChildren(all, sortBtn("folder", "Dossier"),
     el("span", { className: "c-pad", textContent: "Manette" }), sortBtn("size", "Taille", "r"),
     el("span", { className: "c-prefix", textContent: "Prefix" }), el("span", { className: "c-saves", textContent: "Sauveg." }),
-    sortBtn("state", "État", "c-state"), el("span", { className: "c-profile", textContent: "Contenu", title: "autorun.cmd, image .wsquashfs" }));
+    el("span", { className: "c-profile", textContent: "Contenu", title: "autorun.cmd" }));
   $("g-list-rows").replaceChildren(...stagger(rows.map((f) => {
-    const selected = folders.selected.has(f.id), [label, cls] = folderStatus(f);
+    const selected = folders.selected.has(f.id);
     const current = currentFolder() === f.id;
     const lib = libOf(f);
     const row = el("div", { className: `grow item${selected ? " selected" : ""}${current ? " current" : ""}${enter ? " enter" : ""}` },
       folderBox(f),
       el("div", { className: "iname" }, openable(thumb(f, "thumb", "folder"), f),
         el("div", { className: "t" }, el("span", { className: "n", textContent: f.name, title: f.folder }),
-          versionLabel(lib || {}),
-          el("button", { type: "button", className: "linklike", textContent: "Illustration…",
-            onclick: (event) => { event.stopPropagation(); coverOf(f); } }))),
-      el("span", { className: "c-system", textContent: cap(f.system) || "—" }),
+          versionLabel(lib || {}))),
       padCell(lib || {}),
       el("span", { className: "gsize", textContent: lib ? size(lib.size) : "—" }),
       kindCell(f, lib),
       el("span", { className: "gsize c-saves", textContent: lib?.saves_present ? size(lib.saves_size) : "" }),
-      el("span", { className: `state ${cls} c-state`, textContent: label, title: label }),
       folderProfile(f));
     row.onclick = () => openFolder(f).then(renderFolders);
     return row;
@@ -167,12 +174,24 @@ function renderFolderList(visible) {
 function renderFolders() {
   const systems = [...new Set(folders.items.map((f) => f.system).filter(Boolean))].sort();
   if (folders.system && !systems.includes(folders.system)) folders.system = "";
-  // Filtre Système : liste déroulante comme Images et Sauvegardes (seulement s'il y a plusieurs systèmes)
+  // Filtres (listes déroulantes comme Images) : Système (s'il y a plusieurs systèmes), puis Prefix et Manette.
+  // Seuls les choix utiles sont proposés : au moins un dossier, mais pas tous (le choix en cours reste affiché)
   closeMenu();
-  $("g-system").hidden = systems.length < 2;
-  $("g-system").replaceChildren(filterDropdown({ label: "Système", all: "Tous les systèmes", total: folders.items.length,
+  const allCount = folders.items.length;
+  const dropdowns = [];
+  if (systems.length > 1) dropdowns.push(filterDropdown({ label: "Système", all: "Tous les systèmes", total: allCount,
     options: systems.map((v) => [v, null, "", cap(v), folders.items.filter((f) => f.system === v).length]), value: folders.system,
     onChoose: (value) => { folders.system = value; renderFolders(); } }));
+  for (const def of FOLDER_FILTERS) {
+    const options = def.options.map((o) => [...o, folders.items.filter((f) => folderMatches(f, def.key, o[0])).length])
+      .filter((o) => o[0] === folders[def.key] || (o[4] > 0 && o[4] < allCount));
+    if (!options.some(([v]) => v === folders[def.key])) folders[def.key] = "";
+    if (!options.length) continue;
+    dropdowns.push(filterDropdown({ ...def, total: allCount, options, value: folders[def.key],
+      onChoose: (value) => { folders[def.key] = value; renderFolders(); } }));
+  }
+  $("g-system").hidden = !dropdowns.length;
+  $("g-system").replaceChildren(...dropdowns);
   renderFolderTodo();
   const visible = visibleFolders(), list = folders.layout === "list", total = folders.items.length;
   $("g-title").textContent = plural(total, FOLDERS);

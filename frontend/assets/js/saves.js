@@ -57,9 +57,9 @@ const sheet = () => panel ??= detailPanel($("saves-main"), $("sv-detail"));
 
 let paintLayout = () => {};      // posé par init : bascule liste / jaquettes
 
-export const OS_ICONS = ["linux", "steamos", "steambox", "batocera"];   // icônes choisissables d'un client
+export const OS_ICONS = ["linux", "steamos", "steambox", "steamdeck", "batocera"];   // icônes choisissables d'un client
 
-export const OS_LABELS = { linux: "Linux", steamos: "SteamOS", steambox: "SteamBox", batocera: "Batocera" };
+export const OS_LABELS = { linux: "Linux", steamos: "SteamOS", steambox: "SteamBox", steamdeck: "Steam Deck", batocera: "Batocera" };
 
 export const sv = {
   machines: [],          // clients joints à leur état (kind, removable, ok, games, message)

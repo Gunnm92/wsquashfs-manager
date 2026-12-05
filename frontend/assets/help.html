@@ -70,7 +70,7 @@
     <ul data-f>
       <li><b>Recherche</b> sur le nom, la commande, la version. <b>Filtres</b> : Système, Prefix, Runner, Manette, Extras (touches clavier, relais fakeping). Pour voir les images d'un client, le choisir dans l'en-tête (« Client affiché ») : la liste, son titre et sa taille ne montrent alors que ses images. Si ce client est hors ligne, la liste complète reste affichée avec un bandeau.</li>
       <li><b>Pastilles « À traiter »</b> (seulement celles dont le compteur n'est pas nul) : <i>sans version</i>, <i>surcharge à inscrire</i>, <i>ancienne version à supprimer ou restaurer</i>, <i>en cours</i>, <i>sans autorun</i>, <i>tâche en échec</i>. Elles comptent les images du client choisi.</li>
-      <li><b>Colonnes</b> de la liste : <b>Jeu</b> (avec la version), <b>Prefix</b> (Wine, Proton, Aucun), <b>Réglages</b> (pastilles : DualSense, runner custom ou intégré, touches clavier, relais fakeping, surcharge en attente), <b>Taille</b>, <b>Sauveg.</b> (taille des sauvegardes), <b>État</b>. Un clic sur un en-tête trie.</li>
+      <li><b>Colonnes</b> de la liste : <b>Jeu</b> (avec la version), <b>Prefix</b> (logo seul : Windows pour Wine, atome pour Proton, application pour un jeu seul ; le nom est en infobulle), <b>Réglages</b> (pastilles : DualSense, runner custom ou intégré, touches clavier, relais fakeping, surcharge en attente), <b>Taille</b>, <b>Sauveg.</b> (taille des sauvegardes), <b>État</b>. Un clic sur un en-tête trie.</li>
       <li><b>Affichage</b> : liste ou jaquettes (boutons à droite de la barre de recherche).</li>
       <li><b>Sélection</b> : cocher une ou plusieurs images. La barre du bas propose Autorun (pour toutes), Fichiers et registre, Vérifier, Illustration (ajouter, ou remplacer), supprimer les anciennes versions (.old), inscrire les surcharges, réinitialiser les sauvegardes, Installer sur… / Désinstaller de… (mode Connecté).</li>
     </ul>
@@ -103,7 +103,7 @@
 
     <h2>Dossiers</h2>
     <ul data-f>
-      <li>Les dossiers de jeux à compresser, avec leur <b>système</b> et leur <b>contenu</b> (<code>autorun.cmd</code>, image <code>.wsquashfs</code>).</li>
+      <li>Les dossiers de jeux à compresser, avec leur <b>prefix</b> (logo) et leur <b>contenu</b> : l'icône de terminal indique la présence d'un <code>autorun.cmd</code>.</li>
       <li><b>État</b> : <i>À faire</i> (pas d'autorun), <i>À traiter</i> (autorun présent, prêt à compresser), <i>En attente</i> et <i>En cours</i> (compression), <i>Fait</i> (image créée). Pastilles de filtre : à faire, à traiter, faits.</li>
       <li><b>Analyser et compresser…</b> (après sélection) : chaque dossier reçoit un autorun proposé et justifié, modifiable, puis l'image est créée. Options : renommer <code>.pc</code> en <code>.wine</code>, supprimer le dossier après vérification (jamais avant).</li>
       <li><b>Supprimer les dossiers déjà compressés</b> : seulement ceux dont l'image existe, vérifiée avant.</li>
@@ -287,7 +287,7 @@
   <!-- ============================================================ Prefix des images -->
   <section class="hpage" data-page="types" id="h-types" hidden>
     <h1>Prefix des images</h1>
-    <p class="lead">Le prefix d'une image dépend de ce qui se trouve à sa racine. Il décide du runner utilisé par défaut. La colonne <b>Prefix</b> de la liste (et son filtre) affiche Wine, Proton ou Aucun.</p>
+    <p class="lead">Le prefix d'une image dépend de ce qui se trouve à sa racine. Il décide du runner utilisé par défaut. La colonne <b>Prefix</b> de la liste (et son filtre) affiche le logo : Windows pour Wine, atome pour Proton, application pour un jeu seul (le nom est en infobulle).</p>
 
     <div class="htable" id="h-summary" data-f>
       <table>

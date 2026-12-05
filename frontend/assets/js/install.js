@@ -95,6 +95,13 @@ export function instPins(i) {
     ...ids.map((id) => icon(machineIcon(id), "sm")));
 }
 
+// Colonne Clients de la liste : les logos seuls (nom de chaque client en infobulle) ; vide si installée nulle part
+export function instCell(i) {
+  const ids = isWsq(i) ? installedOn(imageFile(i)) : [];
+  return el("span", { className: "c-inst", title: ids.length ? `Installée sur : ${ids.map(machineNameOf).join(", ")}` : "" },
+    ...ids.map((id) => el("span", { className: "inst-logo", role: "img", ariaLabel: machineNameOf(id) }, icon(machineIcon(id), "sm"))));
+}
+
 // Fiche : état d'une image .wsquashfs sur les clients, et boutons
 export function renderInstBox() {
   const i = state.current, box = $("d-inst");

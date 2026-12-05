@@ -234,7 +234,7 @@ def save_game_host(settings: Settings, values: dict) -> None:
 
 
 SAVES_MACHINE_FIELDS = ("id", "name", "url", "token", "pem")
-ICONS = ("linux", "steamos", "steambox", "batocera")     # icônes des clients de la synchronisation des sauvegardes
+ICONS = ("linux", "steamos", "steambox", "steamdeck", "batocera")     # icônes des clients de la synchronisation des sauvegardes
 _saves_lock = threading.Lock()      # lectures-écritures de config.json pour le manager de sauvegardes
 
 

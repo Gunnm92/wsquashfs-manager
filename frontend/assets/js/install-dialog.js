@@ -9,7 +9,7 @@ import { refreshTasks } from "./tasks.js";
 
 const DLG_INST = { install: "dlg-install", uninstall: "dlg-uninstall" };
 
-function openInstall(images) {
+export function openInstall(images) {
   const todo = images.filter(isWsq);
   if (!todo.length) { toast("Seules les images .wsquashfs s'installent", "alert", true); return; }
   instDialog.current = { mode: "install", images: todo, skipped: images.length - todo.length, picked: null, edit: null, busy: false };

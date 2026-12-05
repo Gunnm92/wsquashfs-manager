@@ -15,6 +15,12 @@ depuis l'API Iconify (sans dépendance). Parcourir les jeux : https://icon-sets.
 - **Lucide** (ISC), **Tabler** (MIT) pour les clients, les manettes, l'essai et la
   reconstruction : fixes, le script ajoute `pathLength="1"` à leurs traits et la CSS les dessine au survol.
   **MingCute** (Apache 2.0, Linux) et **RemixIcon** (Apache 2.0, PlayStation) sont en formes pleines : pas de dessin du trait.
+- Les icônes peuvent avoir leur propre viewBox (gardée dans « vb ») ; un logo qui porte ses couleurs (Tux) est
+  marqué « color » : ni trait dessiné ni teinte au survol. Windows est teinté en CSS (`css/aicons.css`) ; Steam et SteamOS gardent leurs couleurs officielles (`iconify/steam.svg`, `iconify/steamos.svg`, lus par `local_icon`) :
+  le logo officiel de Steam (dégradé bleu nuit) disparaît sur le fond sombre.
+- `iconify/` (ignoré par git) rassemble les icônes repérées à la main sur icon-sets.iconify.design ; le nom de
+  fichier `jeu--icone.svg` donne l'identifiant `jeu:icone` à mettre dans `ICONS`. Attention : « proton » y est
+  le logo de Proton AG (Proton Mail), pas celui de Proton (Valve) : l'atome reste l'icône de Proton.
 
 ## 2. Flux 2 Klein : `build_icons.py` → `aicons-data.js`
 

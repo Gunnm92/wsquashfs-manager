@@ -1,7 +1,8 @@
 // aicons.js — Icônes animées du manager : actions, interface, clients et manettes.
 // - Jeux libres via Iconify (aicons-iconify.js, tools/icons/iconify.py) : line-md, animées en SMIL (le trait
 //   se dessine), figées dessinées au repos et rejouées au survol ; variante en boucle pendant le travail.
-//   Lucide, Tabler, Iconoir : fixes, leur trait se dessine au survol (css/aicons.css, .aico-draw).
+//   Jeux au trait (Lucide, Tabler, Iconoir…) : fixes, leur trait se dessine au survol (css/aicons.css, .aico-draw).
+//   Logos en couleur (Tux) : .aico-color, gardent leurs couleurs.
 // - Flux 2 Klein (aicons-data.js, tools/icons/build_icons.py) pour ce qui n'existe pas ailleurs (console SteamOS),
 //   découpées en parties nommées animées en CSS.
 
@@ -14,10 +15,10 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 // là, l'icône n'est qu'une information
 const TRIGGER = 'button, a, [role^="menuitem"], .mcard, .dd-btn, .dot-ic, .st-pad';
 
-const svgOf = (name, cls, extra = "") => {
+const svgOf = (name, cls, extra = "", vb = "0 0 24 24") => {
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("class", `ico aico aico-${name}${extra} ${cls}`.trim());
-  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("viewBox", vb);
   svg.setAttribute("aria-hidden", "true");
   svg.dataset.aico = name;
   return svg;
@@ -45,9 +46,11 @@ const ownIds = (body) => {
 export function aicon(name, cls = "") {
   const set = ICONIFY[name];
   if (set) {
-    const svg = svgOf(name, cls, set.draw ? " aico-set aico-draw" : " aico-set aico-smil");
+    const smil = set.src.startsWith("line-md:");
+    const kind = set.draw ? " aico-draw" : smil ? " aico-smil" : set.color ? " aico-color" : "";
+    const svg = svgOf(name, cls, ` aico-set${kind}`, set.vb);
     svg.innerHTML = ownIds(set.body);
-    if (!set.draw) settle(svg);
+    if (smil) settle(svg);
     return svg;
   }
   const parts = AICONS[name];

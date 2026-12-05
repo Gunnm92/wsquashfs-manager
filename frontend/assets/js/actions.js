@@ -1,6 +1,8 @@
 // actions.js — Vérification, essai et sauvegardes de la fiche, info-bulle.
 
 import { openCover, openCoverLot } from "./art-choice.js";
+import { openInstall } from "./install-dialog.js";
+import { isWsq } from "./install.js";
 import { api } from "./api.js";
 import { $, el, helpLink, icon, setUnavailable, size, state, storage, toast, withBusy } from "./core.js";
 import { notice } from "./detail/autorun.js";
@@ -40,14 +42,6 @@ async function runTrial(duration) {
     await api(`/api/image/trial?id=${encodeURIComponent(state.current.id)}`, { method: "POST", body: { duration, when: "now" } });
     queued("Lancement d'essai ajouté à la file");
   } catch (error) { alert(error.message); }
-}
-
-const hasCover = () => $("d-cover").classList.contains("embedded");
-
-// Illustration de la fiche : l'aperçu (art-choice.js) décide, rien n'est lancé directement
-function coverItem() {
-  const i = state.current;
-  return menuItem(hasCover() ? "Remplacer l'illustration" : "Ajouter l'illustration", "image", () => openCover(i));
 }
 
 // Action sur un jeu de la fiche (save, sync) : résultat par jeu dans un toast.
@@ -137,11 +131,11 @@ export function init() {
   $("d-cover-menu").onclick = () => openCover(state.current);
   $("d-more").onclick = () => {
     const i = state.current;
-    // Un dossier de jeu n'a ni nouvelle version, ni ancienne version (.old), ni illustration à reconstruire
+    // Un dossier de jeu n'a ni nouvelle version, ni ancienne version (.old). L'illustration se change par le badge
+    // de la jaquette, pas ici. Installer : une image .wsquashfs, en mode connecté (clients associés)
     const imageOnly = isDossier(i) ? [] : [
+      ...(connected() && isWsq(i) ? [menuItem("Installer sur…", "install", () => openInstall([i]))] : []),
       menuItem("Nouvelle version…", "upload", () => showTab("version")),
-      el("div", { className: "dd-sub", textContent: "Illustration" }),
-      coverItem(),
       setUnavailable(menuItem("Supprimer l'ancienne version", "archive-x", () => oldAction("validate", `Supprimer définitivement l'ancienne version de « ${i.name} » (.old) ?`)), i.has_old ? "" : NO_OLD),
       setUnavailable(menuItem("Restaurer l'ancienne version", "undo", () => oldAction("restore", "Remettre l'ancienne version à la place de l'image actuelle (.old) ? La reconstruction sera perdue.")), i.has_old ? "" : NO_OLD),
     ];

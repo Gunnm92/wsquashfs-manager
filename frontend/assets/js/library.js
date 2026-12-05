@@ -6,7 +6,7 @@ import { countLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, 
 import { $, bigSize, cap, dotIc, el, emptyState, icon, size, stagger, state, toast } from "./core.js";
 import { markCurrent, openDetail, renderDetailHeader } from "./detail/detail.js";
 import { chosenClient, paintRefreshAgo } from "./header.js";
-import { gamesOf, imageFile, inst, instPins, machineOf } from "./install.js";
+import { gamesOf, imageFile, inst, instCell, instPins, machineOf } from "./install.js";
 import { closeMenu, filterDropdown } from "./menu.js";
 import { applyMode } from "./mode.js";
 import { paintSelectionActions } from "./selbar.js";
@@ -21,7 +21,7 @@ const TYPE_DETAIL = { wine_batocera: "prefix Batocera (system.reg)", wine_proton
 
 const typeLong = (t) => TYPE_DETAIL[t] ? `${TYPES[t]} — ${TYPE_DETAIL[t]}` : (TYPES[t] || t);
 
-const TYPE_LOOK = { wine_batocera: ["wine", "t-accent"], wine_other: ["wine", "t-neutral"], wine_proton: ["atom", "t-violet"],
+const TYPE_LOOK = { wine_batocera: ["windows", "t-accent"], wine_other: ["windows", "t-neutral"], wine_proton: ["atom", "t-violet"],
   game_only: ["app", "t-neutral"], unknown: ["alert", "t-err"] };
 
 export const STATES = { ok: ["Prêt", "Image saine"], in_use: ["En cours", "Jeu lancé : aucune reconstruction possible"],
@@ -31,9 +31,9 @@ export const STATES = { ok: ["Prêt", "Image saine"], in_use: ["En cours", "Jeu 
 // même icône, de la même couleur, que dans la colonne « Prefix et réglages ».
 // Le client se choisit dans l'en-tête (il filtre la liste, voir scopeOf).
 const FILTERS = [
-  { key: "kind", label: "Type", all: "Images et dossiers", options: () => [["image", "layers", "", "images"], ["folder", "folder", "t-accent", "dossiers de jeu"]] },
+  { key: "kind", label: "Type", all: "Images et dossiers", options: () => [["image", "cartridge", "", "images"], ["folder", "folder", "t-accent", "dossiers de jeu"]] },
   { key: "system", label: "Système", all: "Tous les systèmes", options: () => [...new Set(state.items.map((i) => i.system).filter(Boolean))].sort().map((v) => [v, null, "", cap(v)]) },
-  { key: "type", label: "Prefix", all: "Tous les prefix", options: () => [["wine", "wine", "t-accent", "wine"], ["wine_proton", "atom", "t-violet", "proton"], ["game_only", "app", "t-neutral", "aucun"]] },
+  { key: "type", label: "Prefix", all: "Tous les prefix", options: () => [["wine", "windows", "t-accent", "wine"], ["wine_proton", "atom", "t-violet", "proton"], ["game_only", "app", "t-neutral", "aucun"]] },
   { key: "runner", label: "Runner", all: "Tous les runners", options: () => [["default", null, "", "aucun"], ["custom", "cpu", "t-accent", "custom"], ["joined", "clip", "t-accent", "intégré"]] },
   { key: "pad", label: "Manette", all: "Toutes les manettes", options: () => [["hidraw", "dualsense", "t-violet", "DualSense"], ["xinput", "xbox", "t-off", "Xbox"]] },
   { key: "extra", label: "Extras", all: "Tous", options: () => [["keys", "keyboard", "t-neutral", "Touches clavier"], ["fakeping", "wifi", "t-neutral", "Relais fakeping"]] },
@@ -276,9 +276,11 @@ export function renderLibrary() {
   } else {
     const all = selectAllBox(visible.map((i) => i.id), state.selected, renderLibrary);
     const sortBtn = sortHeader(state.sort, (sort) => { state.sort = sort; renderLibrary(); });
-    // Ordre des colonnes : Jeu, puis Manette, Taille, Prefix, Sauvegardes, État, Réglages (comme Dossiers)
+    // Ordre des colonnes : Jeu, puis Manette, Taille, Prefix, Clients, Sauvegardes, État, Réglages (comme Dossiers, sans
+    // Clients). Alignement : icônes seules au centre (Manette, Clients), nombres à droite, texte et pastilles à gauche
     $("thead").replaceChildren(all, sortBtn("name", "Jeu"), el("span", { className: "c-pad", textContent: "Manette" }),
       sortBtn("size", "Taille", "r"), el("span", { className: "c-prefix", textContent: "Prefix" }),
+      el("span", { className: "c-inst", textContent: "Clients", title: "Clients où l'image est installée" }),
       sortBtn("saves_size", "Sauveg.", "r c-saves"), sortBtn("state", "État", "c-state"),
       el("span", { className: "c-profile", textContent: "Réglages" }));
     $("rows").replaceChildren(...stagger(visible.map((i) => listRow(i, enter))));
@@ -289,17 +291,26 @@ export function renderLibrary() {
   renderSelection();
 }
 
-// Une ligne de la liste : case, jaquette et nom (version), préfixe, taille, sauvegardes, état, manette, réglages actifs
-export const PREFIX_LABEL = { wine_batocera: "Wine", wine_other: "Wine", wine_proton: "Proton", game_only: "Aucun", unknown: "Inconnu" };
+// Une ligne de la liste : case, jaquette et nom (version), manette, taille, prefix, clients, sauvegardes, état, réglages actifs
+
+// Prefix : logo seul (Windows pour un prefix Wine, atome pour Proton, application pour un jeu seul) ; le nom est en infobulle
+const PREFIX_ICON = { wine_batocera: "windows", wine_other: "windows", wine_proton: "atom", game_only: "app", unknown: "alert" };
+
+export function prefixCell(type, title = `Prefix : ${typeLong(type)}`) {
+  const name = PREFIX_ICON[type];
+  return el("span", { className: `prefix c-prefix${type === "game_only" ? " none" : ""}`, title, role: "img", ariaLabel: title },
+    name ? icon(name, "sm") : el("span", { className: "ico-gap" }));
+}
 
 function listRow(i, enter) {
   const row = el("div", { className: `grow item${state.selected.has(i.id) ? " selected" : ""}${enter ? " enter" : ""}` },
     selectBox(i),
     el("div", { className: "iname" }, thumb(i), el("div", { className: "t" },
-      el("span", { className: "n", textContent: i.name, title: i.name }), versionLabel(i), kindFlag(i), instPins(i))),
+      el("span", { className: "n", textContent: i.name, title: i.name }), versionLabel(i), kindFlag(i))),
     padCell(i),
     el("span", { className: "gsize", textContent: size(i.size) }),
-    el("span", { className: `prefix c-prefix${i.type === "game_only" ? " none" : ""}`, textContent: PREFIX_LABEL[i.type] || "Inconnu" }),
+    prefixCell(i.type),
+    instCell(i),
     el("span", { className: "gsize c-saves", textContent: i.saves_present ? size(i.saves_size) : "" }),
     listState(i),
     listFlags(i));

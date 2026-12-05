@@ -21,8 +21,10 @@
   :is(button, a, [role^="menuitem"], .mcard, .dd-btn, .dot-ic, .st-pad):is(:hover, :focus-visible) {
     /* Icônes fixes : le trait se dessine, comme les icônes line-md (rejouées par aicons.js) */
     & .aico-draw [pathLength] { stroke-dasharray: 1; animation: aico-trace .5s var(--ease-out); }
-    /* Console SteamOS (Flux) : bascule */
-    & .aico-steamos { transform: rotate(-9deg); }
+    /* Logos officiels en couleur (Steam, SteamOS) : une animation au survol, sans trait à dessiner */
+    & .aico-linux { animation: aico-wobble .7s var(--ease-out); }
+    & .aico-steambox { animation: aico-wobble .7s var(--ease-out); }
+    & .aico-steamos { animation: aico-turn .9s var(--ease-out); }
   }
 }
 
@@ -32,11 +34,15 @@
   & .aico-set { color: var(--accent); }
   & :is(.aico-tasks, .aico-shield) { color: var(--ok); }
   & .aico-trash { color: var(--err); }
-  & .aico-steamos .p-screen { fill: var(--accent); }
-  & .aico-steamos .p-stick { fill: var(--accent2); }
 }
-/* Fin d'une tâche : la coche des Tâches se redessine en vert (aicons.playIcons) */
+/* Fin d'une tâche : la coche des Tâches se redessine en vert */
 .just-done .aico-tasks { color: var(--ok); }
+@media (prefers-reduced-motion: no-preference) {
+  .just-done .aico-tasks [pathLength] { stroke-dasharray: 1; animation: aico-trace .6s var(--ease-out); }
+}
+/* Logos de marque en couleur au repos, sans teinte au survol : Tux porte les siennes, Windows en bleu.
+   Steam et SteamOS gardent les couleurs de leur logo officiel. */
+.aico-windows, :is(button, a, [role^="menuitem"], .mcard, .dd-btn, .dot-ic, .st-pad):is(:hover, :focus-visible) .aico-windows { color: #3a96dd; }
 /* Client en jeu : son icône passe au vert, à côté du point qui pulse */
 #client-seg button:has(.dot.playing) .aico { color: var(--ok); }
 
@@ -46,11 +52,14 @@
   .is-busy :is(.aico-shield, .aico-flask, .aico-hammer, .aico-save) { animation: aico-beat .9s var(--ease-out) infinite; }
 }
 
-/* Disque (images) : le CD tourne au survol, reste fixe quand l'onglet est sélectionné (comme les autres icônes) */
+/* Cartouche (images) : s'enfonce dans la console au survol, fixe quand l'onglet est sélectionné */
 @media (prefers-reduced-motion: no-preference) {
-  button:not(.on):is(:hover, :focus-visible) > .aico-disk { animation: aico-spin 1.6s linear infinite; }
+  button:not(.on):is(:hover, :focus-visible) > .aico-cartridge { animation: aico-insert .6s var(--ease-out); }
 }
 
 @keyframes aico-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes aico-wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 60% { transform: rotate(6deg); } }
+@keyframes aico-turn { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes aico-insert { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(-2px); } 70% { transform: translateY(2px); } }
 @keyframes aico-spin { to { transform: rotate(360deg); } }
 @keyframes aico-beat { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.12); } 55% { transform: scale(.97); } 75% { transform: scale(1.05); } }
