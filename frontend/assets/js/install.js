@@ -63,7 +63,7 @@ export async function loadInstall() {
   if (!connected()) return;
   const seq = ++inst.seq;
   inst.loading = true;
-  paintInstall();                 // spinner de la liste (client choisi) pendant la lecture
+  paintInstall();                 // liste, fiche et dialogue mis à jour pendant la lecture
   try {
     const status = await api("/api/install/status", { timeout: 60000 });
     if (seq !== inst.seq) return;

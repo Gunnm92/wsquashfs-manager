@@ -228,7 +228,7 @@ function selectBox(i) {
 
 let listSig = null;      // filtre, client, recherche, tri et présentation : les lignes entrent en cascade
 
-// Bandeau et pastille de chargement du client choisi (sous le titre, pas de liste vide trompeuse)
+// Bandeau du client choisi (sous le titre) : hors ligne ou état indisponible
 function paintScope(scope) {
   const note = $("lib-scope");
   const offline = scope?.status === "offline", error = scope?.status === "error";
@@ -236,7 +236,6 @@ function paintScope(scope) {
   note.replaceChildren(...(note.hidden ? [] : [icon("wifi"), el("div", { className: "body" }, el("span", {
     textContent: offline ? `${scope.client.name} est hors ligne : liste des images installées indisponible. La liste complète reste affichée.`
       : `État d'installation de ${scope.client.name} indisponible : la liste complète reste affichée.` }))]));
-  $("lib-busy").hidden = !scope || !(scope.status === "loading" || inst.loading);
 }
 
 export function renderLibrary() {
