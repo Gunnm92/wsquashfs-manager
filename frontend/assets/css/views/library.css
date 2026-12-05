@@ -7,6 +7,9 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 44
 /* Zone de message vide (récupération, erreur, statut) : elle ne compte pas dans l'espacement, l'en-tête et la
    barre d'outils restent à la même hauteur dans Images, Dossiers et Sauvegardes */
 .lib > div:empty { display: none; }
+/* Recherche et filtres en tête de liste, figés sous le bandeau pendant le défilement (Images, Dossiers, Sauvegardes) ;
+   le fond plein cache les lignes qui passent dessous, la marge négative garde l'espacement au repos */
+.lib:not(.cfg-page) > .toolbar { position: sticky; top: var(--top-h); z-index: 20; margin: -10px 0; padding: 10px 0; background: var(--bg); }
 .lib-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .lib-title { display: flex; align-items: baseline; gap: 10px; font-size: 26px; }
 .lib-size { font-size: 15px; font-weight: 600; letter-spacing: 0; color: var(--muted); }

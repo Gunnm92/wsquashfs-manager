@@ -420,7 +420,7 @@ export function paintSavesView() {
   $("s-error").replaceChildren(...(sv.error ? [notice("err", sv.error)] : []));
   $("s-empty").hidden = !none;
   $("s-body").hidden = !sv.loaded || none;
-  $("sv-head").hidden = $("s-body").hidden;
+  $("sv-head").hidden = $("sv-toolbar").hidden = $("s-body").hidden;
   if (!$("s-body").hidden) {
     paintSvList();
     paintStatus();

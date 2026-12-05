@@ -127,13 +127,6 @@
     <div id="recovery"></div>
     <div class="notice info lib-loading" id="lib-loading" role="status" hidden></div>
     <div class="notice info" id="lib-scope" role="status" hidden></div>
-    <div class="lib-head">
-      <h1 class="lib-title"><span id="lib-count"></span><span class="lib-size" id="lib-size"></span></h1>
-      <span class="spinner lib-busy" id="lib-busy" title="Lecture de l'état d'installation des clients" role="status" aria-label="Lecture de l'état d'installation des clients" hidden></span>
-      <span class="vsep" aria-hidden="true"></span>
-      <span class="todo-label" id="todo-label" hidden>À traiter</span>
-      <div class="todo" id="todo"></div>
-    </div>
     <div class="toolbar">
       <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="f-search" placeholder="Jeu, commande, version…"></label>
       <div class="filters" id="filters"></div>
@@ -145,7 +138,14 @@
         <button data-layout="grid" title="Jaquettes" aria-label="Jaquettes"><svg class="ico sm"><use href="#i-grid"/></svg></button>
       </div>
     </div>
-    <div class="glist ilist" id="list">
+    <div class="lib-head">
+      <h1 class="lib-title"><span id="lib-count"></span><span class="lib-size" id="lib-size"></span></h1>
+      <span class="spinner lib-busy" id="lib-busy" title="Lecture de l'état d'installation des clients" role="status" aria-label="Lecture de l'état d'installation des clients" hidden></span>
+      <span class="vsep" aria-hidden="true"></span>
+      <span class="todo-label" id="todo-label" hidden>À traiter</span>
+      <div class="todo" id="todo"></div>
+    </div>
+        <div class="glist ilist" id="list">
       <div class="grow head" id="thead"></div>
       <div id="rows"></div>
     </div>
@@ -332,12 +332,6 @@
 <!-- ================================================================ Dossiers -->
 <main id="folders-main" class="images" hidden>
   <section class="lib">
-    <div class="lib-head">
-      <h1 class="lib-title"><span id="g-title"></span></h1>
-      <span class="vsep" aria-hidden="true"></span>
-      <span class="todo-label" id="g-todo-label" hidden>État</span>
-      <div class="todo" id="g-todo"></div>
-    </div>
     <div class="toolbar">
       <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="g-search" placeholder="Dossier, système…"></label>
       <div class="filters" id="g-system"></div>
@@ -349,6 +343,12 @@
         <button data-layout="list" title="Liste" aria-label="Liste"><svg class="ico sm"><use href="#i-list"/></svg></button>
         <button data-layout="grid" title="Jaquettes" aria-label="Jaquettes"><svg class="ico sm"><use href="#i-grid"/></svg></button>
       </div>
+    </div>
+    <div class="lib-head">
+      <h1 class="lib-title"><span id="g-title"></span></h1>
+      <span class="vsep" aria-hidden="true"></span>
+      <span class="todo-label" id="g-todo-label" hidden>État</span>
+      <div class="todo" id="g-todo"></div>
     </div>
     <div class="glist ilist flist" id="g-list">
       <div class="grow head" id="g-thead"></div>
@@ -430,6 +430,17 @@
 <!-- ================================================================ Sauvegardes -->
 <main id="saves-main" class="images" hidden>
   <section class="lib">
+    <div class="toolbar" id="sv-toolbar" hidden>
+      <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="s-search" placeholder="Jeu…"></label>
+      <div class="filters" id="s-filters"></div>
+      <button type="button" class="filter-clear" id="s-clear-filter" hidden><span id="s-clear-filter-label"></span><svg class="ico sm"><use href="#i-x"/></svg></button>
+      <span class="spacer"></span>
+      <span id="s-visible"></span>
+      <div class="pills icons" id="s-layout">
+        <button data-layout="list" title="Liste" aria-label="Liste"><svg class="ico sm"><use href="#i-list"/></svg></button>
+        <button data-layout="grid" title="Jaquettes" aria-label="Jaquettes"><svg class="ico sm"><use href="#i-grid"/></svg></button>
+      </div>
+    </div>
     <div class="lib-head" id="sv-head" hidden>
       <h1 class="lib-title"><span id="sv-count"></span><span class="lib-size" id="sv-size"></span></h1>
       <span class="vsep" aria-hidden="true"></span>
@@ -448,17 +459,6 @@
     </section>
 
     <div id="s-body" class="lib" hidden>
-      <div class="toolbar">
-        <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="s-search" placeholder="Jeu…"></label>
-        <div class="filters" id="s-filters"></div>
-        <button type="button" class="filter-clear" id="s-clear-filter" hidden><span id="s-clear-filter-label"></span><svg class="ico sm"><use href="#i-x"/></svg></button>
-        <span class="spacer"></span>
-        <span id="s-visible"></span>
-        <div class="pills icons" id="s-layout">
-          <button data-layout="list" title="Liste" aria-label="Liste"><svg class="ico sm"><use href="#i-list"/></svg></button>
-          <button data-layout="grid" title="Jaquettes" aria-label="Jaquettes"><svg class="ico sm"><use href="#i-grid"/></svg></button>
-        </div>
-      </div>
       <div id="s-status"></div>
       <div class="glist ilist svlist" id="s-list">
         <div class="grow head" id="s-thead"></div>
