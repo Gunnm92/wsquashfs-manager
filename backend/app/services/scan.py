@@ -392,6 +392,14 @@ def _tree_size(root: Path) -> int:
     return total
 
 
+def saves_layer(settings: Settings, stem: str) -> Path:
+    """Couche haute de l'overlay du jeu, comme le lanceur : saves/<jeu>/game pour une
+    image qui ne contient que le jeu, saves/<jeu>/pfx (le prefix) pour une image qui en
+    contient un."""
+    saves = settings.saves_dir / stem
+    return saves / "game" if (saves / "game").is_dir() else saves / "pfx"
+
+
 def _saves_size_uncached(settings: Settings, stem: str) -> tuple[bool, int]:
     d = settings.saves_dir / stem
     if not d.is_dir():

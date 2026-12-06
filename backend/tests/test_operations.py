@@ -80,7 +80,7 @@ def test_plan_fakeping_uses_image_case(env):
 
 def test_run_fakeping_rebuilds_and_updates_saves_layer(env):
     settings, image, task = env
-    saved_reg = settings.saves_dir / "Jeu" / "user.reg"
+    saved_reg = settings.saves_dir / "Jeu" / "pfx/user.reg"
     saved_reg.parent.mkdir(parents=True)
     saved_reg.write_text(USER_REG + "[Software\\\\Joueur] 1\n\"x\"=\"y\"\n")
     message = run_files(settings, task, Job())
@@ -96,7 +96,7 @@ def test_run_fakeping_rebuilds_and_updates_saves_layer(env):
 
 def test_saves_masking_file_is_reported(env):
     settings, image, task = env
-    masked = settings.saves_dir / "Jeu" / "drive_c/game/Bin/dinput8.dll"
+    masked = settings.saves_dir / "Jeu" / "pfx/drive_c/game/Bin/dinput8.dll"
     masked.parent.mkdir(parents=True)
     masked.write_bytes(b"ancien")
     plan = plan_files(settings, image, "Jeu", "arcade", task.params)

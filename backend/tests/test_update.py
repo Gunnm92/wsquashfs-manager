@@ -86,7 +86,7 @@ def test_plan_full_build_deletes_missing_but_protects(env):
 
 def test_run_update_rebuilds_and_sets_aside_masked_saves(env):
     settings, image, patch, _ = env
-    saves = settings.saves_dir / "Jeu"
+    saves = settings.saves_dir / "Jeu" / "pfx"                # image avec prefix : couche pfx/
     (saves / "drive_c" / "Game").mkdir(parents=True)
     (saves / "drive_c" / "Game" / "Game.exe").write_bytes(b"ancienne copie")    # masquerait
     (saves / "drive_c" / "Game" / "save1.sav").write_bytes(b"partie")           # vraie sauvegarde
@@ -102,7 +102,7 @@ def test_run_update_rebuilds_and_sets_aside_masked_saves(env):
     assert not (saves / "drive_c/Game/Game.exe").exists()
     assert (saves / "drive_c/Game/save1.sav").read_bytes() == b"partie"
     aside = next(settings.saves_dir.glob("Jeu.avant-maj-*"))
-    assert (aside / "drive_c/Game/Game.exe").read_bytes() == b"ancienne copie"
+    assert (aside / "pfx/drive_c/Game/Game.exe").read_bytes() == b"ancienne copie"
     # Rejouée sur l'image à jour : plus rien à faire
     validate_backup(image)
     assert run_update(settings, task, Job()).startswith("Rien à mettre à jour")

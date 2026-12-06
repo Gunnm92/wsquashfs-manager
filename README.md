@@ -514,7 +514,7 @@ comme le lanceur, casse de l'image), `{name}`, `{system}`. Le préréglage
 `[Software\Wine\AppDefaults\{exe_name}\DllOverrides] "dinput8"="native,builtin"`.
 
 Wine réécrit `user.reg` à chaque partie dans la couche de sauvegardes
-(`SAVES_DIR/<jeu>`), qui masque celui de l'image : la valeur y est donc posée
+(`SAVES_DIR/<jeu>/pfx` ; `game/` pour un jeu seul), qui masque celui de l'image : la valeur y est donc posée
 aussi. Un fichier ajouté qui existe déjà dans les sauvegardes est signalé (il
 masquerait le nouveau). Une opération rejouée ne reconstruit pas une image déjà
 à jour.

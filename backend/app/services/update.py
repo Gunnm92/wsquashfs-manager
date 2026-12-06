@@ -172,7 +172,7 @@ def plan_update(settings: Settings, image: Path, source: Path, anchor: str,
                              "l'emportera au lancement")
 
     # Fichiers du jeu dans la couche de sauvegardes : ils masqueraient les nouveaux
-    saves = settings.saves_dir / image.stem
+    saves = scan.saves_layer(settings, image.stem)
     if saves.is_dir():
         for item in [*plan.added, *plan.replaced]:
             if (saves / item["path"]).is_file():
@@ -187,10 +187,10 @@ def set_aside_masked(settings: Settings, image: Path, paths: list[str]) -> Path 
     """Déplace les fichiers masquants de la couche de sauvegardes dans
     <jeu>.avant-maj-<date>/ (même arborescence) : rien n'est effacé, les
     vraies sauvegardes de partie restent en place."""
-    saves = settings.saves_dir / image.stem
+    saves = scan.saves_layer(settings, image.stem)
     if not paths or not saves.is_dir():
         return None
-    aside = saves.with_name(f"{saves.name}.avant-maj-{time.strftime('%Y%m%d-%H%M%S')}")
+    aside = settings.saves_dir / f"{image.stem}.avant-maj-{time.strftime('%Y%m%d-%H%M%S')}" / saves.name
     for rel in paths:
         src = saves / safe_rel(rel)
         if src.is_file():

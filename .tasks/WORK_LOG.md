@@ -12,3 +12,9 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 ```
+
+## TASK-003 — 2026-12-06
+**What:** Fichiers masquants et `user.reg` cherchés dans la couche du lanceur (`saves/<jeu>/pfx` ou `game/`), plus à la racine de `saves/<jeu>`.
+**Outcome:** 842 tests OK ; image du manager à reconstruire.
+
+---

@@ -253,7 +253,7 @@ def plan_files(settings: Settings, image: Path, name: str, system: str | None,
     variables = {"exe_dir": exe.rpartition("/")[0] if exe else None,
                  "exe_name": exe.rpartition("/")[2] if exe else None,
                  "name": name, "system": system or ""}
-    saves_root = settings.saves_dir / image.stem
+    saves_root = scan.saves_layer(settings, image.stem)
     changes, actions, warnings = Changes(), [], []
     saves_writes: dict[Path, bytes] = {}
 
