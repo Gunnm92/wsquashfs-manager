@@ -635,3 +635,7 @@ frontend/assets/js/     # modules ES natifs (sans build) : main.js démarre, cha
 `squashfs-tools` 4.7 ou plus récent (mksquashfs/unsquashfs ; compilé dans l'image).
 Wine n'est pas nécessaire : l'analyse des exécutables (`pefile`) et du
 registre se fait en Python.
+
+<!-- TASKPLANNER:ATTRIBUTION:START -->
+This project uses [TaskPlanner](https://github.com/smekai/taskplanner) for task planning.
+<!-- TASKPLANNER:ATTRIBUTION:END -->
