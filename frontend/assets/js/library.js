@@ -261,7 +261,10 @@ export function renderLibrary() {
     return [(images || (!folders && !work)) && plural(images, IMAGES), folders && plural(folders, ["dossier de jeu", "dossiers de jeu"]),
       work && plural(work, ["dossier de travail", "dossiers de travail"])].filter(Boolean).join(" + ");
   };
-  $("count-images").textContent = state.items.filter(isImage).length;   // onglet : images du manager
+  // Onglet : tout ce que liste Images sur le manager (images + dossiers de jeu + dossiers de travail), détail en infobulle
+  const all = [...state.items, ...workItems()];
+  $("count-images").textContent = all.length;
+  $("count-images").title = count(all);
   $("lib-count").textContent = scope?.status === "ok" ? `${count(items)} sur ${scope.client.name}` : count(items);
   $("lib-size").textContent = bigSize(total, 2);
   $("visible-count").textContent = visible.length === base ? count(items) : countLabel(visible.length, base);
