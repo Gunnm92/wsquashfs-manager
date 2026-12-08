@@ -28,8 +28,9 @@ def roms(tmp_path, monkeypatch):
     (win / "Jeu.wine" / "system.reg").write_bytes(b"x")
     (win / "Avec.wsquashfs").write_bytes(b"")
     (win / "Avec.pc").mkdir()
-    (tmp_path / "saves" / "Jeu").mkdir(parents=True)
-    (tmp_path / "saves" / "Jeu" / "slot.sav").write_bytes(b"12345")
+    docs = tmp_path / "saves" / "Jeu" / "pfx" / "drive_c" / "users" / "steamuser" / "Documents"
+    docs.mkdir(parents=True)
+    (docs / "slot.sav").write_bytes(b"12345")
     monkeypatch.setattr(scan, "_CACHE_DIR", tmp_path / "cache")
     monkeypatch.setattr(scan, "unsquashfs_cat", lambda settings, image, member: None)
     for key, value in {"roms_dirs": [str(tmp_path / "roms")], "saves_dir": tmp_path / "saves",

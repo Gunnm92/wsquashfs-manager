@@ -161,7 +161,8 @@ function keyRow(d, s, k, onChange, ctx, meta = null) {
     k.override ? el("span", { className: "chip plain t-accent", title: "Réglage déjà enregistré ici" }, "réglé") : null,
     k.extra ? el("span", { className: "chip plain t-neutral", title: "Clé absente du modèle installé" }, "hors modèle") : null);
   const node = el("div", { className: "ini-row" },
-    el("div", { className: "ini-k", title: k.help || "" },
+    // Clé essentielle : aide française (écrite ici) ; les autres n'ont que le commentaire anglais d'OptiScaler.ini
+    el("div", { className: "ini-k", title: meta ? meta.help || "" : k.help ? `Aide d'OptiScaler (en anglais) : ${k.help}` : "" },
       el("span", { className: "row" }, el("b", { className: label ? "lbl" : "", textContent: label || k.key }), flags),
       el("small", { className: "muted", textContent: meta ? [meta.help, `[${s.name}] ${k.key}`].filter(Boolean).join(" · ") : (k.help || "") })),
     control);

@@ -4,7 +4,7 @@ import { openCover, openCoverLot } from "./art-choice.js";
 import { reportSkipped } from "./actions.js";
 import { api } from "./api.js";
 import { forgetArt, thumb } from "./art.js";
-import { countLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
+import { PREFIX_SIZE_TIP, countLabel, layoutToggle, prefixSizeTitle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
 import { $, badge, cap, dotIc, el, emptyState, folderKind, helpLink, icon, size, stagger, state } from "./core.js";
 import { padCell, prefixCell, versionLabel } from "./library.js";
 import { notice, proposalItems } from "./detail/autorun.js";
@@ -147,7 +147,7 @@ function renderFolderList(visible) {
   // Mêmes colonnes et même ordre que Images (Jeu, Manette, Taille, Prefix, Sauveg.), plus Contenu (autorun)
   $("g-thead").replaceChildren(all, sortBtn("folder", "Dossier"),
     el("span", { className: "c-pad", textContent: "Manette" }), sortBtn("size", "Taille", "r"),
-    el("span", { className: "c-prefix", textContent: "Prefix" }), el("span", { className: "c-saves", textContent: "Sauveg." }),
+    el("span", { className: "c-prefix", textContent: "Prefix" }), el("span", { className: "c-saves", textContent: "Taille prefix", title: PREFIX_SIZE_TIP }),
     el("span", { className: "c-profile", textContent: "Contenu", title: "autorun.cmd" }));
   $("g-list-rows").replaceChildren(...stagger(rows.map((f) => {
     const selected = folders.selected.has(f.id);
@@ -161,7 +161,8 @@ function renderFolderList(visible) {
       padCell(lib || {}),
       el("span", { className: "gsize", textContent: lib ? size(lib.size) : "—" }),
       kindCell(f, lib),
-      el("span", { className: "gsize c-saves", textContent: lib?.saves_present ? size(lib.saves_size) : "" }),
+      el("span", { className: "gsize c-saves", textContent: lib?.saves_present ? size(lib.prefix_size) : "",
+        title: lib?.saves_present ? prefixSizeTitle(lib, size) : "" }),
       folderProfile(f));
     row.onclick = () => openFolder(f).then(renderFolders);
     return row;

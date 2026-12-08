@@ -400,11 +400,55 @@ def saves_layer(settings: Settings, stem: str) -> Path:
     return saves / "game" if (saves / "game").is_dir() else saves / "pfx"
 
 
-def _saves_size_uncached(settings: Settings, stem: str) -> tuple[bool, int]:
+# Périmètre des sauvegardes, comme le lanceur (savesync : CollectSaveFiles, saveProfileDirs,
+# isCacheDirName, IsSystemProfile) : sous pfx/drive_c/users, les profils hors comptes système,
+# seulement ces sous-dossiers, sans les caches. Le reste du dossier (prefix Proton, Temp,
+# caches de shaders, DLL d'OptiScaler dans game/) n'est pas une sauvegarde.
+SAVE_PROFILE_DIRS = ("Documents", "Saved Games", "AppData/Roaming", "AppData/LocalLow", "AppData/Local",
+                     "My Documents", "Application Data", "Local Settings/Application Data")
+SYSTEM_PROFILES = frozenset({"Public", "All Users", "Default User", "LocalService", "NetworkService"})
+CACHE_DIRS = frozenset({"Temp", "NVIDIA", "D3DSCache", "DXCache", "INetCache", "CrashDumps"})
+
+
+def _is_cache_dir(name: str) -> bool:
+    return name in CACHE_DIRS or "shadercache" in name.lower()
+
+
+def save_files_size(users: Path) -> int:
+    """Octets des fichiers de sauvegarde sous `users` (drive_c/users), périmètre du lanceur ;
+    liens jamais suivis, fichiers « .wh. » de l'overlay ignorés. Dossier absent : 0."""
+    try:
+        profiles = sorted(e.name for e in os.scandir(users)
+                          if e.is_dir(follow_symlinks=False) and e.name not in SYSTEM_PROFILES)
+    except OSError:
+        return 0
+    total = 0
+    for profile in profiles:
+        for sub in SAVE_PROFILE_DIRS:
+            pending = [os.path.join(users, profile, sub)]
+            while pending:
+                try:
+                    with os.scandir(pending.pop()) as entries:
+                        for entry in entries:
+                            try:
+                                if entry.is_dir(follow_symlinks=False):
+                                    if not _is_cache_dir(entry.name):
+                                        pending.append(entry.path)
+                                elif entry.is_file(follow_symlinks=False) and not entry.name.startswith(".wh."):
+                                    total += entry.stat(follow_symlinks=False).st_size
+                            except OSError:
+                                continue
+                except OSError:
+                    continue
+    return total
+
+
+def _saves_size_uncached(settings: Settings, stem: str) -> tuple[bool, int, int]:
+    """(dossier présent, sauvegardes seules, dossier entier : prefix Proton compris)."""
     d = settings.saves_dir / stem
     if not d.is_dir():
-        return False, 0
-    return True, _tree_size(d)
+        return False, 0, 0
+    return True, save_files_size(d / "pfx" / "drive_c" / "users"), _tree_size(d)
 
 
 # Taille des sauvegardes par jeu : parcourir saves/<jeu> (prefix Proton, des milliers de
@@ -413,13 +457,13 @@ def _saves_size_uncached(settings: Settings, stem: str) -> tuple[bool, int]:
 # Actualiser (force), après forget_saves (réinitialisation), ou au-delà de SAVES_TTL (une
 # synchro venue d'un autre client écrit sans que le manager le voie).
 SAVES_TTL = 600
-_saves_cache: dict[tuple[str, str], tuple[float, bool, int]] = {}
+_saves_cache: dict[tuple[str, str], tuple[float, bool, int, int]] = {}
 _saves_in_use: set[tuple[str, str]] = set()
 _saves_lock = threading.Lock()
 
 
 def _saves_size(settings: Settings, stem: str, in_use: bool = False,
-                force: bool = False) -> tuple[bool, int]:
+                force: bool = False) -> tuple[bool, int, int]:
     key = (str(settings.saves_dir), stem)
     now = time.monotonic()
     with _saves_lock:
@@ -430,11 +474,11 @@ def _saves_size(settings: Settings, stem: str, in_use: bool = False,
         else:
             _saves_in_use.discard(key)
     if cached is not None and not force and not just_ended and now - cached[0] < SAVES_TTL:
-        return cached[1], cached[2]
-    present, size = _saves_size_uncached(settings, stem)
+        return cached[1], cached[2], cached[3]
+    present, size, prefix = _saves_size_uncached(settings, stem)
     with _saves_lock:
-        _saves_cache[key] = (now, present, size)
-    return present, size
+        _saves_cache[key] = (now, present, size, prefix)
+    return present, size, prefix
 
 
 def forget_saves(stem: str | None = None) -> None:
@@ -460,7 +504,7 @@ def _apply_dynamic(settings: Settings, info: ImageInfo, prefixes: set[str],
     sauvegardes, coûteuse, est mise en cache : voir _saves_size)."""
     image = info.path
     in_use = is_in_use(image.stem, prefixes, mounts, settings.launcher_cache, held)
-    info.saves_present, info.saves_size = _saves_size(settings, image.stem, in_use, force)
+    info.saves_present, info.saves_size, info.prefix_size = _saves_size(settings, image.stem, in_use, force)
     if info.kind == "folder":           # pas d'image : ni ancienne version ni clé à côté
         info.has_old, info.old_size = False, 0
     else:

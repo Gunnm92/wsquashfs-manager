@@ -1,5 +1,23 @@
 # Done
 
+## TASK-009: Tailles prefix / sauvegardes, compteur d'images, logo SteamOS, infobulles OptiScaler
+**Priority:** P2
+**Updated:** 2026-12-08 19:08
+
+- Dossiers : EA FC 27 affichait 1,7 Go (prefix Proton entier, dont 1,4 Go de AppData/Local/Temp) contre 926 Ko dans Sauvegardes (périmètre de CollectSaveFiles du lanceur).
+- Logo SteamOS invisible sur fond sombre : remplacé par le Steam Deck « pink orb » (Wikimedia Commons).
+- Configuration : infobulles des clés OptiScaler essentielles en anglais (commentaire du OptiScaler.ini) alors que l'aide française existe.
+
+### Plan
+
+Fait :
+- `scan.py` : `saves_size` = périmètre du lanceur (pfx/drive_c/users, Documents/AppData…, sans Temp ni caches) et nouveau `prefix_size` = dossier entier ; listes Images et Dossiers : colonne « Taille prefix » (infobulle : prefix et sauvegardes seules), fiche : sauvegardes seules.
+- Compteur : 205 = 194 images + 11 dossiers de jeu ; l'onglet compte les images, le titre « N images + M dossiers de jeu ».
+- Logo SteamOS : Steam Deck « pink orb » (Wikimedia Commons), arc en currentColor.
+- Infobulles OptiScaler : aide française pour les clés essentielles, « Aide d'OptiScaler (en anglais) » pour les autres.
+- Vérifié en navigateur headless ; suite 879 OK.
+
+---
 ## TASK-008: Configuration : premier chargement sans interroger tous les clients
 **Priority:** P2
 **Updated:** 2026-12-08 18:45

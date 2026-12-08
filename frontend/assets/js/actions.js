@@ -73,6 +73,7 @@ export function paintSaves() {
   if (!i) return;
   const g = connected() ? sv.games.find((x) => x.game === gameOfItem(i)) : null;
   $("s-size").textContent = i.saves_present ? size(i.saves_size) : "Aucune";
+  $("s-size").title = i.saves_present ? `Sauvegardes seules (comme l'onglet Sauvegardes) ; prefix complet du jeu : ${size(i.prefix_size)}` : "";
   $("s-sync").textContent = g ? syncLine(g) : "";
   $("s-share").setAttribute("aria-checked", String(Boolean(g && presentIn(g).length > 1)));
   $("s-share").title = "Le partage se règle par client, dans Sauvegardes";

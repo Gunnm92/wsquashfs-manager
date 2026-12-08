@@ -13,6 +13,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-009 — 2026-12-08
+**What:** Colonne « Taille prefix » (prefix entier) et sauvegardes seules dans la fiche ; compteur d'images sans les dossiers de jeu ; logo SteamOS « pink orb » ; infobulles OptiScaler en français pour les clés essentielles.
+**Decisions:** Périmètre des sauvegardes recopié du lanceur (CollectSaveFiles) ; les 261 aides des autres clés restent celles d'OptiScaler (anglais), marquées comme telles.
+**Outcome:** EA FC 27 : 1,7 Go de prefix (dont 1,4 Go de Temp) pour ~2,7 Mo de sauvegardes.
+
+---
+
 ## TASK-008 — 2026-12-08
 **What:** Page Configuration : liste des clients sans interroger les agents (`?probe=false`).
 **Outcome:** Premier chargement sans les 3 s d'attente d'un client éteint (Steam Deck).

@@ -62,7 +62,8 @@ class ImageInfo(BaseModel):
     dxvk: bool = False
     vkd3d: bool = False
     extras: list[str] = Field(default_factory=list)   # .keys, fakeping, DllOverrides...
-    saves_size: int = 0
+    saves_size: int = 0            # sauvegardes seules (périmètre du lanceur, comme l'onglet Sauvegardes)
+    prefix_size: int = 0           # dossier saves/<jeu> entier : prefix Proton, Temp, caches compris
     saves_present: bool = False
     has_old: bool = False
     old_size: int = 0              # taille en octets de <image>.old (0 sans .old)

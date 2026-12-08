@@ -2,7 +2,7 @@
 
 import { api } from "./api.js";
 import { thumb } from "./art.js";
-import { countLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
+import { PREFIX_SIZE_TIP, countLabel, layoutToggle, prefixSizeTitle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
 import { $, bigSize, cap, dotIc, el, emptyState, icon, size, stagger, state, toast } from "./core.js";
 import { markCurrent, openDetail, renderDetailHeader } from "./detail/detail.js";
 import { chosenClient, paintRefreshAgo } from "./header.js";
@@ -61,7 +61,7 @@ const IMAGES = ["image", "images"];
 
 let paintLayout = () => {};      // posé par init : bascule liste / jaquettes
 
-const SORTS = { name: (i) => i.name, size: (i) => i.size, saves_size: (i) => i.saves_present ? i.saves_size : -1, state: (i) => i.state };
+const SORTS = { name: (i) => i.name, size: (i) => i.size, prefix_size: (i) => i.saves_present ? i.prefix_size : -1, state: (i) => i.state };
 
 // Colonne et filtre : « aucun », « custom » ou « intégré » ; le détail est dans l'info-bulle
 const runnerLabel = (i) => i.runner === "default" ? "aucun" : i.runner_joined ? "intégré" : "custom";
@@ -243,11 +243,17 @@ export function renderLibrary() {
   const scope = scopeOf(), items = scope?.status === "ok" ? scope.items : state.items;
   const visible = sorted(filtered(items)), base = items.length;
   const total = items.reduce((n, i) => n + (i.size || 0), 0);
-  const images = (n) => plural(n, IMAGES);
-  $("count-images").textContent = state.items.length;      // onglet : le total (Sauvegardes et Dossiers : à traiter)
-  $("lib-count").textContent = scope?.status === "ok" ? `${images(base)} sur ${scope.client.name}` : images(base);
+  // Images seules : les dossiers de jeu (.pc) de la liste sont comptés à part
+  const count = (list) => {
+    const folders = list.filter((i) => i.kind === "folder").length;
+    const images = list.length - folders;
+    return [(images || !folders) && plural(images, IMAGES), folders && plural(folders, ["dossier de jeu", "dossiers de jeu"])]
+      .filter(Boolean).join(" + ");
+  };
+  $("count-images").textContent = state.items.filter((i) => i.kind !== "folder").length;   // onglet : images du manager
+  $("lib-count").textContent = scope?.status === "ok" ? `${count(items)} sur ${scope.client.name}` : count(items);
   $("lib-size").textContent = bigSize(total, 2);
-  $("visible-count").textContent = countLabel(visible.length, base, IMAGES);
+  $("visible-count").textContent = visible.length === base ? count(items) : countLabel(visible.length, base);
   paintScope(scope);
   renderTodo();
   const grid = state.layout === "grid";
@@ -280,7 +286,7 @@ export function renderLibrary() {
     $("thead").replaceChildren(all, sortBtn("name", "Jeu"), el("span", { className: "c-pad", textContent: "Manette" }),
       sortBtn("size", "Taille", "r"), el("span", { className: "c-prefix", textContent: "Prefix" }),
       el("span", { className: "c-inst", textContent: "Clients", title: "Clients où l'image est installée" }),
-      sortBtn("saves_size", "Sauveg.", "r c-saves"), sortBtn("state", "État", "c-state"),
+      sortBtn("prefix_size", "Taille prefix", "r c-saves", { title: PREFIX_SIZE_TIP }), sortBtn("state", "État", "c-state"),
       el("span", { className: "c-profile", textContent: "Réglages" }));
     $("rows").replaceChildren(...stagger(visible.map((i) => listRow(i, enter))));
     if (!visible.length) $("rows").append(empty);
@@ -310,7 +316,8 @@ function listRow(i, enter) {
     el("span", { className: "gsize", textContent: size(i.size) }),
     prefixCell(i.type),
     instCell(i),
-    el("span", { className: "gsize c-saves", textContent: i.saves_present ? size(i.saves_size) : "" }),
+    el("span", { className: "gsize c-saves", textContent: i.saves_present ? size(i.prefix_size) : "",
+      title: i.saves_present ? prefixSizeTitle(i, size) : "" }),
     listState(i),
     listFlags(i));
   row.dataset.id = i.id;

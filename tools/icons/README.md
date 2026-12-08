@@ -16,7 +16,7 @@ depuis l'API Iconify (sans dépendance). Parcourir les jeux : https://icon-sets.
   reconstruction : fixes, le script ajoute `pathLength="1"` à leurs traits et la CSS les dessine au survol.
   **MingCute** (Apache 2.0, Linux) et **RemixIcon** (Apache 2.0, PlayStation) sont en formes pleines : pas de dessin du trait.
 - Les icônes peuvent avoir leur propre viewBox (gardée dans « vb ») ; un logo qui porte ses couleurs (Tux) est
-  marqué « color » : ni trait dessiné ni teinte au survol. Windows est teinté en CSS (`css/aicons.css`) ; Steam et SteamOS gardent leurs couleurs officielles (`iconify/steam.svg`, `iconify/steamos.svg`, lus par `local_icon`) :
+  marqué « color » : ni trait dessiné ni teinte au survol. Windows est teinté en CSS (`css/aicons.css`) ; Steam garde ses couleurs officielles (`iconify/steam.svg`) ; SteamOS est le logo Steam Deck « pink orb » de Wikimedia Commons (`iconify/steamos.svg`, recadré, sans fond ni « TM », arc en `currentColor` pour rester visible sur fond sombre), tous deux lus par `local_icon` :
   le logo officiel de Steam (dégradé bleu nuit) disparaît sur le fond sombre.
 - `iconify/` (ignoré par git) rassemble les icônes repérées à la main sur icon-sets.iconify.design ; le nom de
   fichier `jeu--icone.svg` donne l'identifiant `jeu:icone` à mettre dans `ICONS`. Attention : « proton » y est

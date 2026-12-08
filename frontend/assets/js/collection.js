@@ -15,6 +15,10 @@ export const countLabel = (visible, total, unit = null) => unit && visible === t
 // reçoit le nouveau tri (à la vue de le garder, le mémoriser, redessiner). Renvoie `sortBtn(key, label, cls, opts)` :
 // un bouton d'en-tête avec sa flèche ; un second clic inverse le sens, un autre en-tête repart de `first`
 // (1, ou -1 pour une date : la plus récente d'abord) ; `title` : infobulle facultative.
+// Colonne « Taille prefix » (Images, Dossiers) : le dossier saves/<jeu> entier, pas les sauvegardes seules
+export const PREFIX_SIZE_TIP = "Taille du prefix du jeu (saves/<jeu>) : sauvegardes, Windows de Proton, fichiers temporaires et caches compris. Sauvegardes seules : fiche du jeu ou onglet Sauvegardes.";
+export const prefixSizeTitle = (i, size) => `Prefix : ${size(i.prefix_size)} · sauvegardes seules : ${size(i.saves_size)}`;
+
 export function sortHeader(sort, onSort) {
   return (key, label, cls = "", { first = 1, title = "" } = {}) => {
     const arrow = sort.key === key ? (sort.dir > 0 ? " ↑" : " ↓") : "";
