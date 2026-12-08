@@ -3,11 +3,9 @@
 
 import { api } from "./api.js";
 import { thumb } from "./art.js";
-import { $, cap, el, folderKind, hideAnimated, showAnimated, state, toast } from "./core.js";
+import { $, cap, el, folderKind, hideAnimated, showAnimated, toast } from "./core.js";
 import { notice, proposalItems } from "./detail/autorun.js";
-import { KEY_LABELS, openDetail } from "./detail/detail.js";
-import { showView } from "./header.js";
-import { loadLibrary } from "./library.js";
+import { KEY_LABELS, dropDetail } from "./detail/detail.js";
 import { KEY_RE, autorunEditor, getKey, textLines } from "./detail/kv-form.js";
 
 const panel = { folder: null, data: null, editor: null, editing: false, baseline: "" };
@@ -34,9 +32,10 @@ function confirmLeave() {
 export async function openFolder(folder) {
   if (panel.folder?.id === folder.id && !$("fdetail").hidden) return;
   if (!confirmLeave()) return;
+  if (!dropDetail()) return;                  // un seul panneau à la fois : la fiche d'image se ferme
   panel.folder = folder;
   panel.editing = false;
-  $("folders-main").classList.add("with-detail");
+  $("main").classList.add("with-detail");
   showAnimated($("fdetail"), "is-leaving");
   paintHead();
   await loadFolderAutorun();
@@ -46,8 +45,20 @@ export function closeFolder() {
   if (!confirmLeave()) return;
   panel.folder = null;
   panel.editing = false;
-  hideAnimated($("fdetail"), "is-leaving", 200, () => $("folders-main").classList.remove("with-detail"));
+  hideAnimated($("fdetail"), "is-leaving", 200, () => { if ($("detail").hidden) $("main").classList.remove("with-detail"); });
   hooks.reload(false);
+}
+
+// Fiche d'image ouverte à la place : panneau retiré sans glissement. Faux si l'utilisateur garde ses modifications.
+export function dropFolder() {
+  if ($("fdetail").hidden) return true;
+  if (!confirmLeave()) return false;
+  panel.folder = null;
+  panel.editing = false;
+  clearTimeout($("fdetail").leaveTimer);
+  $("fdetail").classList.remove("is-leaving");
+  $("fdetail").hidden = true;
+  return true;
 }
 
 // Liste rechargée : le dossier ouvert reprend ses nouvelles données (ou le panneau se ferme)
@@ -73,17 +84,6 @@ function paintHead() {
     el("span", { textContent: cap(f.system) || "—" }), sep(), folderKind(f));
   $("fd-pack").disabled = Boolean(f.task || f.image_exists);
   $("fd-edit").hidden = panel.editing || Boolean(f.task);
-  $("fd-open-game").hidden = f.kind !== "pc";      // un `.wine` n'est pas un jeu
-}
-
-// Fiche commune (Images) du jeu de ce dossier `.pc` : lancement, sauvegardes, surcharge
-async function openGame() {
-  const id = panel.folder?.id;
-  if (!id) return;
-  if (!state.byId?.has(id)) await loadLibrary();
-  if (!state.byId?.has(id)) { toast("Jeu introuvable dans la bibliothèque", "alert", true); return; }
-  showView("images");
-  openDetail(id);
 }
 
 async function loadFolderAutorun() {
@@ -219,5 +219,4 @@ export function init({ reload, cover, pack }) {
   $("fd-save").onclick = save;
   $("fd-cover-btn").onclick = () => hooks.cover(panel.folder);
   $("fd-pack").onclick = () => { if (confirmLeave()) hooks.pack(panel.folder); };
-  $("fd-open-game").onclick = openGame;
 }

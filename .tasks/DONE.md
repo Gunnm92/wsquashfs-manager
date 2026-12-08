@@ -1,5 +1,16 @@
 # Done
 
+## TASK-012: Fusion de l'onglet Dossiers dans Images
+**Priority:** P2 | **Tags:** interface
+**Updated:** 2026-12-08 20:15
+
+Images reprend tout ce que faisait l'onglet Dossiers : dossiers de travail .wine dans la liste, compression (analyse + autorun), suppression vérifiée des dossiers compressés, illustrations des dossiers, pastille « à compresser ». L'onglet Dossiers disparaît. Captures avant commit.
+
+### Plan
+
+Fait : onglet Dossiers retiré. Images liste les .wine (étiquette « travail », état de compression, panneau du dossier), filtre Type à 3 choix, pastille « à compresser », étiquette « Compressé » sur les .pc ; barre de sélection : Compresser…, illustrations et suppression des dossiers ; menu … d'un .pc : compresser / supprimer le dossier. folders.js → pack.js ; actions d'images limitées aux ids de la bibliothèque (selectedIds). Aide à jour.
+
+---
 ## TASK-011: Configuration : client hors ligne, attente courte et message clair
 **Priority:** P2
 **Updated:** 2026-12-08 19:50

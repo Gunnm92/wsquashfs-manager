@@ -36,6 +36,8 @@ const machineNameOf = (id) => machineOf(id)?.name ?? id;
 export const gamesOf = (m) => m.games || [];
 
 export const selectedImages = () => [...state.selected].map((id) => state.byId.get(id)).filter(Boolean);
+// Identifiants de la bibliothèque dans la sélection (sans les dossiers de travail `.wine`) : actions sur les images
+export const selectedIds = () => selectedImages().map((i) => i.id);
 
 // Durée estimée : dernier débit réellement mesuré vers ce client (m.rate), sinon le filaire supposé
 export function etaText(bytes, rate) {

@@ -2,7 +2,7 @@
      première ouverture. Une page (.hpage) visible à la fois ; la recherche les
      parcourt toutes. Les blocs filtrables portent data-f (le texte de ces blocs
      est ce que la recherche trouve). Ancres utilisées par le front (help.js,
-     core.js, actions.js, folders.js, doctor.js, detail/autorun.js) : h-runner,
+     core.js, actions.js, pack.js, doctor.js, detail/autorun.js) : h-runner,
      h-batocera, h-proton, h-solo, h-install, h-keys, hk-<CLÉ> : ne pas les renommer. -->
 <style>
   /* Tableaux de la page Le lanceur : défilement horizontal sur téléphone au lieu de colonnes écrasées */
@@ -11,7 +11,7 @@
 </style>
 <nav class="help-nav" aria-label="Pages de l'aide">
   <button data-page="start" class="on"><svg class="ico"><use href="#i-sparkles"/></svg><span><b>Bien démarrer</b><small>Le principe en 2 minutes</small></span></button>
-  <button data-page="ui"><svg class="ico"><use href="#i-grid"/></svg><span><b>L'interface</b><small>Images, fiche, Dossiers, Configuration, Réglages</small></span></button>
+  <button data-page="ui"><svg class="ico"><use href="#i-grid"/></svg><span><b>L'interface</b><small>Images et dossiers, fiche, Configuration, Réglages</small></span></button>
   <button data-page="guides"><svg class="ico"><use href="#i-list"/></svg><span><b>Guides</b><small>Les tâches courantes, pas à pas</small></span></button>
   <button data-page="saves"><svg class="ico"><use href="#i-save"/></svg><span><b>Sauvegardes</b><small>Garder ses parties sur tous les clients</small></span></button>
   <button data-page="types"><svg class="ico"><use href="#i-package"/></svg><span><b>Prefix des images</b><small>wine, proton, aucun (jeu seul)</small></span></button>
@@ -60,8 +60,8 @@
 
     <h2>En-tête</h2>
     <ul data-f>
-      <li><b>Sauvegardes · Images · Dossiers</b> : les trois vues. <b>Sauvegardes</b> n'apparaît qu'en mode Connecté (voir <a href="#hs-mode">Mode</a> dans les réglages).</li>
-      <li><b>Client affiché</b> (mode Connecté) : « Tous » ou un seul client, et il filtre les vues. <b>Images</b> ne montre que les images installées sur ce client ; <b>Sauvegardes</b> ne montre que les jeux présents sur lui (sans les lignes « Absente »), avec la synchro de ce client. « Tous » montre tout. Le sélecteur est masqué dans <b>Dossiers</b> ; dans <b>Réglages</b>, il désigne le client dont on règle l'essai ou le diagnostic. Le choix reste d'une visite à l'autre.</li>
+      <li><b>Sauvegardes · Images</b> : les deux vues (les dossiers de jeu et de travail sont dans Images). <b>Sauvegardes</b> n'apparaît qu'en mode Connecté (voir <a href="#hs-mode">Mode</a> dans les réglages).</li>
+      <li><b>Client affiché</b> (mode Connecté) : « Tous » ou un seul client, et il filtre les vues. <b>Images</b> ne montre que les images installées sur ce client ; <b>Sauvegardes</b> ne montre que les jeux présents sur lui (sans les lignes « Absente »), avec la synchro de ce client. « Tous » montre tout. Les dossiers de travail (<code>.wine</code>) ne sont sur aucun client : ils n'apparaissent qu'avec « Tous » ; dans <b>Réglages</b>, il désigne le client dont on règle l'essai ou le diagnostic. Le choix reste d'une visite à l'autre.</li>
       <li><b>Tâches</b> (bouton à droite) : la file des reconstructions, vérifications et compressions. Un point animé pendant un travail ; un chiffre rouge si une tâche a échoué. Le panneau permet de voir l'état de chaque tâche et d'effacer les terminées (le journal de chaque image est conservé).</li>
       <li><b>⚙ Menu</b> : <b>Réglages</b> (la page des réglages), <b>Actualiser</b> (relit les images ajoutées ou modifiées ; les autres viennent du cache), <b>Aide</b>.</li>
     </ul>
@@ -101,12 +101,13 @@
       <li>Le client doit être associé et joignable (voir <a href="#g-pair">Associer un client</a>).</li>
     </ul>
 
-    <h2>Dossiers</h2>
+    <h2 id="h-folders">Dossiers dans Images</h2>
     <ul data-f>
-      <li>Les dossiers de jeux à compresser, avec leur <b>prefix</b> (logo) et leur <b>contenu</b> : l'icône de terminal indique la présence d'un <code>autorun.cmd</code>.</li>
-      <li><b>État</b> : <i>À faire</i> (pas d'autorun), <i>À traiter</i> (autorun présent, prêt à compresser), <i>En attente</i> et <i>En cours</i> (compression), <i>Fait</i> (image créée). Pastilles de filtre : à faire, à traiter, faits.</li>
-      <li><b>Analyser et compresser…</b> (après sélection) : chaque dossier reçoit un autorun proposé et justifié, modifiable, puis l'image est créée. Options : renommer <code>.pc</code> en <code>.wine</code>, supprimer le dossier après vérification (jamais avant).</li>
-      <li><b>Supprimer les dossiers déjà compressés</b> : seulement ceux dont l'image existe, vérifiée avant.</li>
+      <li><b>Dossier de jeu</b> (<code>Jeu.pc</code>, étiquette <i>dossier</i>) : un jeu de la ludothèque lancé tel quel, avec sa fiche comme une image. <b>Dossier de travail</b> (<code>Jeu.wine</code>, étiquette <i>travail</i>) : un prefix intégré à compresser, pas un jeu ; un clic ouvre son panneau (autorun lu, modifié, proposé par l'analyse). Filtre <b>Type</b> : images, dossiers de jeu, dossiers de travail.</li>
+      <li><b>État de compression</b> d'un dossier de travail : <i>À faire</i> (pas d'autorun), <i>À traiter</i> (autorun présent), <i>En attente</i> et <i>En cours</i> (compression), <i>Fait</i> (image créée). Pastille <b>à compresser</b> : les dossiers sans image ni compression en file.</li>
+      <li><b>Compresser…</b> (barre de sélection, ou menu … de la fiche d'un dossier de jeu) : chaque dossier reçoit un autorun proposé et justifié, modifiable, puis l'image est créée. Options : renommer <code>.pc</code> en <code>.wine</code>, supprimer le dossier après vérification (jamais avant).</li>
+      <li><b>Supprimer les dossiers déjà compressés</b> (corbeille de la barre de sélection) : seulement ceux dont l'image existe, vérifiée avant. <b>Illustrations des dossiers</b> : écrites dans le dossier, intégrées à la compression.</li>
+      <li>Les actions propres aux images (autorun en lot, fichiers, vérification…) ignorent les dossiers de travail de la sélection.</li>
     </ul>
 
     <h2 id="h-config">Configuration</h2>
@@ -146,7 +147,7 @@
       <ol>
         <li>Copier le dossier du jeu dans <code>roms/&lt;système&gt;/</code>, nommé <code>Mon Jeu.pc</code> (ou <code>.wine</code> s'il contient déjà un prefix Wine).</li>
         <li>Facultatif : l'essayer avant de le compresser avec <code>wsquashfs-launcher "Mon Jeu.pc"</code>. Un dossier <code>.pc</code> est monté comme le sera son image : il n'est jamais modifié, prefix et sauvegardes vont dans les sauvegardes de <code>Mon Jeu</code>, reprises ensuite par l'image.</li>
-        <li>Ouvrir la vue <b>Dossiers</b>, cocher le dossier puis <b>Analyser et compresser…</b>.</li>
+        <li>Dans <b>Images</b>, cocher le dossier puis <b>Compresser…</b> dans la barre de sélection (ou menu … de sa fiche).</li>
         <li>Relire l'autorun proposé : l'exécutable choisi et la raison de chaque réglage sont indiqués. Corriger si besoin.</li>
         <li>Lancer : la tâche part dans la file (ou cette nuit). L'image est vérifiée à la fin ; le dossier est renommé en <code>.wine</code>, et supprimé seulement si tu l'as demandé.</li>
       </ol>
@@ -385,7 +386,7 @@ CMD=game.exe</pre>
       </details>
       <details class="more"><summary>Liens du prefix (erreur <code>failed to open umu.exe</code>)</summary>
         <p>Dans un prefix Proton, les DLL de Wine sont des liens vers le runner. Ils doivent pointer <b>en relatif dans <code>runners/&lt;nom&gt;/</code></b> (ex. <code>../../../runners/&lt;nom&gt;/files/lib/wine/…</code>). Un lien vers un autre emplacement est cassé ailleurs, et Proton ne le répare pas.</p>
-        <p>L'onglet « Dossiers » réécrit ces liens tout seul. Sur une image existante : fiche → onglet <b>Lancement</b> → <b>Liens du runner</b> → Analyser, puis la réparation proposée.</p>
+        <p>La compression d'un dossier réécrit ces liens toute seule. Sur une image existante : fiche → onglet <b>Lancement</b> → <b>Liens du runner</b> → Analyser, puis la réparation proposée.</p>
         <p>À la main : <code>find MonJeu.wine -type l -lname '*compatibilitytools.d*'</code> doit être vide.</p>
       </details>
       <details class="more"><summary>Correctif du jeu dans le runner (protonfix)</summary>

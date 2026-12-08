@@ -14,6 +14,7 @@ import { STATES, TYPES, loadLibrary } from "../library.js";
 import { connected, hostOn } from "../mode.js";
 import { gameOfItem, presentIn, sv } from "../saves.js";
 import { setTasksOpen } from "../tasks.js";
+import { currentFolder, dropFolder } from "../folder-detail.js";
 
 // Ligne d'état de l'en-tête : « Prêt » en vert, les exceptions en couleur
 const LINE_STATE = { ok: ["Prêt", "st"], in_use: ["En cours", "st accent"], modified: ["Tâche en file", "st accent"], has_old: ["Ancienne version à supprimer ou restaurer", "st warn"] };
@@ -36,6 +37,7 @@ const sheet = () => panel ??= detailPanel($("main"), $("detail"));
 export async function openDetail(id) {
   if (state.current?.id === id && sheet().isOpen()) return;
   if (!leaveEdit()) return;
+  if (!dropFolder()) return;                  // un seul panneau à la fois : le dossier ouvert se ferme
   state.tab = null;
   state.autorunEdit = false;
   state.current = state.byId.get(id);
@@ -47,6 +49,19 @@ export async function openDetail(id) {
   renderDetailHeader();
   showTab("apercu");
   await loadAutorun();
+}
+
+// Panneau d'un dossier ouvert à la place : fiche retirée sans glissement. Faux si l'utilisateur garde ses modifications.
+export function dropDetail() {
+  if ($("detail").hidden) return true;
+  if (!leaveEdit()) return false;
+  clearTimeout($("detail").leaveTimer);
+  $("detail").classList.remove("is-leaving");
+  $("detail").hidden = true;
+  state.current = null;
+  state.tab = null;
+  markCurrent();
+  return true;
 }
 
 function closeDetail() {
@@ -282,7 +297,7 @@ export function leaveEdit(force = false) {
 
 // Surligne la fiche ouverte sans redessiner la liste
 export function markCurrent() {
-  markCurrentRow("#rows [data-id], #grid [data-id]", state.current?.id);
+  markCurrentRow("#rows [data-id], #grid [data-id]", state.current?.id ?? currentFolder());
   for (const node of document.querySelectorAll("#rows [data-id], #grid [data-id]")) node.classList.toggle("selected", state.selected.has(node.dataset.id));
 }
 

@@ -3,6 +3,7 @@
 import { api } from "./api.js";
 import { $, badge, el, icon, size, state, storage, toast } from "./core.js";
 import { commitOverrides, notice } from "./detail/autorun.js";
+import { selectedIds } from "./install.js";
 import { loadLibrary } from "./library.js";
 import { queued } from "./tasks.js";
 import { whenOf } from "./when.js";
@@ -36,7 +37,7 @@ function opRow(op = { op: "set", key: "", value: "" }) {
   return row;
 }
 
-const massBody = () => ({ ids: [...state.selected], ops: [...$("m-ops").children].map((row) => row.read()), when: whenOf(), target: $("m-target").value });
+const massBody = () => ({ ids: selectedIds(), ops: [...$("m-ops").children].map((row) => row.read()), when: whenOf(), target: $("m-target").value });
 
 function lineDiff(before, after) {
   const a = (before || "").replace(/\r\n/g, "\n").split("\n").filter(Boolean);
@@ -81,7 +82,7 @@ function fileOpRow(kind, values = {}) {
 }
 
 function filesBody() {
-  const body = { ids: [...state.selected], copy: [], delete: [], reg: [], when: whenOf() };
+  const body = { ids: selectedIds(), copy: [], delete: [], reg: [], when: whenOf() };
   for (const row of $("f-ops").children) {
     const [kind, value] = Object.entries(row.read())[0];
     body[kind].push(value);
@@ -93,7 +94,7 @@ const ACTIONS = { add: ["ajouté", "ok"], replace: ["remplacé", "warn"], delete
 
 export function init() {
   $("btn-mass").onclick = () => {
-    $("m-count").textContent = state.selected.size;
+    $("m-count").textContent = selectedIds().length;
     if (!$("m-ops").children.length) $("m-ops").append(opRow());
     $("m-result").replaceChildren();
     $("m-run").disabled = true;
@@ -139,9 +140,9 @@ export function init() {
       $("m-result").replaceChildren(notice("err", error.message));
     }
   };
-  $("btn-mass-commit").onclick = () => commitOverrides([...state.selected]);
+  $("btn-mass-commit").onclick = () => commitOverrides(selectedIds());
   $("btn-mass-validate").onclick = async () => {
-    const ids = [...state.selected].filter((id) => state.byId.get(id)?.has_old);
+    const ids = selectedIds().filter((id) => state.byId.get(id)?.has_old);
     if (!ids.length) { alert("Aucune image sélectionnée n'a de .old."); return; }
     const libres = ids.reduce((total, id) => total + (state.byId.get(id).old_size || 0), 0);
     if (!confirm(`Supprimer les anciennes versions (.old) de ${ids.length} image(s) (${size(libres)} libérés) ? Elles sont effacées définitivement ; les images actuelles ne changent pas.`)) return;
@@ -154,7 +155,7 @@ export function init() {
     loadLibrary();
   };
   $("btn-files").onclick = () => {
-    $("f-count").textContent = state.selected.size;
+    $("f-count").textContent = selectedIds().length;
     $("f-result").replaceChildren();
     $("f-run").disabled = true;
     $("dlg-files").showModal();

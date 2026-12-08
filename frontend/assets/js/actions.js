@@ -2,7 +2,7 @@
 
 import { openCover, openCoverLot } from "./art-choice.js";
 import { openInstall } from "./install-dialog.js";
-import { isWsq } from "./install.js";
+import { isWsq, selectedIds } from "./install.js";
 import { api } from "./api.js";
 import { $, el, helpLink, icon, setUnavailable, size, state, storage, toast, withBusy } from "./core.js";
 import { notice } from "./detail/autorun.js";
@@ -13,6 +13,7 @@ import { connected, hostName, hostOn, stripAnsi } from "./mode.js";
 import { gameOfItem, presentIn, sv } from "./saves.js";
 import { menuItem } from "./saves-machines.js";
 import { openSavesFor } from "./saves-ops.js";
+import { deleteFolders, folderOf, openPack, toPack } from "./pack.js";
 import { queued } from "./tasks.js";
 import { whenButton, whenOf } from "./when.js";
 
@@ -140,9 +141,18 @@ export function init() {
       setUnavailable(menuItem("Supprimer l'ancienne version", "archive-x", () => oldAction("validate", `Supprimer définitivement l'ancienne version de « ${i.name} » (.old) ?`)), i.has_old ? "" : NO_OLD),
       setUnavailable(menuItem("Restaurer l'ancienne version", "undo", () => oldAction("restore", "Remettre l'ancienne version à la place de l'image actuelle (.old) ? La reconstruction sera perdue.")), i.has_old ? "" : NO_OLD),
     ];
+    // Dossier de jeu : compression en image .wsquashfs, puis suppression du dossier (image vérifiée avant)
+    const f = isDossier(i) ? folderOf(i.id) : null;
+    const folderOnly = f ? [
+      setUnavailable(menuItem("Compresser en image…", "package", () => openPack([f])),
+        toPack(f) ? "" : f.task ? "Compression déjà en file" : "L'image .wsquashfs de ce dossier existe déjà"),
+      setUnavailable(menuItem("Supprimer le dossier (déjà compressé)", "trash", () => deleteFolders([f]), { danger: true }),
+        f.image_exists ? "" : "Pas encore d'image .wsquashfs pour ce dossier"),
+    ] : [];
     openMenuNode($("d-more").parentElement, [
       menuItem("Modifier l'autorun", "pen", () => { showTab("autorun"); if (state.tab === "autorun") setAutorunEdit(true); }),
       ...imageOnly,
+      ...folderOnly,
       ...(connected() ? [setUnavailable(menuItem("Copier les sauvegardes", "save", () => copySaves()), trialReason() || (i.saves_present ? "" : NO_SAVES))] : []),
       setUnavailable(menuItem("Réinitialiser les sauvegardes", "trash", () => resetSaves([i.id]).catch((error) => alert(error.message)), { danger: true }), i.saves_present ? "" : NO_SAVES),
     ], $("d-more"));
@@ -152,11 +162,11 @@ export function init() {
   $("s-sync-btn").onclick = () => syncSaves();
   $("s-copy").onclick = () => copySaves();
   $("s-reset").onclick = () => resetSaves([state.current.id]).catch((error) => alert(error.message));
-  $("btn-verify").onclick = () => withBusy($("btn-verify"), () => verify([...state.selected]).catch((error) => alert(error.message)));
+  $("btn-verify").onclick = () => withBusy($("btn-verify"), () => verify(selectedIds()).catch((error) => alert(error.message)));
   // Illustrations de la sélection : un aperçu par image, validé ensemble (ajout ou remplacement)
-  $("btn-cover").onclick = () => openCoverLot([...state.selected]);
-  $("btn-cover-replace").onclick = () => openCoverLot([...state.selected]);
-  $("btn-saves-reset").onclick = () => resetSaves([...state.selected]).catch((error) => alert(error.message));
+  $("btn-cover").onclick = () => openCoverLot(selectedIds());
+  $("btn-cover-replace").onclick = () => openCoverLot(selectedIds());
+  $("btn-saves-reset").onclick = () => resetSaves(selectedIds()).catch((error) => alert(error.message));
   // Info-bulle : délégation sur tout élément [data-tip], positionnée sous lui
   {
     const tip = $("tip");

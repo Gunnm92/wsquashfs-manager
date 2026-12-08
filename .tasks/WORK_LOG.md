@@ -5,6 +5,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-012 — 2026-12-08
+**What:** Onglet Dossiers fusionné dans Images (.wine « travail », compression, suppression vérifiée, illustrations, pastille « à compresser »).
+**Decisions:** .wine affichés seulement avec « Tous » (sur aucun client) ; actions d'images limitées aux ids de la bibliothèque ; un seul panneau ouvert à la fois.
+
+---
+
 ## TASK-### — YYYY-MM-DD
 **What:** One-line summary of what was delivered.
 **Decisions:** Key choices made and why (skip if none).

@@ -90,7 +90,6 @@
     <span class="ind" aria-hidden="true"></span>
     <button data-view="saves" data-connected class="ico-only" title="Sauvegardes entre clients" aria-label="Sauvegardes"><span data-aico="save" data-cls="lg"></span><span class="count" id="count-saves"></span></button>
     <button data-view="images" class="ico-only" title="Images" aria-label="Images"><span data-aico="cartridge" data-cls="lg"></span><span class="count" id="count-images"></span></button>
-    <button data-view="folders" class="ico-only" title="Dossiers" aria-label="Dossiers"><span data-aico="folders" data-cls="lg"></span><span class="count" id="count-folders"></span></button>
     <button data-view="config" class="ico-only" title="Configuration : réglages communs des machines et plateformes" aria-label="Configuration"><span data-aico="display" data-cls="lg"></span></button>
   </nav>
   <span class="vsep" aria-hidden="true"></span>
@@ -164,6 +163,10 @@
       <span class="sep"></span>
       <button class="iconbtn bare lg" id="btn-inst-install" data-connected title="Installer sur…" aria-label="Copier les images sélectionnées (.wsquashfs) dans le dossier des jeux des clients associés"><span data-aico="install"></span></button>
       <button class="iconbtn bare lg" id="btn-inst-uninstall" data-connected title="Désinstaller de…" aria-label="Retirer les images sélectionnées (.wsquashfs) des clients associés ; elles restent dans la bibliothèque"><span data-aico="eject"></span></button>
+      <span class="sep" data-folder-actions hidden></span>
+      <button class="btn soft" id="btn-pack" data-folder-actions hidden title="Analyse chaque dossier sélectionné et propose un autorun justifié, puis le compresse en image .wsquashfs"><svg class="ico sm"><use href="#i-package"/></svg>Compresser…</button>
+      <button class="iconbtn bare lg" id="btn-folder-cover" data-folder-actions hidden title="Illustrations des dossiers" aria-label="Illustration de chaque dossier sélectionné : écrite dans le dossier, intégrée à la compression"><svg class="ico"><use href="#i-image"/></svg></button>
+      <button class="iconbtn bare lg" id="btn-folder-delete" data-folder-actions hidden title="Supprimer les dossiers déjà compressés" aria-label="Supprimer les dossiers sélectionnés dont l'image existe déjà (image vérifiée avant)"><svg class="ico"><use href="#i-trash"/></svg></button>
       <button class="iconbtn bare lg" id="btn-sel-clear" title="Désélectionner" aria-label="Désélectionner"><svg class="ico"><use href="#i-x"/></svg></button>
     </div>
   </section>
@@ -326,44 +329,6 @@
       <span></span>
     </div>
   </aside>
-</main>
-
-<!-- ================================================================ Dossiers -->
-<main id="folders-main" class="images" hidden>
-  <section class="lib">
-    <div class="toolbar">
-      <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="g-search" placeholder="Dossier, système…"></label>
-      <div class="filters" id="g-system"></div>
-      <button type="button" class="filter-clear" id="g-clear-filter" hidden><span id="g-clear-filter-label"></span><svg class="ico sm"><use href="#i-x"/></svg></button>
-      <span class="spacer"></span>
-      <label class="row muted" id="g-all-label" hidden><input type="checkbox" id="g-all">Tout sélectionner</label>
-      <span id="g-visible"></span>
-      <div class="pills icons" id="g-layout">
-        <button data-layout="list" title="Liste" aria-label="Liste"><svg class="ico sm"><use href="#i-list"/></svg></button>
-        <button data-layout="grid" title="Jaquettes" aria-label="Jaquettes"><svg class="ico sm"><use href="#i-grid"/></svg></button>
-      </div>
-    </div>
-    <div class="lib-head">
-      <h1 class="lib-title"><span id="g-title"></span></h1>
-      <span class="vsep" aria-hidden="true"></span>
-      <span class="todo-label" id="g-todo-label" hidden>État</span>
-      <div class="todo" id="g-todo"></div>
-    </div>
-    <div class="glist ilist flist" id="g-list">
-      <div class="grow head" id="g-thead"></div>
-      <div id="g-list-rows"></div>
-    </div>
-    <div class="ggrid" id="g-rows" hidden></div>
-
-    <div class="selbar" id="g-selection" hidden>
-      <span class="lbl" id="g-count"></span>
-      <button class="btn primary" id="g-review" title="Analyse chaque dossier et propose un autorun justifié, puis le compresse en image"><svg class="ico sm"><use href="#i-package"/></svg>Analyser et compresser…</button>
-      <button class="btn bare" id="g-delete" title="Supprime les dossiers dont l'image existe déjà (image vérifiée avant)"><svg class="ico sm"><use href="#i-trash"/></svg>Supprimer les dossiers déjà compressés</button>
-      <span class="sep"></span>
-      <button class="iconbtn bare lg" id="g-clear" title="Désélectionner" aria-label="Désélectionner"><svg class="ico"><use href="#i-x"/></svg></button>
-    </div>
-  </section>
-
   <!-- Panneau d'un dossier : autorun.cmd lu, modifié et enregistré dans le dossier avant compression -->
   <aside id="fdetail" class="panel" hidden>
     <header class="detail-head">
@@ -380,7 +345,6 @@
     <div class="dactions dd">
       <button class="btn primary sm" id="fd-save" type="button" disabled title="Écrit autorun.cmd dans le dossier, sans compresser"><svg class="ico sm"><use href="#i-check"/></svg>Enregistrer</button>
       <button class="btn secondary sm" id="fd-pack" type="button" title="Analyser et compresser ce dossier en image .wsquashfs"><svg class="ico sm"><use href="#i-package"/></svg>Compresser…</button>
-      <button class="btn secondary sm" id="fd-open-game" type="button" hidden title="Ouvrir la fiche du jeu dans Images : lancement, sauvegardes, surcharge"><svg class="ico sm"><use href="#i-gamepad"/></svg>Ouvrir la fiche du jeu</button>
     </div>
     <section class="dpane" id="fd-pane">
       <div class="dsec-row">
@@ -404,6 +368,7 @@
     </section>
   </aside>
 </main>
+
 
 <!-- ================================================================ Configuration -->
 <main id="config-main" class="images" hidden>

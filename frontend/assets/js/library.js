@@ -12,6 +12,7 @@ import { applyMode } from "./mode.js";
 import { paintSelectionActions } from "./selbar.js";
 import { loadSaves } from "./saves.js";
 import { openTasks } from "./tasks.js";
+import { folderOf, folderState, openFolder, pack, toPack, workItems } from "./pack.js";
 
 export const TYPES = { wine_batocera: "wine", wine_proton: "proton", wine_other: "wine", game_only: "aucun", unknown: "inconnu" };
 
@@ -31,7 +32,8 @@ export const STATES = { ok: ["Prêt", "Image saine"], in_use: ["En cours", "Jeu 
 // même icône, de la même couleur, que dans la colonne « Prefix et réglages ».
 // Le client se choisit dans l'en-tête (il filtre la liste, voir scopeOf).
 const FILTERS = [
-  { key: "kind", label: "Type", all: "Images et dossiers", options: () => [["image", "cartridge", "", "images"], ["folder", "folder", "t-accent", "dossiers de jeu"]] },
+  { key: "kind", label: "Type", all: "Images et dossiers", options: () => [["image", "cartridge", "", "images"], ["folder", "folder", "t-accent", "dossiers de jeu"],
+    ["work", "package", "t-violet", "dossiers de travail"]] },
   { key: "system", label: "Système", all: "Tous les systèmes", options: () => [...new Set(state.items.map((i) => i.system).filter(Boolean))].sort().map((v) => [v, null, "", cap(v)]) },
   { key: "type", label: "Prefix", all: "Tous les prefix", options: () => [["wine", "windows", "t-accent", "wine"], ["wine_proton", "atom", "t-violet", "proton"], ["game_only", "app", "t-neutral", "aucun"]] },
   { key: "runner", label: "Runner", all: "Tous les runners", options: () => [["default", null, "", "aucun"], ["custom", "cpu", "t-accent", "custom"], ["joined", "clip", "t-accent", "intégré"]] },
@@ -51,10 +53,10 @@ function scopeOf() {
   return { client, status: "ok", items: state.items.filter((i) => files.has(imageFile(i))) };
 }
 
-// Images de la portée courante (toute la bibliothèque sauf client filtrant)
-function scopedItems() {
-  const scope = scopeOf();
-  return scope?.status === "ok" ? scope.items : state.items;
+// Images de la portée courante (toute la bibliothèque sauf client filtrant). Les dossiers de travail
+// (`*.wine`, à compresser) ne sont sur aucun client : seulement dans la liste complète.
+function scopedItems(scope = scopeOf()) {
+  return scope?.status === "ok" ? scope.items : [...state.items, ...workItems()];
 }
 
 const IMAGES = ["image", "images"];
@@ -103,10 +105,18 @@ const stateBadge = (i) => {
 
 export const versionLabel = (i) => el("span", { className: `ver${i.version ? "" : " none"}`, textContent: i.version || "sans version" });
 
-// Dossier de jeu (`*.pc`) : lancé directement, sans image .wsquashfs. Marqué dans la liste et les jaquettes.
-const kindFlag = (i) => i.kind === "folder"
-  ? el("span", { className: "flag kind", textContent: "dossier", title: "Dossier de jeu (.pc) : lancé directement, sans image .wsquashfs" })
-  : null;
+// Dossier de jeu (`*.pc`) : lancé directement, sans image .wsquashfs. Dossier de travail (`*.wine`) : prefix
+// intégré, à compresser, pas un jeu de la ludothèque. Marqués dans la liste et les jaquettes.
+function kindFlag(i) {
+  if (i.kind === "workdir") return el("span", { className: "flag kind work", textContent: "travail",
+    title: `${i.folder.folder} : dossier de travail (prefix intégré), à compresser en image ; pas un jeu de la ludothèque` });
+  if (i.kind !== "folder") return null;
+  const f = folderOf(i.id);
+  const packed = f?.image_exists ? " Son image .wsquashfs existe : le dossier peut être supprimé (barre de sélection)." : "";
+  return el("span", { className: "flag kind", textContent: "dossier", title: `Dossier de jeu (.pc) : lancé directement, sans image .wsquashfs.${packed}` });
+}
+
+const isImage = (i) => i.kind !== "folder" && i.kind !== "workdir";
 
 // Lecture longue de la bibliothèque (nouvelles images, scan complet) :
 // bandeau au-dessus de la liste, avec le temps écoulé
@@ -156,7 +166,7 @@ export async function loadLibrary(refresh = false, saves = false) {
     done?.();
   }
   state.byId = new Map(state.items.map((i) => [i.id, i]));
-  for (const id of [...state.selected]) if (!state.byId.has(id)) state.selected.delete(id);
+  for (const id of [...state.selected]) if (!state.byId.has(id) && !pack.byId.has(id)) state.selected.delete(id);
   state.loadedAt = Date.now();
   paintRefreshAgo();
   renderLibrary();
@@ -185,14 +195,15 @@ export function renderFilters() {
 function matches(i, key, value) {
   if (!value) return true;
   switch (key) {
-    case "kind": return value === "folder" ? i.kind === "folder" : i.kind !== "folder";
+    case "kind": return value === "folder" ? i.kind === "folder" : value === "work" ? i.kind === "workdir" : isImage(i);
     case "system": return i.system === value;
     case "type": return value === "wine" ? ["wine_batocera", "wine_other"].includes(i.type) : i.type === value;
     case "runner": return value === "default" ? i.runner === "default" : value === "joined" ? Boolean(i.runner_joined) : i.runner !== "default";
     case "pad": return (value === "hidraw") === (i.hidraw === true);
     case "extra": return (i.extras || []).includes(value === "keys" ? ".keys" : value);
-    case "special": return value === "noversion" ? !i.version : value === "old" ? Boolean(i.has_old)
-      : value === "inuse" ? i.state === "in_use" : value === "noautorun" ? !i.cmd : value === "override" ? (i.override || []).length > 0 : true;
+    case "special": return value === "noversion" ? !i.version && i.kind !== "workdir" : value === "old" ? Boolean(i.has_old)
+      : value === "inuse" ? i.state === "in_use" : value === "noautorun" ? !i.cmd : value === "override" ? (i.override || []).length > 0
+      : value === "pack" ? toPack(folderOf(i.id)) : true;
     default: return true;
   }
 }
@@ -240,17 +251,17 @@ function paintScope(scope) {
 
 export function renderLibrary() {
   renderFilters();
-  const scope = scopeOf(), items = scope?.status === "ok" ? scope.items : state.items;
+  const scope = scopeOf(), items = scopedItems(scope);
   const visible = sorted(filtered(items)), base = items.length;
   const total = items.reduce((n, i) => n + (i.size || 0), 0);
-  // Images seules : les dossiers de jeu (.pc) de la liste sont comptés à part
+  // Images seules : les dossiers de jeu (.pc) et de travail (.wine) de la liste sont comptés à part
   const count = (list) => {
-    const folders = list.filter((i) => i.kind === "folder").length;
-    const images = list.length - folders;
-    return [(images || !folders) && plural(images, IMAGES), folders && plural(folders, ["dossier de jeu", "dossiers de jeu"])]
-      .filter(Boolean).join(" + ");
+    const folders = list.filter((i) => i.kind === "folder").length, work = list.filter((i) => i.kind === "workdir").length;
+    const images = list.length - folders - work;
+    return [(images || (!folders && !work)) && plural(images, IMAGES), folders && plural(folders, ["dossier de jeu", "dossiers de jeu"]),
+      work && plural(work, ["dossier de travail", "dossiers de travail"])].filter(Boolean).join(" + ");
   };
-  $("count-images").textContent = state.items.filter((i) => i.kind !== "folder").length;   // onglet : images du manager
+  $("count-images").textContent = state.items.filter(isImage).length;   // onglet : images du manager
   $("lib-count").textContent = scope?.status === "ok" ? `${count(items)} sur ${scope.client.name}` : count(items);
   $("lib-size").textContent = bigSize(total, 2);
   $("visible-count").textContent = visible.length === base ? count(items) : countLabel(visible.length, base);
@@ -268,6 +279,7 @@ export function renderLibrary() {
     : emptyState("layers", "Aucune image", "Choisir les systèmes à gérer dans « Réglages ».");
   if (grid) {
     $("grid").replaceChildren(...visible.map((i) => {
+      if (i.kind === "workdir") return workCard(i);
       const card = el("div", { className: `gcard${state.selected.has(i.id) ? " selected" : ""}` },
         el("div", { className: "gart" }, thumb(i, "gcover", "poster"), selectBox(i), stateBadge(i), profileBadges(i), instPins(i)),
         el("div", { className: "meta" }, el("div", { className: "n", textContent: i.name, title: i.name }),
@@ -288,7 +300,7 @@ export function renderLibrary() {
       el("span", { className: "c-inst", textContent: "Clients", title: "Clients où l'image est installée" }),
       sortBtn("prefix_size", "Taille prefix", "r c-saves", { title: PREFIX_SIZE_TIP }), sortBtn("state", "État", "c-state"),
       el("span", { className: "c-profile", textContent: "Réglages" }));
-    $("rows").replaceChildren(...stagger(visible.map((i) => listRow(i, enter))));
+    $("rows").replaceChildren(...stagger(visible.map((i) => (i.kind === "workdir" ? workRow(i, enter) : listRow(i, enter)))));
     if (!visible.length) $("rows").append(empty);
     $("grid").replaceChildren();
   }
@@ -325,6 +337,45 @@ function listRow(i, enter) {
   return row;
 }
 
+// Dossier de travail (`*.wine`) : pas d'image, pas de client ni de sauvegarde ; état de compression et autorun.
+// Un clic ouvre le panneau du dossier (autorun, compression).
+const openWork = (i) => openFolder(i.folder).then(markCurrent);
+
+function workState(i) {
+  const { label, cls } = folderState(i.folder);
+  return el("span", { className: `state ${cls} c-state`, textContent: label, title: `Compression : ${label}` });
+}
+
+const workAutorun = (i, cls = "flags c-profile") => el(cls.startsWith("profile") ? "div" : "span", { className: cls }, dotIc("terminal", i.folder.has_autorun ? "t-violet" : "t-accent",
+  i.folder.has_autorun ? "autorun.cmd présent" : "Sans autorun : il sera proposé à la compression"));
+
+function workRow(i, enter) {
+  const row = el("div", { className: `grow item work${state.selected.has(i.id) ? " selected" : ""}${enter ? " enter" : ""}` },
+    selectBox(i),
+    el("div", { className: "iname" }, thumb(i.folder, "thumb", "folder"), el("div", { className: "t" },
+      el("span", { className: "n", textContent: i.name, title: i.folder.folder }), kindFlag(i))),
+    el("span", { className: "c-pad" }),
+    el("span", { className: "gsize" }),
+    prefixCell(i.type, `${i.folder.folder} : prefix intégré, dossier de travail à compresser`),
+    el("span", { className: "c-inst" }),
+    el("span", { className: "gsize c-saves" }),
+    workState(i),
+    workAutorun(i));
+  row.dataset.id = i.id;
+  row.onclick = () => openWork(i);
+  return row;
+}
+
+function workCard(i) {
+  const card = el("div", { className: `gcard work${state.selected.has(i.id) ? " selected" : ""}` },
+    el("div", { className: "gart" }, thumb(i.folder, "gcover", "folder-poster"), selectBox(i), workState(i), workAutorun(i, "profile")),
+    el("div", { className: "meta" }, el("div", { className: "n", textContent: i.name, title: i.folder.folder }),
+      el("div", { className: "sub" }, el("span", { textContent: cap(i.system) || "—" }), kindFlag(i))));
+  card.dataset.id = i.id;
+  card.onclick = () => openWork(i);
+  return card;
+}
+
 // Manette : le logo seul (le nom en infobulle) ; DualSense ressort, Xbox (le défaut) reste discrète
 export function padCell(i) {
   const name = i.hidraw ? "DualSense" : "Xbox";
@@ -335,6 +386,8 @@ export function padCell(i) {
 // Réglages actifs seulement : commande pendant le jeu, surcharge à inscrire
 function listFlags(i) {
   const flags = [];
+  if (i.kind === "folder" && folderOf(i.id)?.image_exists) flags.push(el("span", { className: "flag", textContent: "Compressé",
+    title: "L'image .wsquashfs de ce dossier existe : le dossier peut être supprimé (menu … de la fiche, ou corbeille de la barre de sélection)" }));
   if (i.attach) flags.push(el("span", { className: "flag attach", textContent: "ATTACH", title: `Commande pendant le jeu : ${i.attach}` }));
   if ((i.override || []).length) flags.push(el("span", { className: "flag warn", textContent: "Surcharge", title: "Surcharge à inscrire dans l'image" }));
   return el("span", { className: "flags c-profile" }, ...flags);
@@ -342,6 +395,8 @@ function listFlags(i) {
 
 // État : « Prêt » reste gris ; seules les exceptions sont en couleur
 function listState(i) {
+  const f = i.kind === "folder" ? folderOf(i.id) : null;
+  if (f?.task) { const { label, cls } = folderState(f); return el("span", { className: `state ${cls} c-state`, textContent: label, title: `Compression : ${label}` }); }
   const [cls, label, tip] = (i.override || []).length ? ["warn", "Surcharge", "Surcharge à inscrire : réglage appliqué hors de l'image"]
     : [i.state, ...(STATES[i.state] || [i.state, ""])];
   return el("span", { className: `state ${cls} c-state`, textContent: label, title: `${label} — ${tip}` });
@@ -369,11 +424,12 @@ async function loadRecovery() {
 
 // Pastilles « À traiter » : seules celles dont le compteur est non nul ; un clic filtre, un deuxième le retire
 const SPECIALS = [   // [filtre, libellés (un, plusieurs), icône, ton, test]
-  ["noversion", ["sans version", "sans version"], "tag", "accent", (i) => !i.version],
+  ["noversion", ["sans version", "sans version"], "tag", "accent", (i) => !i.version && i.kind !== "workdir"],
   ["override", ["surcharge à inscrire", "surcharges à inscrire"], "filepen", "warn", (i) => (i.override || []).length > 0],
   ["old", ["ancienne version à supprimer ou restaurer", "anciennes versions à supprimer ou restaurer"], "history", "accent", (i) => Boolean(i.has_old)],
   ["inuse", ["en cours", "en cours"], "play", "accent", (i) => i.state === "in_use"],
   ["noautorun", ["sans autorun", "sans autorun"], "terminal", "accent", (i) => !i.cmd],
+  ["pack", ["dossier à compresser", "dossiers à compresser"], "package", "accent", (i) => toPack(folderOf(i.id))],
 ];
 
 export function renderTodo() {
@@ -395,7 +451,9 @@ export function renderTodo() {
 }
 
 function renderSelection() {
-  toggleSelbar($("selection"), state.selected.size, $("sel-count"), IMAGES);
+  // Unité : « images » tant que la sélection ne contient que des images
+  const unit = [...state.selected].every((id) => { const i = state.byId?.get(id); return i && isImage(i); }) ? IMAGES : ["élément", "éléments"];
+  toggleSelbar($("selection"), state.selected.size, $("sel-count"), unit);
   paintSelectionActions();
 }
 

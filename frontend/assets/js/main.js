@@ -22,7 +22,8 @@ import { init as initSettingsDirs } from "./settings-dirs.js";
 import { init as initMass } from "./mass.js";
 import { init as initActions } from "./actions.js";
 import { init as initHeader } from "./header.js";
-import { init as initFolders, loadFolders } from "./folders.js";
+import { init as initPack, loadFolders } from "./pack.js";
+import { init as initSelbar } from "./selbar.js";
 import { init as initWhen } from "./when.js";
 import { init as initInstallDialog } from "./install-dialog.js";
 import { init as initConfig } from "./config.js";
@@ -61,7 +62,8 @@ initSettingsDirs();
 initMass();
 initActions();
 initHeader();
-initFolders();
+initPack();
+initSelbar();
 initWhen();
 initInstallDialog();
 initInstall();
@@ -77,14 +79,14 @@ initConfig();
   $("known-keys").replaceChildren(...state.keys.map((k) => new Option(k.key, k.key)));
   buildForm();
   // La vue par défaut s'affiche tout de suite (Sauvegardes ne dépend pas de la bibliothèque) ;
-  // folders et help restent mémorisés
-  // Sauvegardes par défaut en mode connecté, Images en autonome (folders et help restent mémorisés)
+  // Sauvegardes par défaut en mode connecté, Images en autonome (config, help et settings restent mémorisés ;
+  // l'ancienne vue Dossiers est désormais dans Images)
   const stored = storage.get("wsfs-view");
-  const view = ["folders", "config", "help", "settings"].includes(stored) ? stored : connected() ? "saves" : "images";
+  const view = stored === "folders" ? "images" : ["config", "help", "settings"].includes(stored) ? stored : connected() ? "saves" : "images";
   showView(view);              // charge aussi les sauvegardes si c'est la vue
   if (connected() && view !== "saves") loadSaves();   // compteur de l'onglet
-  if (view !== "folders") loadFolders();               // compteur de l'onglet (dossiers à empaqueter)
   await loadLibrary();
+  loadFolders();                   // dossiers .pc et .wine : état de compression, dossiers de travail dans Images
   paintSavesView();                // les liens vers les images attendent la bibliothèque
   loadInstall();               // images installées par client : filtre, pastilles, fiche (connecté)
   refreshTasks();

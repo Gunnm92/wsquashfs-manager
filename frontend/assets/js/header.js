@@ -2,7 +2,6 @@
 
 import { $, bigSize, el, hideAnimated, icon, isShown, motionOff, replay, showAnimated, state, storage } from "./core.js";
 import { loadConfig, paintConfig } from "./config.js";
-import { loadFolders } from "./folders.js";
 import { loadHelp } from "./help.js";
 import { inst } from "./install.js";
 import { renderLibrary } from "./library.js";
@@ -24,7 +23,6 @@ export function showView(name) {
   $("btn-menu").classList.toggle("on", name === "settings");   // le ⚙ de l'en-tête montre la page ouverte
   swapView(name);
   storage.set("wsfs-view", name);
-  if (name === "folders") loadFolders();
   if (name === "config") loadConfig();
   if (name === "saves") loadSaves();
   if (name === "images" && state.items.length) renderLibrary();   // icônes « Sauveg. » à jour
@@ -35,8 +33,8 @@ export function showView(name) {
 
 // Changement de vue animé : la vue quittée s'efface (VIEW_OUT ms), puis la nouvelle arrive du
 // côté de l'onglet choisi (ordre de la navigation). Un clic pendant la transition l'emporte.
-const VIEW_IDS = { saves: "saves-main", images: "main", folders: "folders-main", config: "config-main", help: "help-main", settings: "settings-main" };
-const VIEW_ORDER = ["saves", "images", "folders", "config", "help", "settings"];
+const VIEW_IDS = { saves: "saves-main", images: "main", config: "config-main", help: "help-main", settings: "settings-main" };
+const VIEW_ORDER = ["saves", "images", "config", "help", "settings"];
 const VIEW_OUT = 150;
 let viewTurn = 0;
 let shownView = null;

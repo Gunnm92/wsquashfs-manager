@@ -74,7 +74,8 @@ export function toggleSelbar(bar, count, label, unit) {
 export function detailPanel(main, aside) {
   return {
     open() { main.classList.add("with-detail"); showAnimated(aside, "is-leaving"); },
-    close() { hideAnimated(aside, "is-leaving", 200, () => main.classList.remove("with-detail")); },
+    // La colonne ne reprend sa place que si aucun autre panneau de la vue n'est ouvert (Images : image ou dossier)
+    close() { hideAnimated(aside, "is-leaving", 200, () => { if (!main.querySelector(":scope > aside.panel:not([hidden])")) main.classList.remove("with-detail"); }); },
     isOpen: () => !aside.hidden,
   };
 }

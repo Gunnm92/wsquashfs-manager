@@ -5,7 +5,7 @@ import { $, el, hideAnimated, icon, isShown, showAnimated, state, storage, toast
 import { playIcons } from "./aicons.js";
 import { loadAutorun } from "./detail/autorun.js";
 import { renderHistory } from "./detail/files.js";
-import { loadFolders } from "./folders.js";
+import { loadFolders } from "./pack.js";
 import { setTopMenu } from "./header.js";
 import { loadInstall } from "./install.js";
 import { installResultNode } from "./install-dialog.js";
@@ -157,7 +157,7 @@ export async function refreshTasks() {
   if ([...activeBefore].some((id) => !nowActive.has(id))) {
     await loadLibrary();
     if (state.current) await loadAutorun();
-    if (!$("folders-main").hidden) loadFolders();
+    loadFolders();                         // état de compression des dossiers
     if (!$("saves-main").hidden) loadSaves();
   }
   activeBefore = nowActive;
