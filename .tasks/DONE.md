@@ -1,5 +1,16 @@
 # Done
 
+## TASK-010: Configuration en onglets Lanceur / OptiScaler sur toute la largeur ; arc des logos Steam neutre
+**Priority:** P2
+**Updated:** 2026-12-08 19:22
+
+La page Configuration laissait la moitié droite vide et empilait tout (long défilement) ; l'arc des logos Steam/SteamOS prenait la teinte de sélection (rose).
+
+### Plan
+
+Fait : onglets Lanceur / OptiScaler (mémorisés, point sur l'onglet modifié, un seul Enregistrer) ; page jusqu'à 1760 px, réglages de chaque groupe sur deux colonnes (et « Toutes les options » d'OptiScaler) ; arc des logos Steam et SteamOS en `var(--text)` au lieu de currentColor. Vérifié en navigateur headless.
+
+---
 ## TASK-009: Tailles prefix / sauvegardes, compteur d'images, logo SteamOS, infobulles OptiScaler
 **Priority:** P2
 **Updated:** 2026-12-08 19:08

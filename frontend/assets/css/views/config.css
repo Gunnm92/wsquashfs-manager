@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------ vue Configuration */
 
 /* Une page : colonne de lecture, sections Lanceur et OptiScaler, barre d'enregistrement collée en bas */
-.cfg-page { max-width: 980px; }
+.cfg-page { max-width: 1760px; }
 .cfg-page .toolbar { margin: 4px 0 6px; }
 .cfg-body { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; padding-bottom: 12px; }
 .cfg-body textarea { width: 100%; min-height: 220px; font-family: var(--mono); font-size: 12.5px; }
@@ -11,6 +11,16 @@
 .cfg-actions { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
   padding: 12px 0; background: linear-gradient(to top, var(--bg) 70%, transparent); }
 .cfg-actions[hidden] { display: none; }
+
+/* Onglets Lanceur / OptiScaler ; groupes de réglages en colonnes sur grand écran */
+.cfg-tabs { align-self: flex-start; }
+.cfg-tabs > button { font-size: 14px; padding: 7px 16px; }
+.cfg-tabdot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+.cfg-tabdot[hidden] { display: none; }
+.cfg-cols { display: flex; flex-direction: column; gap: 14px; }
+.cfg-cols > .cfg-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 620px), 1fr)); gap: 6px 18px; align-items: start; }
+.cfg-cols > .cfg-group > .dsec { grid-column: 1 / -1; }
+.cfg-cols2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 620px), 1fr)); gap: 6px 18px; }
 
 /* Toutes les options d'OptiScaler : repliées */
 .cfg-more { border-radius: var(--radius-md); background: var(--surface); padding: 2px 6px 6px; }
@@ -73,3 +83,6 @@
 .cfg-pre { margin: 0; max-height: 40vh; overflow: auto; padding: 10px 12px; border-radius: var(--radius-md); background: var(--s2);
   font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ini-k b.lbl { font-family: var(--sans); font-size: 13.5px; }
+
+/* Toutes les options d'OptiScaler : deux colonnes de clés par section sur grand écran */
+.cfg-more .ini-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr)); gap: 4px 18px; }

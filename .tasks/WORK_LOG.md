@@ -13,6 +13,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-010 — 2026-12-08
+**What:** Configuration en onglets Lanceur / OptiScaler, sur toute la largeur et en deux colonnes ; arc des logos Steam et SteamOS neutre.
+**Decisions:** Arc en `var(--text)` (couleur de texte du thème), pas currentColor que la sélection teinte.
+
+---
+
 ## TASK-009 — 2026-12-08
 **What:** Colonne « Taille prefix » (prefix entier) et sauvegardes seules dans la fiche ; compteur d'images sans les dossiers de jeu ; logo SteamOS « pink orb » ; infobulles OptiScaler en français pour les clés essentielles.
 **Decisions:** Périmètre des sauvegardes recopié du lanceur (CollectSaveFiles) ; les 261 aides des autres clés restent celles d'OptiScaler (anglais), marquées comme telles.

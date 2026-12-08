@@ -136,7 +136,7 @@ export function optiscalerNode(d, onChange, onMode, ctx = { inherited: {}, from:
       ...groups));
   all.ontoggle = () => { d.open = all.open; };
   refresh();
-  return el("div", { className: "ini-form" }, ...essential, all);
+  return el("div", { className: "ini-form" }, el("div", { className: "cfg-cols" }, ...essential), all);
 }
 
 // Une clé : libellé (ou nom de clé) et aide, liste des valeurs possibles (ou champ libre)

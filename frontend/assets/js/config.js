@@ -166,14 +166,41 @@ function paint() {
   for (const text of new Set([...v.warnings.lanceur])) nodes.push(notice("info", text));
   const profile = profileSection();
   if (profile) nodes.push(profile);
-  nodes.push(el("section", { className: "cfg-sec" }, el("h2", { className: "cfg-h", textContent: "Lanceur" }), ...lanceurNodes()));
-  nodes.push(el("section", { className: "cfg-sec" }, el("h2", { className: "cfg-h", textContent: "OptiScaler" }), ...optiscalerNodes()));
+  // Deux onglets, Lanceur et OptiScaler : un seul enregistrement pour les deux (barre du bas)
+  cfg.tab ??= storage.get(TAB_KEY) === "optiscaler" ? "optiscaler" : "lanceur";
+  nodes.push(tabBar());
+  nodes.push(cfg.tab === "optiscaler"
+    ? el("section", { className: "cfg-sec", role: "tabpanel" }, ...optiscalerNodes())
+    : el("section", { className: "cfg-sec", role: "tabpanel" }, ...lanceurNodes()));
   $("c-body").replaceChildren(...nodes);
   $("c-actions").hidden = false;
   refreshSave();
 }
 
+const TAB_KEY = "wsq-config-tab";
+const TABS = [["lanceur", "Lanceur", () => dirtyDefaults()], ["optiscaler", "OptiScaler", () => Boolean(cfg.ini && iniDirty(cfg.ini))]];
+
+// Onglets : un point signale l'onglet qui a des modifications non enregistrées
+function tabBar() {
+  return el("div", { className: "pills cfg-tabs", role: "tablist" }, ...TABS.map(([id, label]) => {
+    const b = el("button", { type: "button", role: "tab", className: cfg.tab === id ? "on" : "", "aria-selected": String(cfg.tab === id) },
+      el("span", { textContent: label }), el("span", { className: "cfg-tabdot", hidden: true, title: "Modifications non enregistrées" }));
+    b.dataset.tab = id;
+    b.onclick = () => {
+      if (cfg.tab === id) return;
+      cfg.tab = id;
+      storage.set(TAB_KEY, id);
+      paint();
+    };
+    return b;
+  }));
+}
+
 function refreshSave() {
+  for (const [id, , isDirty] of TABS) {
+    const dot = document.querySelector(`.cfg-tabs [data-tab="${id}"] .cfg-tabdot`);
+    if (dot) dot.hidden = !isDirty();
+  }
   const d = dirty();
   $("c-save").disabled = !d;
   $("c-reset").disabled = !d;
@@ -194,13 +221,13 @@ function lanceurNodes() {
     return rows.length ? el("div", { className: "cfg-group" }, el("p", { className: "dsec", textContent: group.title }), ...rows) : null;
   }).filter(Boolean);
   const advanced = cfg.keys.groups.flatMap((group) => group.keys.filter((item) => item.advanced));
-  const nodes = [...groups, el("div", { className: "cfg-tools" }, rawToggle())];
+  const nodes = [el("div", { className: "cfg-cols" }, ...groups), el("div", { className: "cfg-tools" }, rawToggle())];
   if (advanced.length) {
     const set = advanced.filter((item) => (cfg.values[item.key] ?? "") !== "").length;
     nodes.push(el("details", { className: "cfg-more", open: set > 0 },
       el("summary", {}, el("span", { textContent: "Avancé : à ne toucher que pour un jeu précis" }),
         el("small", { className: "muted", textContent: set ? `${set} réglée${set > 1 ? "s" : ""}` : "aucune réglée" })),
-      el("div", { className: "cfg-group" }, ...advanced.map((item) => keyRow(item)))));
+      el("div", { className: "cfg-group cfg-cols2" }, ...advanced.map((item) => keyRow(item)))));
   }
   return nodes;
 }
