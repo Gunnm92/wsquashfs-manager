@@ -5,7 +5,7 @@
 // Enregistrer : aperçu des changements, puis confirmation.
 
 import { api } from "./api.js";
-import { $, el, emptyState, helpLink, state, storage, toast, withTip } from "./core.js";
+import { $, el, emptyState, helpLink, icon, state, storage, toast, withTip } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { filterDropdown } from "./menu.js";
 import { connected } from "./mode.js";
@@ -115,6 +115,17 @@ function paintEmpty() {
 
 const busy = (text) => el("div", { className: "notice info", role: "status" }, el("span", { className: "spinner" }), el("span", { textContent: text }));
 
+// Client éteint ou hors réseau : cas normal (chaque client fonctionne sans le manager), pas une panne
+function offline(machine, detail) {
+  const retry = el("button", { type: "button", className: "btn secondary sm" }, icon("refresh", "sm"), el("span", { textContent: "Réessayer" }));
+  retry.onclick = () => { cfg.scopeSig = ""; paintConfig(); };
+  const box = emptyState("wifi", `${machine.name} est hors ligne`,
+    "Ses réglages s'affichent quand il est allumé, sur le même réseau, avec son lanceur en marche (wsquashfs-launcher --agent). "
+    + "Il fonctionne normalement sans le manager : ses jeux se lancent et ses réglages restent ceux qu'il a.");
+  box.append(retry, el("details", { className: "muted fine" }, el("summary", { textContent: "Détail" }), el("span", { textContent: detail })));
+  return box;
+}
+
 async function openScope() {
   const scope = cfg.scope, sig = cfg.scopeSig;
   $("c-actions").hidden = true;
@@ -126,7 +137,9 @@ async function openScope() {
       scope.kind === "folder" && scope.machine ? api(base({ kind: "machine", id: scope.machine.id })).catch(() => null) : null,
     ]);
   } catch (error) {
-    if (sig === cfg.scopeSig) $("c-body").replaceChildren(notice("err", error.message));
+    if (sig !== cfg.scopeSig) return;
+    $("c-body").replaceChildren(error.status === 502 && scope.kind === "machine" ? offline(scope.machine, error.message)
+      : notice("err", error.message));
     return;
   }
   if (sig !== cfg.scopeSig) return;        // un autre choix entre-temps

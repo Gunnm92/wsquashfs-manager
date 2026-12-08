@@ -1,5 +1,16 @@
 # Done
 
+## TASK-011: Configuration : client hors ligne, attente courte et message clair
+**Priority:** P2
+**Updated:** 2026-12-08 19:50
+
+Steam Deck (rarement connecté) : la page Configuration restait sur « Lecture de steamdeck… » (connexion jusqu'à 30 s : _config_request remplaçait le délai de connexion de 10 s) puis affichait l'erreur réseau brute. Les clients sont autonomes : un client éteint est un cas normal.
+
+### Plan
+
+Fait : connexion des requêtes de configuration limitée à 4 s (`CONFIG_CONNECT`, au lieu de 30 s) ; `api.js` garde le code HTTP de l'erreur ; page Configuration : client injoignable (502) → « <client> est hors ligne », explication (clients autonomes), bouton Réessayer, détail technique replié. Test du délai ; vérifié en navigateur headless ; suite 880 OK.
+
+---
 ## TASK-010: Configuration en onglets Lanceur / OptiScaler sur toute la largeur ; arc des logos Steam neutre
 **Priority:** P2
 **Updated:** 2026-12-08 19:22

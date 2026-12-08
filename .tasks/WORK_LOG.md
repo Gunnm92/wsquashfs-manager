@@ -13,6 +13,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-011 — 2026-12-08
+**What:** Configuration d'un client hors ligne : échec en 4 s au lieu de 30, message clair (« est hors ligne », clients autonomes) et bouton Réessayer.
+**Decisions:** Un client éteint est un cas normal, pas une panne : pas d'erreur rouge, détail technique replié.
+
+---
+
 ## TASK-010 — 2026-12-08
 **What:** Configuration en onglets Lanceur / OptiScaler, sur toute la largeur et en deux colonnes ; arc des logos Steam et SteamOS neutre.
 **Decisions:** Arc en `var(--text)` (couleur de texte du thème), pas currentColor que la sélection teinte.

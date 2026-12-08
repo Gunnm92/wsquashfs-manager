@@ -178,6 +178,9 @@ class SavesBusy(ManagerError):
     """Un jeu tourne sur le client : ses sauvegardes ne se synchronisent pas maintenant."""
 
 
+CONFIG_CONNECT = 4.0    # secondes : connexion à un client pour lire ou écrire ses réglages
+
+
 class AgentUnreachable(ManagerError):
     """Le client ne répond pas (réseau, certificat) : l'envoi peut reprendre plus tard."""
 
@@ -537,8 +540,11 @@ class AgentHost:
                                     json={"text": text, "base_sha": base_sha}).json()
 
     def _config_request(self, method: str, path: str, *, timeout: float, **kwargs) -> httpx.Response:
+        # Délai de connexion court : un client éteint ou en veille (souvent : Steam Deck) ne répond pas du
+        # tout, la page Configuration ne doit pas l'attendre ; allumé, il répond en moins d'une seconde.
         try:
-            response = self.client.request(method, path, headers=self._head(), timeout=timeout, **kwargs)
+            response = self.client.request(method, path, headers=self._head(),
+                                           timeout=httpx.Timeout(timeout, connect=CONFIG_CONNECT), **kwargs)
         except httpx.HTTPError as exc:
             raise self._unreachable(exc) from exc
         if response.status_code >= 400:

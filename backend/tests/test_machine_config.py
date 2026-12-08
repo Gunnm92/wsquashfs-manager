@@ -585,3 +585,23 @@ def test_untouched_configuration_stays_standard():
     model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
     match = mc.match_profile({}, {}, mc.presets_for(model, STREAM_RTX), model)
     assert match["id"] == "standard" and match["exact"] is True
+
+
+def test_config_request_keeps_a_short_connect_timeout():
+    # Client éteint ou en veille : la page Configuration n'attend pas le délai complet pour la connexion
+    from app.services import agent as agent_mod
+
+    seen = {}
+    host = object.__new__(AgentHost)
+    host._client_id = "m"
+
+    class Client:
+        def request(self, method, path, headers=None, timeout=None, **kwargs):
+            seen["timeout"] = timeout
+            return httpx.Response(200, json={}, request=httpx.Request(method, "https://x" + path))
+
+    host.client = Client()
+    host.settings = None
+    host._head = lambda: {}
+    host.config(timeout=30)
+    assert seen["timeout"].connect == agent_mod.CONFIG_CONNECT and seen["timeout"].read == 30

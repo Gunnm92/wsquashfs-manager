@@ -28,7 +28,9 @@ export async function api(path, { method = "GET", body, timeout = 120000 } = {})
   }
   if (!response.ok) {
     const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join(" ; ") : data.detail;
-    throw new Error(detail || `erreur ${response.status}`);
+    const error = new Error(detail || `erreur ${response.status}`);
+    error.status = response.status;        // 502 : client injoignable (voir config.js)
+    throw error;
   }
   return data;
 }

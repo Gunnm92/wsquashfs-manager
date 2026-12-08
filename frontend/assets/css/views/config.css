@@ -86,3 +86,7 @@
 
 /* Toutes les options d'OptiScaler : deux colonnes de clés par section sur grand écran */
 .cfg-more .ini-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr)); gap: 4px 18px; }
+
+/* Client hors ligne : texte lisible, icône du bouton à sa taille normale */
+.cfg-body .empty-state > span { max-width: 640px; line-height: 1.5; }
+.cfg-body .empty-state .btn .ico { width: 16px; height: 16px; color: inherit; }
