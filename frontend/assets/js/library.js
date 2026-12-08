@@ -107,14 +107,19 @@ export const versionLabel = (i) => el("span", { className: `ver${i.version ? "" 
 
 // Dossier de jeu (`*.pc`) : lancé directement, sans image .wsquashfs. Dossier de travail (`*.wine`) : prefix
 // intégré, à compresser, pas un jeu de la ludothèque. Marqués dans la liste et les jaquettes.
+// Petite pastille ronde à côté du nom (icône seule, explication en infobulle)
 function kindFlag(i) {
-  if (i.kind === "workdir") return el("span", { className: "flag kind work", textContent: "travail",
-    title: `${i.folder.folder} : dossier de travail (prefix intégré), à compresser en image ; pas un jeu de la ludothèque` });
+  const dot = (name, tone, title, lines) => { const d = dotIc(name, tone, title, lines); d.classList.add("kind-dot"); return d; };
+  if (i.kind === "workdir") return dot("package", "t-violet", "Dossier de travail (.wine)",
+    [i.folder.folder, "Prefix intégré, à compresser en image", "Pas un jeu de la ludothèque"]);
   if (i.kind !== "folder") return null;
   const f = folderOf(i.id);
-  const packed = f?.image_exists ? " Son image .wsquashfs existe : le dossier peut être supprimé (barre de sélection)." : "";
-  return el("span", { className: "flag kind", textContent: "dossier", title: `Dossier de jeu (.pc) : lancé directement, sans image .wsquashfs.${packed}` });
+  return dot("folder", "t-accent", "Dossier de jeu (.pc)", [f?.folder || i.name, "Lancé directement, sans image .wsquashfs",
+    ...(f?.image_exists ? ["Son image existe : le dossier peut être supprimé"] : [])]);
 }
+
+// Nom suivi de la pastille du type (dossier de jeu ou de travail)
+const nameRow = (i, title) => el("div", { className: "nrow" }, el("span", { className: "n", textContent: i.name, title }), kindFlag(i));
 
 const isImage = (i) => i.kind !== "folder" && i.kind !== "workdir";
 
@@ -285,8 +290,8 @@ export function renderLibrary() {
       if (i.kind === "workdir") return workCard(i);
       const card = el("div", { className: `gcard${state.selected.has(i.id) ? " selected" : ""}` },
         el("div", { className: "gart" }, thumb(i, "gcover", "poster"), selectBox(i), stateBadge(i), profileBadges(i), instPins(i)),
-        el("div", { className: "meta" }, el("div", { className: "n", textContent: i.name, title: i.name }),
-          el("div", { className: "sub" }, versionLabel(i), kindFlag(i), el("span", { textContent: size(i.size) }))));
+        el("div", { className: "meta" }, nameRow(i, i.name),
+          el("div", { className: "sub" }, versionLabel(i), el("span", { textContent: size(i.size) }))));
       card.dataset.id = i.id;
       card.onclick = () => openDetail(i.id);
       return card;
@@ -325,8 +330,7 @@ export function prefixCell(type, title = `Prefix : ${typeLong(type)}`) {
 function listRow(i, enter) {
   const row = el("div", { className: `grow item${state.selected.has(i.id) ? " selected" : ""}${enter ? " enter" : ""}` },
     selectBox(i),
-    el("div", { className: "iname" }, thumb(i), el("div", { className: "t" },
-      el("span", { className: "n", textContent: i.name, title: i.name }), versionLabel(i), kindFlag(i))),
+    el("div", { className: "iname" }, thumb(i), el("div", { className: "t" }, nameRow(i, i.name), versionLabel(i))),
     padCell(i),
     el("span", { className: "gsize", textContent: size(i.size) }),
     prefixCell(i.type),
@@ -355,8 +359,7 @@ const workAutorun = (i, cls = "flags c-profile") => el(cls.startsWith("profile")
 function workRow(i, enter) {
   const row = el("div", { className: `grow item work${state.selected.has(i.id) ? " selected" : ""}${enter ? " enter" : ""}` },
     selectBox(i),
-    el("div", { className: "iname" }, thumb(i.folder, "thumb", "folder"), el("div", { className: "t" },
-      el("span", { className: "n", textContent: i.name, title: i.folder.folder }), kindFlag(i))),
+    el("div", { className: "iname" }, thumb(i.folder, "thumb", "folder"), el("div", { className: "t" }, nameRow(i, i.folder.folder))),
     el("span", { className: "c-pad" }),
     el("span", { className: "gsize" }),
     prefixCell(i.type, `${i.folder.folder} : prefix intégré, dossier de travail à compresser`),
@@ -372,8 +375,8 @@ function workRow(i, enter) {
 function workCard(i) {
   const card = el("div", { className: `gcard work${state.selected.has(i.id) ? " selected" : ""}` },
     el("div", { className: "gart" }, thumb(i.folder, "gcover", "folder-poster"), selectBox(i), workState(i), workAutorun(i, "profile")),
-    el("div", { className: "meta" }, el("div", { className: "n", textContent: i.name, title: i.folder.folder }),
-      el("div", { className: "sub" }, el("span", { textContent: cap(i.system) || "—" }), kindFlag(i))));
+    el("div", { className: "meta" }, nameRow(i, i.folder.folder),
+      el("div", { className: "sub" }, el("span", { textContent: cap(i.system) || "—" }))));
   card.dataset.id = i.id;
   card.onclick = () => openWork(i);
   return card;

@@ -227,12 +227,13 @@ def test_saves_size_cached_until_game_ends_or_forgotten(tmp_path, monkeypatch):
 
 
 def test_saves_size_counts_only_the_launcher_save_perimeter(tmp_path):
-    """Comme le lanceur : Documents, AppData… des profils, sans Temp, caches, comptes système, prefix."""
+    """Comme le lanceur : Documents, AppData… des profils et de Public, sans Temp, caches, comptes système, prefix."""
     from app.services import scan
     users = tmp_path / "saves" / "Jeu" / "pfx" / "drive_c" / "users"
     for rel, n in {"steamuser/AppData/Local/Jeu/save.dat": 10, "steamuser/Documents/My Games/cfg.ini": 5,
                    "steamuser/AppData/Local/Temp/big.tmp": 1000, "steamuser/AppData/Local/Jeu/D3DSCache/x": 1000,
-                   "steamuser/AppData/Local/Jeu/ShaderCache/y": 1000, "Public/Documents/z": 1000,
+                   "steamuser/AppData/Local/Jeu/ShaderCache/y": 1000, "All Users/Documents/z": 1000,
+                   "Public/Documents/Steam/RUNE/1/remote/data.save": 7,
                    "steamuser/Downloads/w": 1000, "../windows/system32/a.dll": 1000,
                    "steamuser/Documents/.wh.old": 1000}.items():
         f = users / rel
@@ -242,4 +243,5 @@ def test_saves_size_counts_only_the_launcher_save_perimeter(tmp_path):
     (tmp_path / "saves" / "Jeu" / "game" / "dxgi.dll").write_bytes(b"x" * 1000)
     settings = Settings(saves_dir=tmp_path / "saves", state_dir=tmp_path / "state")
     present, saves, prefix = scan._saves_size_uncached(settings, "Jeu")
-    assert (present, saves) == (True, 15) and prefix == 15 + 8 * 1000
+    # Public compte (émulateurs Steam), All Users non
+    assert (present, saves) == (True, 22) and prefix == 22 + 8 * 1000

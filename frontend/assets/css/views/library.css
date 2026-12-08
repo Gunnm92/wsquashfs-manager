@@ -59,7 +59,11 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 44
 .flag.attach { background: var(--s3); color: var(--text); }
 .flag.warn { background: var(--warn-a14); color: var(--warn); }
 .flag.kind { background: var(--s3); color: var(--accent-300); }
-.flag.kind.work { color: var(--accent2-300); }   /* dossier de travail (.wine) */
+/* Nom + petite pastille du type (dossier de jeu .pc, dossier de travail .wine) */
+.nrow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nrow .n { min-width: 0; }
+.dot-ic.kind-dot { width: 18px; height: 18px; }
+.dot-ic.kind-dot .ico { width: 11px; height: 11px; }
 .ilist .gsize { color: var(--text); }
 .ilist .c-saves { color: var(--muted); }
 /* État : « Prêt » discret ; les exceptions se lisent d'un coup d'œil (couleur + libellé court) */

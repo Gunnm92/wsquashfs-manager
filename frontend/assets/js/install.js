@@ -33,7 +33,12 @@ export const machineOf = (id) => inst.machines.find((m) => m.id === id);
 
 const machineNameOf = (id) => machineOf(id)?.name ?? id;
 
-export const gamesOf = (m) => m.games || [];
+// Images et dossiers de jeu `*.pc` (agent 14) présents dans le dossier des jeux du client
+export const gamesOf = (m) => [...(m.games || []), ...(m.folders || [])];
+
+// Ligne qu'un client peut avoir : une image .wsquashfs, ou un dossier de jeu (même partage, copie à la main)
+const placeable = (i) => isWsq(i) || i.kind === "folder";
+const placedTip = (i, ids) => `${i.kind === "folder" ? "Présent sur" : "Installée sur"} : ${ids.map(machineNameOf).join(", ")}`;
 
 export const selectedImages = () => [...state.selected].map((id) => state.byId.get(id)).filter(Boolean);
 // Identifiants de la bibliothèque dans la sélection (sans les dossiers de travail `.wine`) : actions sur les images
@@ -91,16 +96,16 @@ export function paintInstall() {
 
 // Pastilles discrètes : icône de chaque client où l'image est installée (liste et jaquettes)
 export function instPins(i) {
-  const ids = isWsq(i) ? installedOn(imageFile(i)) : [];
+  const ids = placeable(i) ? installedOn(imageFile(i)) : [];
   if (!ids.length) return null;
-  return el("span", { className: "inst-pins", title: `Installée sur : ${ids.map(machineNameOf).join(", ")}` },
+  return el("span", { className: "inst-pins", title: placedTip(i, ids) },
     ...ids.map((id) => icon(machineIcon(id), "sm")));
 }
 
 // Colonne Clients de la liste : les logos seuls (nom de chaque client en infobulle) ; vide si installée nulle part
 export function instCell(i) {
-  const ids = isWsq(i) ? installedOn(imageFile(i)) : [];
-  return el("span", { className: "c-inst", title: ids.length ? `Installée sur : ${ids.map(machineNameOf).join(", ")}` : "" },
+  const ids = placeable(i) ? installedOn(imageFile(i)) : [];
+  return el("span", { className: "c-inst", title: ids.length ? placedTip(i, ids) : "" },
     ...ids.map((id) => el("span", { className: "inst-logo", role: "img", ariaLabel: machineNameOf(id) }, icon(machineIcon(id), "sm"))));
 }
 
@@ -122,7 +127,7 @@ export function renderInstBox() {
 // s'éteint) apparaît dans l'en-tête sans recharger la page. Page visible, aucune lecture en cours ni
 // dialogue d'installation ouvert ; la vue n'est repeinte que si un client a changé.
 const CLIENTS_POLL_MS = 20000;
-const machinesSig = (machines) => JSON.stringify(machines.map((m) => [m.id, m.name, m.ok, m.free, m.games.length, m.parts.length]));
+const machinesSig = (machines) => JSON.stringify(machines.map((m) => [m.id, m.name, m.ok, m.free, m.games.length, m.parts.length, (m.folders || []).length]));
 
 async function pollClients() {
   if (!connected() || document.hidden || inst.loading || instDialog.current) return;

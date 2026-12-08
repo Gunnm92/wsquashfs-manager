@@ -1,5 +1,16 @@
 # Done
 
+## TASK-013: Images : sauvegardes du profil Public, dossiers .pc présents sur les clients, pastille de type
+**Priority:** P1 | **Tags:** interface, sync
+**Updated:** 2026-12-08 20:34
+
+Taille des sauvegardes : Public compté (émulateurs Steam). install.status relaie folders (agent 14) : colonne Clients et filtre par client pour les .pc. Pastille ronde à la place du texte « dossier » / « travail ». Onglet Images : total images + dossiers.
+
+### Plan
+
+Fait : scan.SYSTEM_PROFILES sans Public ; install.status renvoie folders ; gamesOf = images + dossiers, colonne Clients et pastilles pour les .pc (« Présent sur ») ; kindFlag = pastille ronde (dossier / paquet) à côté du nom ; onglet Images = total avec détail en infobulle ; contrat 14 recopié. 880 tests.
+
+---
 ## TASK-012: Fusion de l'onglet Dossiers dans Images
 **Priority:** P2 | **Tags:** interface
 **Updated:** 2026-12-08 20:15

@@ -102,7 +102,8 @@ class GamesAgent(BaseHTTPRequestHandler):
         return {"dir": st["dir"], "set": st["dir_set"], "free": st["capacity"] - self._stored(),
                 "games": [{"name": n, "size": len(d), "mtime": 1700000000}
                           for n, d in sorted(st["games"].items())],
-                "parts": [{"name": n, "size": len(d)} for n, d in sorted(st["parts"].items())]}
+                "parts": [{"name": n, "size": len(d)} for n, d in sorted(st["parts"].items())],
+                **({"folders": [{"name": n, "mtime": 1700000000} for n in st["folders"]]} if st["folders"] else {})}
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -224,10 +225,10 @@ def games_agents(tmp_path):
     servers = []
 
     def make(host: str, *, games=None, parts=None, capacity=4 * GIB, home="/home/arcade",
-             cut_at_put=None, bad_commits=0, old=False, mounted=(), slow=0):
+             cut_at_put=None, bad_commits=0, old=False, mounted=(), slow=0, folders=()):
         cert, key = make_cert(tmp_path / host)
         st = {"host": host, "token": TOKEN, "home": home, "dir": home + "/jeux", "dir_set": False,
-              "capacity": capacity, "games": dict(games or {}), "parts": dict(parts or {}),
+              "capacity": capacity, "games": dict(games or {}), "parts": dict(parts or {}), "folders": list(folders),
               "mounted": set(mounted), "old": old, "puts": 0, "log": [], "cut_at_put": cut_at_put,
               "bad_commits": bad_commits, "rejected": 0, "committed": [], "slow": slow,
               "secret": SECRET, "pair_open": True, "old_pair": False, "pairs": [], "bound": None}
@@ -456,7 +457,7 @@ def test_set_dir_relays_the_agent_refusal(games_agents, tmp_path):
 
 
 def test_status_lists_games_parts_and_unreachable_machines(games_agents, tmp_path):
-    steambox = games_agents("steambox", games={NAME: b"jeu"}, parts={"Autre.wsquashfs": b"abc"})
+    steambox = games_agents("steambox", games={NAME: b"jeu"}, parts={"Autre.wsquashfs": b"abc"}, folders=["Jeu.pc"])
     down = games_agents("eteinte")
     settings = make_settings(tmp_path)
     associate(settings, steambox)
@@ -469,13 +470,14 @@ def test_status_lists_games_parts_and_unreachable_machines(games_agents, tmp_pat
     data = install.status(settings)
     by_name = {m["name"]: m for m in data["machines"]}
     up = by_name["steambox"]
-    assert set(up) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "rate"}
+    assert set(up) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "rate"}
+    assert up["folders"] == ["Jeu.pc"]                  # dossiers de jeu (agent 14) ; absent avant : []
     assert up["ok"] is True and up["message"] == "" and up["set"] is False
     assert up["dir"] == "/home/arcade/jeux" and up["games"] == [NAME]
     assert up["parts"] == [{"name": "Autre.wsquashfs", "size": 3}]
     assert up["free"] == 4 * GIB - 3 - 3
     assert by_name["eteinte"]["ok"] is False and "injoignable" in by_name["eteinte"]["message"]
-    assert by_name["eteinte"]["games"] == [] and by_name["eteinte"]["parts"] == []
+    assert by_name["eteinte"]["games"] == [] and by_name["eteinte"]["parts"] == [] and by_name["eteinte"]["folders"] == []
 
 
 def test_run_install_keeps_the_result_and_fails_partially(games_agents, tmp_path):
@@ -612,7 +614,7 @@ def test_api_status_shape(games_agents, api):
     data = client.get("/api/install/status").json()
     assert set(data) == {"machines"}
     machine = data["machines"][0]
-    assert set(machine) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "rate"}
+    assert set(machine) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "rate"}
     assert machine["games"] == [NAME] and machine["ok"] is True
 
 

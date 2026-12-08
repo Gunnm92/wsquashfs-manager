@@ -401,12 +401,13 @@ def saves_layer(settings: Settings, stem: str) -> Path:
 
 
 # Périmètre des sauvegardes, comme le lanceur (savesync : CollectSaveFiles, saveProfileDirs,
-# isCacheDirName, IsSystemProfile) : sous pfx/drive_c/users, les profils hors comptes système,
+# isCacheDirName, IsSystemProfile, SharedProfile) : sous pfx/drive_c/users, les profils hors comptes
+# système, plus Public (des émulateurs Steam y sauvent : Public/Documents/Steam/RUNE/<appid>),
 # seulement ces sous-dossiers, sans les caches. Le reste du dossier (prefix Proton, Temp,
 # caches de shaders, DLL d'OptiScaler dans game/) n'est pas une sauvegarde.
 SAVE_PROFILE_DIRS = ("Documents", "Saved Games", "AppData/Roaming", "AppData/LocalLow", "AppData/Local",
                      "My Documents", "Application Data", "Local Settings/Application Data")
-SYSTEM_PROFILES = frozenset({"Public", "All Users", "Default User", "LocalService", "NetworkService"})
+SYSTEM_PROFILES = frozenset({"All Users", "Default User", "LocalService", "NetworkService"})
 CACHE_DIRS = frozenset({"Temp", "NVIDIA", "D3DSCache", "DXCache", "INetCache", "CrashDumps"})
 
 

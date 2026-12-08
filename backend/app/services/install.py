@@ -335,14 +335,14 @@ def uninstall(settings: Settings, name: str, machine_ids: list[str],
 
 def status(settings: Settings) -> dict:
     """Jeux installés par machine : {machines:[{id, name, ok, message, dir, set, free,
-    games:[noms], parts:[{name, size}], rate}]} ; `rate` : dernier débit mesuré vers elle
+    games:[noms], parts:[{name, size}], folders:[noms des dossiers *.pc, agent 14], rate}]} ; `rate` : dernier débit mesuré vers elle
     (octets/s, 0 si aucun envoi encore). Un client injoignable est signalé seul."""
     rows = machine_rows(settings)
     rates = measured_rates(settings)
 
     def fetch(row: dict) -> dict:
         entry = {"id": row["id"], "name": row["name"], "ok": False, "message": "", "dir": "",
-                 "set": False, "free": 0, "games": [], "parts": [], "rate": rates.get(row["id"], 0)}
+                 "set": False, "free": 0, "games": [], "parts": [], "folders": [], "rate": rates.get(row["id"], 0)}
         try:
             games = open_machine(settings, row["id"], timeout=15).games_list(timeout=15)
         except ManagerError as exc:
@@ -353,7 +353,8 @@ def status(settings: Settings) -> dict:
             free=int(games.get("free") or 0),
             games=[str(g.get("name")) for g in games.get("games") or []],
             parts=[{"name": str(p.get("name")), "size": int(p.get("size") or 0)}
-                   for p in games.get("parts") or []])
+                   for p in games.get("parts") or []],
+            folders=[str(f.get("name")) for f in games.get("folders") or []])
         return entry
 
     with ThreadPoolExecutor(max_workers=max(1, min(8, len(rows)))) as pool:

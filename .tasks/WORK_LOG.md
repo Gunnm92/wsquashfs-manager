@@ -5,6 +5,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-013 — 2026-12-08
+**What:** Public compté dans les sauvegardes ; .pc présents sur les clients ; pastille de type ; total de l'onglet Images.
+**Decisions:** Public garde son nom dans les archives (jamais le profil neutre) ; les agents < 14 refusent ces archives, d'où la mise à jour de tous les clients.
+
+---
+
 ## TASK-012 — 2026-12-08
 **What:** Onglet Dossiers fusionné dans Images (.wine « travail », compression, suppression vérifiée, illustrations, pastille « à compresser »).
 **Decisions:** .wine affichés seulement avec « Tous » (sur aucun client) ; actions d'images limitées aux ids de la bibliothèque ; un seul panneau ouvert à la fois.
