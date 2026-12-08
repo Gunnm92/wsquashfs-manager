@@ -65,6 +65,7 @@ class ImageInfo(BaseModel):
     saves_size: int = 0            # sauvegardes seules (périmètre du lanceur, comme l'onglet Sauvegardes)
     prefix_size: int = 0           # dossier saves/<jeu> entier : prefix Proton, Temp, caches compris
     saves_present: bool = False
+    saves_newest: int = 0          # date (s) du fichier de sauvegarde le plus récent ici : la dernière partie connue
     has_old: bool = False
     old_size: int = 0              # taille en octets de <image>.old (0 sans .old)
     override: list[str] = Field(default_factory=list)   # clés de <jeu>.wsquashfs.autorun

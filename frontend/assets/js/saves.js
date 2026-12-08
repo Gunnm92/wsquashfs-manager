@@ -10,7 +10,7 @@ import { paintSaves } from "./actions.js";
 import { paintClients, showView } from "./header.js";
 import { renderLibrary } from "./library.js";
 import { filterDropdown, menus, openMenuNode } from "./menu.js";
-import { loadActivity } from "./activity.js";
+import { loadActivity, playingOn } from "./activity.js";
 import { busyIcons } from "./aicons.js";
 import { connected } from "./mode.js";
 import { menuItem, onMachine } from "./saves-machines.js";
@@ -536,13 +536,15 @@ export function syncTipLines(g) {
   return lines;
 }
 
-// Colonne Synchro d'Images : icône et libellé de l'état, détail par client en infobulle ; vide sans sauvegarde partagée
+// Colonne Synchro d'Images : icône et libellé de l'état, temps depuis la dernière synchro dessous (comme la vue
+// Sauvegardes), détail par client en infobulle ; vide sans sauvegarde partagée
 export function syncCell(i) {
   const r = syncOfItem(i);
   if (!r) return el("span", { className: "c-sync" });
   const { g, sync, synced } = r;
   const node = el("span", { className: `c-sync ${sync.kind}` },
-    el("span", { className: "sync-lbl" }, icon(SYNC_ICON[sync.kind], "sm"), el("span", { textContent: SYNC_LABEL[sync.kind] })));
+    el("span", { className: "sync-lbl" }, icon(SYNC_ICON[sync.kind], "sm"), el("span", { textContent: SYNC_LABEL[sync.kind] })),
+    el("span", { className: "sync-ago", textContent: synced ? ago(synced) : "jamais synchronisé" }));
   return withTip(node, sync.title, [...syncTipLines(g), synced ? `Dernière synchro : ${when(synced)}` : "Jamais synchronisé"], false);
 }
 
@@ -807,3 +809,23 @@ export function init() {
   $("s-pull").onclick = () => pullGames(sv.games.filter((g) => sv.selected.has(g.game) && pullNeeded(g, sv.source)), sv.source);
   $("s-delete").onclick = () => openSaveDelete(sv.games.filter((g) => sv.selected.has(g.game)));
 }
+
+// Dernière activité d'une image : en cours sur un client (agent 11), sinon la partie la plus récente connue,
+// sauvegarde du manager (saves/<jeu>) ou copie d'un client (mode Connecté). {t, text, title} ; t = 0 : aucune.
+export function lastActivityOf(i) {
+  const game = gameOfItem(i);
+  if (connected()) {
+    const on = sv.machines.filter((m) => playingOn(m.id).some((p) => p.game === game));
+    if (on.length) {
+      const since = Math.min(...on.flatMap((m) => playingOn(m.id).filter((p) => p.game === game).map((p) => p.since || 0)));
+      return { t: Date.now() / 1000, text: `en cours · ${on.map((m) => m.name).join(", ")}`, title: `En cours sur ${names(on.map((m) => m.id))}${since ? ` depuis ${when(since)}` : ""}` };
+    }
+  }
+  const g = saveGameOf(i);
+  const cands = [{ t: i.saves_newest || 0, where: "" }, { t: g?.reserve?.newest || 0, where: "" },
+    ...(g?.machines || []).filter((s) => PRESENT_STATES.has(s.state)).map((s) => ({ t: s.newest || 0, where: s.name }))];
+  const best = cands.sort((a, b) => b.t - a.t)[0];
+  if (!best?.t) return { t: 0, text: "", title: "" };
+  return { t: best.t, text: `partie ${dayText(best.t)}`, title: `Dernière partie : ${when(best.t)}${best.where ? ` (sur ${best.where})` : ""}` };
+}
+

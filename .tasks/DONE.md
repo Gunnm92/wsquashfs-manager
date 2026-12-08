@@ -1,5 +1,25 @@
 # Done
 
+## TASK-015: Images : temps depuis la dernière synchro et dernière activité triable
+**Priority:** P2 | **Tags:** interface, sync
+**Updated:** 2026-12-08 23:39
+
+Sous Synchro : « il y a X » depuis la dernière synchro. Sous État : dernière activité (en cours sur un client, sinon dernière partie connue), avec un tri « Activité ».
+
+### Plan
+
+Fait :
+- Backend :
+  - save_files_stat renvoie la taille et la date du fichier de sauvegarde le plus récent, dans le même parcours ;
+  - ImageInfo.saves_newest est mis en cache avec les tailles.
+- saves.js :
+  - syncCell ajoute la ligne « il y a X » ;
+  - lastActivityOf(i) donne « en cours » (agent 11) ou la dernière partie : saves_newest, la copie du manager ou celle des clients.
+- library.js : cellule État avec l'activité dessous ; en-tête « État · Activité » ; tri `activity`, du plus récent au plus ancien.
+- CSS : colonne État élargie à 140 px ; ligne de synchro alignée à gauche.
+- Aide mise à jour.
+
+---
 ## TASK-014: Sauvegardes : l'essentiel dans Images, l'onglet dédié en secondaire
 **Priority:** P2 | **Tags:** interface, sync
 **Updated:** 2026-12-08 21:26

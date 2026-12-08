@@ -10,7 +10,7 @@ import { gamesOf, imageFile, inst, instCell, instPins, machineOf } from "./insta
 import { closeMenu, filterDropdown } from "./menu.js";
 import { applyMode } from "./mode.js";
 import { paintSelectionActions } from "./selbar.js";
-import { loadSaves, syncCell, syncOfItem } from "./saves.js";
+import { lastActivityOf, loadSaves, syncCell, syncOfItem } from "./saves.js";
 import { openTasks } from "./tasks.js";
 import { folderOf, folderState, openFolder, pack, toPack, workItems } from "./pack.js";
 
@@ -66,7 +66,8 @@ let paintLayout = () => {};      // posé par init : bascule liste / jaquettes
 // Synchro : les conflits d'abord, puis à envoyer / à récupérer, à jour, sans copie partagée
 const SYNC_RANK = { conflict: 0, send: 1, get: 2, off: 3, ok: 4, absent: 5, none: 6 };
 const SORTS = { name: (i) => i.name, size: (i) => i.size || 0, prefix: (i) => (i.saves_present ? i.prefix_size || 0 : -1),
-  saves: (i) => (i.saves_present ? i.saves_size || 0 : -1), sync: (i) => SYNC_RANK[syncOfItem(i)?.sync.kind] ?? 7, state: (i) => i.state };
+  saves: (i) => (i.saves_present ? i.saves_size || 0 : -1), sync: (i) => SYNC_RANK[syncOfItem(i)?.sync.kind] ?? 7, state: (i) => i.state,
+  activity: (i) => lastActivityOf(i).t };
 
 // Colonne et filtre : « aucun », « custom » ou « intégré » ; le détail est dans l'info-bulle
 const runnerLabel = (i) => i.runner === "default" ? "aucun" : i.runner_joined ? "intégré" : "custom";
@@ -313,7 +314,8 @@ export function renderLibrary() {
       sortBtn("prefix", "Prefix", "r c-prefix", { title: "Type du prefix (Wine, Proton, jeu seul) et sa taille : sauvegardes, Windows de Proton, caches" }),
       sortBtn("saves", "Sauveg.", "r c-saves", { title: "Taille des sauvegardes seules (ce qui est synchronisé)" }),
       el("span", { className: "c-inst", textContent: "Clients", title: "Clients où l'image est installée" }),
-      sortBtn("sync", "Synchro", "c-sync", { title: "Trier par synchro des sauvegardes : conflits et retards d'abord" }), sortBtn("state", "État", "c-state"),
+      sortBtn("sync", "Synchro", "c-sync", { title: "Trier par synchro des sauvegardes : conflits et retards d'abord" }), el("span", { className: "c-state hsort" }, sortBtn("state", "État"), el("span", { className: "hsep", textContent: "·" }),
+        sortBtn("activity", "Activité", "", { first: -1, title: "Trier par dernière activité : en cours, puis la partie la plus récente" })),
       el("span", { className: "c-profile", textContent: "Réglages" }));
     $("rows").replaceChildren(...stagger(visible.map((i) => (i.kind === "workdir" ? workRow(i, enter) : listRow(i, enter)))));
     if (!visible.length) $("rows").append(empty);
@@ -415,12 +417,19 @@ function listFlags(i) {
 }
 
 // État : « Prêt » reste gris ; seules les exceptions sont en couleur
+// État, et dessous la dernière activité (en cours sur un client, sinon la dernière partie connue)
 function listState(i) {
   const f = i.kind === "folder" ? folderOf(i.id) : null;
-  if (f?.task) { const { label, cls } = folderState(f); return el("span", { className: `state ${cls} c-state`, textContent: label, title: `Compression : ${label}` }); }
-  const [cls, label, tip] = (i.override || []).length ? ["warn", "Surcharge", "Surcharge à inscrire : réglage appliqué hors de l'image"]
-    : [i.state, ...(STATES[i.state] || [i.state, ""])];
-  return el("span", { className: `state ${cls} c-state`, textContent: label, title: `${label} — ${tip}` });
+  let node;
+  if (f?.task) { const { label, cls } = folderState(f); node = el("span", { className: `state ${cls}`, textContent: label, title: `Compression : ${label}` }); }
+  else {
+    const [cls, label, tip] = (i.override || []).length ? ["warn", "Surcharge", "Surcharge à inscrire : réglage appliqué hors de l'image"]
+      : [i.state, ...(STATES[i.state] || [i.state, ""])];
+    node = el("span", { className: `state ${cls}`, textContent: label, title: `${label} — ${tip}` });
+  }
+  const a = lastActivityOf(i);
+  return el("span", { className: "c-state state-cell" }, node,
+    a.t ? el("span", { className: `act${a.text.startsWith("en cours") ? " live" : ""}`, textContent: a.text, title: a.title }) : null);
 }
 
 // Images absentes ou illisibles dont l'ancienne version (.old) est saine

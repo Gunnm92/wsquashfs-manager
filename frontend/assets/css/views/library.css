@@ -28,7 +28,7 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 44
   background: var(--accent-900); color: var(--accent-300); font-size: 12.5px; font-weight: 600; animation: pop var(--dur-base) var(--ease-out); }
 
 /* Liste des images : colonnes Jeu, Manette, Taille, Prefix (type et taille), Sauveg., Clients, Synchro, État, Réglages */
-.ilist .grow { grid-template-columns: 28px minmax(240px, 2.2fr) 70px 76px 96px 76px 84px 120px 110px minmax(110px, 200px); gap: 12px; padding: 8px 14px; }
+.ilist .grow { grid-template-columns: 28px minmax(240px, 2.2fr) 70px 76px 96px 76px 84px 120px 140px minmax(110px, 200px); gap: 12px; padding: 8px 14px; }
 /* Alignement commun aux listes Images et Dossiers (en-tête et cellules) : une colonne d'icônes seules est
    centrée, un nombre à droite, le texte et les pastilles à gauche */
 .ilist :is(.c-pad, .c-inst) { justify-self: center; text-align: center; }
@@ -55,6 +55,12 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 44
 .ilist .gsize.c-saves { justify-self: end; color: var(--muted); }
 /* État centré (en-tête et pastille) */
 .ilist .c-state { justify-self: center; text-align: center; }
+.ilist .state-cell { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
+.ilist .state-cell .act { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ilist .state-cell .act.live { color: var(--accent-300); font-weight: 600; }
+.ilist .grow.head .hsort { display: inline-flex; gap: 6px; align-items: center; }
+.ilist .grow.head .hsep { color: var(--faint); }
+.ilist .c-sync .sync-ago { font-size: 11.5px; font-weight: 400; color: var(--faint); white-space: nowrap; }
 .flags { display: flex; flex-wrap: wrap; gap: 5px; }
 .flag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: var(--radius-pill); font-size: 11.5px; font-weight: 600;
   white-space: nowrap; background: var(--s3); color: var(--text); }
@@ -70,7 +76,7 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 44
 /* Tailles regroupées : image ou dossier, puis prefix · sauvegardes en petit */
 /* Synchro des sauvegardes : icône et libellé, détail par client en infobulle */
 /* (pas de classe .sync : saves-folders.css, hors couche, l'emporterait sur le masquage des colonnes) */
-.ilist .grow.item .c-sync { display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.ilist .grow.item .c-sync { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .ilist .c-sync .ico { stroke-width: 2.4; }
 .ilist .c-sync.send .ico { transform: rotate(-90deg); }
 .ilist .c-sync.get .ico { transform: rotate(90deg); }
@@ -84,14 +90,14 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 44
 .ilist .state.in_use { color: var(--accent-300); font-weight: 700; }
 .ilist .state.modified { color: var(--accent-300); }
 /* Fiche ouverte : Jeu, Taille, Prefix, État (Manette, Réglages et Sauveg. masquées, l'état reste visible) */
-main.images.with-detail .ilist .grow { grid-template-columns: 28px minmax(180px, 1fr) 70px 90px 70px 110px; }
+main.images.with-detail .ilist .grow { grid-template-columns: 28px minmax(180px, 1fr) 70px 90px 70px 140px; }
 /* Barre d'outils de la vue Images : recherche et menus à 36 px, comme la v2 */
 .lib .search input:not([type=checkbox]) { height: 36px; }
 .lib .dd-btn { height: 36px; }
 main.images.with-detail .ilist :is(.c-profile, .c-sync, .c-pad, .c-inst) { display: none; }
 /* Écrans étroits (dans la couche views, après la grille de base de la liste) */
 @media (max-width: 1100px) {
-  .ilist .grow { grid-template-columns: 28px minmax(200px, 1fr) 70px 90px 70px 130px; }
+  .ilist .grow { grid-template-columns: 28px minmax(200px, 1fr) 70px 90px 70px 140px; }
   .ilist .grow.item .state, .ilist .grow.head .c-state { font-size: 12.5px; gap: 7px; visibility: visible; }
   .ilist :is(.c-profile, .c-sync, .c-pad, .c-inst) { display: none; }
 }

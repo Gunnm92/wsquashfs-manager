@@ -242,6 +242,7 @@ def test_saves_size_counts_only_the_launcher_save_perimeter(tmp_path):
     (tmp_path / "saves" / "Jeu" / "game").mkdir()
     (tmp_path / "saves" / "Jeu" / "game" / "dxgi.dll").write_bytes(b"x" * 1000)
     settings = Settings(saves_dir=tmp_path / "saves", state_dir=tmp_path / "state")
-    present, saves, prefix = scan._saves_size_uncached(settings, "Jeu")
+    present, saves, prefix, newest = scan._saves_size_uncached(settings, "Jeu")
     # Public compte (émulateurs Steam), All Users non
     assert (present, saves) == (True, 22) and prefix == 22 + 8 * 1000
+    assert newest > 0                    # date de la sauvegarde la plus récente (dernière partie)
