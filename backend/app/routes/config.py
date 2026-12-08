@@ -115,10 +115,13 @@ def config_keys():
 # ------------------------------------------------------------------ machines
 
 @router.get("/api/config/machines")
-def config_machines(settings: SettingsDep):
+def config_machines(settings: SettingsDep, probe: bool = True):
     """Clients associés avec le GPU détecté et la version d'OptiScaler (un client injoignable
-    garde sa ligne, avec `error`)."""
+    garde sa ligne, avec `error`). `probe=false` : id, nom et type seulement, sans interroger les
+    agents (la page Configuration n'a besoin que de ça ; un client éteint coûte plusieurs secondes)."""
     rows = clients_svc.machine_rows(settings)
+    if not probe:
+        return {"machines": [{"id": row["id"], "name": row["name"], "kind": row["kind"]} for row in rows]}
 
     def probe(row: dict) -> dict:
         out = {"id": row["id"], "name": row["name"], "kind": row["kind"], "gpu": None, "hardware": None,

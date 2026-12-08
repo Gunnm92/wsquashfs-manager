@@ -1,5 +1,16 @@
 # Done
 
+## TASK-008: Configuration : premier chargement sans interroger tous les clients
+**Priority:** P2
+**Updated:** 2026-12-08 18:45
+
+La page attendait GET /api/config/machines, qui interroge chaque client (3 s pour un Steam Deck éteint : « No route to host »), alors qu'elle n'utilise que l'id et le nom.
+
+### Plan
+
+Fait : `GET /api/config/machines?probe=false` (id, nom, type, aucun agent interrogé), utilisé par `loadConfig`. Mesuré avant : 3,1 s dus au Steam Deck injoignable. Test ajouté, suite 878 OK.
+
+---
 ## TASK-007: FSR 4 sur RDNA 3 et RDNA 3.5
 **Priority:** P2
 **Updated:** 2026-12-08 18:33

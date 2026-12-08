@@ -62,7 +62,7 @@ export async function loadConfig() {
   if (!cfg.loaded) $("c-body").replaceChildren(busy("Lecture des clients et des plateformes…"));
   try {
     cfg.keys ??= await api("/api/config/keys");
-    const [machines, folders] = await Promise.all([api("/api/config/machines"), api("/api/config/folders")]);
+    const [machines, folders] = await Promise.all([api("/api/config/machines?probe=false"), api("/api/config/folders")]);
     cfg.machines = machines.machines;
     cfg.folders = folders.folders;
     cfg.loaded = true;

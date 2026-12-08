@@ -521,6 +521,16 @@ def test_machines_list_tolerates_unreachable_agent(machine, monkeypatch):
     assert row["id"] == "salon" and row["optiscaler"] is None and "injoignable" in row["error"]
 
 
+def test_machines_list_without_probe_opens_no_agent(machine, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("agent interrogé")
+
+    _, client = machine
+    monkeypatch.setattr(clients_svc, "open_machine", forbidden)
+    assert client.get("/api/config/machines?probe=false").json() == {
+        "machines": [{"id": "salon", "name": "Salon", "kind": "saved"}]}
+
+
 def test_old_agent_answers_404_and_gets_the_update_message():
     response = httpx.Response(404, text="404 page not found")
     error = AgentHost._config_error(object.__new__(AgentHost), response)

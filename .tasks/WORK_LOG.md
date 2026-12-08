@@ -13,6 +13,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-008 — 2026-12-08
+**What:** Page Configuration : liste des clients sans interroger les agents (`?probe=false`).
+**Outcome:** Premier chargement sans les 3 s d'attente d'un client éteint (Steam Deck).
+
+---
+
 ## TASK-007 — 2026-12-08
 **What:** FSR 4 reconnu sur RDNA 3 et RDNA 3.5 (RX 7000, 780M, 890M, 8060S…), plus seulement RX 9000.
 **Decisions:** Pas de mention « à vérifier » ni « Proton récent » : vérifié par l'utilisateur.
