@@ -13,6 +13,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-007 — 2026-12-08
+**What:** FSR 4 reconnu sur RDNA 3 et RDNA 3.5 (RX 7000, 780M, 890M, 8060S…), plus seulement RX 9000.
+**Decisions:** Pas de mention « à vérifier » ni « Proton récent » : vérifié par l'utilisateur.
+**Outcome:** aibox (Strix Halo) : Performance AMD avec FSR 4.
+
+---
+
 ## TASK-006 — 2026-12-08
 **What:** Profil conseillé : Performance selon le fabricant du GPU principal, même sans FSR 4 ni DLSS.
 **Decisions:** Seulement en détection exacte ; un agent ancien garde Standard.

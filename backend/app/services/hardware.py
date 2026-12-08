@@ -14,12 +14,17 @@ reste None (« on ne sait pas ») et ne passe jamais à True.
 from __future__ import annotations
 
 # (début, fin, famille, capacité) : bornes incluses, identifiants PCI du modèle.
-# AMD : capacité = FSR 4 ; les identifiants sous 0x7550 n'ont pas FSR 4 (voir _amd_capability).
+# AMD : capacité = FSR 4, à partir de RDNA 3 (RX 7000, GPU intégrés RDNA 3 / 3.5) ; un identifiant absent de la
+# table et sous 0x7550 est une génération plus ancienne, sans FSR 4 (voir _amd_capability).
 AMD_IDS: tuple[tuple[int, int, str, bool | None], ...] = (
     (0x163F, 0x163F, "Steam Deck (Van Gogh)", False),
     (0x1435, 0x1435, "Steam Deck OLED (Sephiroth)", False),
-    (0x150E, 0x150E, "Radeon 880M / 890M (Strix Point, RDNA 3.5)", False),
-    (0x1586, 0x1586, "Radeon 8050S / 8060S (Strix Halo, RDNA 3.5)", False),
+    (0x1114, 0x1114, "Radeon 840M / 860M (Krackan Point, RDNA 3.5)", True),
+    (0x150E, 0x150E, "Radeon 880M / 890M (Strix Point, RDNA 3.5)", True),
+    (0x1586, 0x1586, "Radeon 8050S / 8060S (Strix Halo, RDNA 3.5)", True),
+    (0x15BF, 0x15BF, "Radeon 760M / 780M (Phoenix, RDNA 3)", True),
+    (0x15C8, 0x15C8, "Radeon 740M (Phoenix 2, RDNA 3)", True),
+    (0x7440, 0x749F, "Radeon RX 7000 (RDNA 3)", True),
     (0x7550, 0x75BF, "Radeon RX 9000 (RDNA 4)", True),
 )
 AMD_FSR4_FLOOR = 0x7550
@@ -85,7 +90,7 @@ def _amd_capability(value: int | None) -> tuple[str, bool | None]:
         return hit
     if value is None:
         return "", None
-    # Identifiant AMD connu de la table seulement par sa plage : tout ce qui est sous RDNA 4 n'a pas FSR 4.
+    # Absent de la table et sous RDNA 4 : génération plus ancienne que RDNA 3 (les RDNA 3 sont dans la table).
     if value < AMD_FSR4_FLOOR:
         return "Radeon", False
     return "Radeon", None

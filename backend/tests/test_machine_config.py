@@ -227,9 +227,9 @@ def test_presets_amd_without_fsr4_drops_fsr4_and_says_so():
 
 
 def test_known_amd_card_without_fsr4_gets_performance_amd():
-    # aibox : Radeon Strix Halo, détection exacte, sans FSR 4 : Performance AMD (FSR 3.1, fsync)
+    # Radeon RX 6000 (RDNA 2), détection exacte, sans FSR 4 : Performance AMD (FSR 3.1, fsync)
     hardware = {"device": "pc", "vendors": ["amd"], "fsr4_ok": False, "dlss_ok": False, "fsync_ok": True,
-                "confidence": "exact", "gpu_main": {"vendor": "amd", "device": "0x1586", "integrated": False}}
+                "confidence": "exact", "gpu_main": {"vendor": "amd", "device": "0x73BF", "integrated": False}}
     presets = mc.presets_for(None, hardware)
     assert [p["id"] for p in presets if p["recommended"]] == ["perf-amd"]
 

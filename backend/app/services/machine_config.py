@@ -91,11 +91,11 @@ GUIDE: dict[str, dict] = {
         "default": "0", "values": _ACTIF, "advanced": False, "graphic": True,
     },
     "FSR4": {
-        "label": "FSR 4 (cartes AMD Radeon RX 9000)",
+        "label": "FSR 4 (AMD Radeon RDNA 3 et plus récentes)",
         "what": "Installe la bibliothèque FSR 4 d'AMD dans le prefix ; les jeux compatibles FSR 3.1 peuvent "
                 "alors passer en FSR 4, plus net.",
-        "when": "À activer seulement avec une Radeon RX 9000 (RDNA 4). Sans effet, voire gênant, sur les autres "
-                "cartes, Steam Deck compris.",
+        "when": "À activer avec une Radeon RX 7000 ou RX 9000, ou un GPU intégré RDNA 3 / 3.5 (780M, 890M, "
+                "8060S…). Sans effet, voire gênant, sur les cartes plus anciennes, Steam Deck compris.",
         "default": "0", "values": _ACTIF, "advanced": False, "graphic": True,
     },
     "OPTISCALER": {
@@ -187,7 +187,7 @@ PROFILES: list[dict] = [
      "pitch": "Réglages du lanceur, sans rien forcer : le bon point de départ.",
      "values": {}, "ini": [], "requires": None},
     {"id": "perf-amd", "label": "Performance AMD",
-     "pitch": "Carte Radeon : FSR 4 sur RX 9000, upscaler FSR 3.1 via OptiScaler.",
+     "pitch": "Carte Radeon : FSR 4 (RDNA 3 et plus récentes), upscaler FSR 3.1 via OptiScaler.",
      "values": {"FSR4": "1", "FSYNC": "1"},
      "ini": [("Upscalers", "Dx12Upscaler", "fsr31"), ("FSR", "Fsr4Update", "true")], "requires": "amd"},
     {"id": "perf-nvidia", "label": "Performance NVIDIA",
@@ -253,7 +253,7 @@ def _adapted(profile: dict, hardware: dict | None) -> tuple[dict[str, str], dict
             chosen.pop(("FSR", "Fsr4Update"), None)
             note = "Pas de FSR 4 sur cette carte : FSR 3.1 seulement."
         elif hw.get("fsr4_ok") is None:
-            note = "FSR 4 demande une Radeon RX 9000 : à vérifier."
+            note = "FSR 4 demande une Radeon RDNA 3 ou plus récente."
     if profile["id"] == "streaming":
         # Reflex (force aussi NVAPI) réduit la latence du flux ; DLSS plutôt qu'un FSR plus flou une fois encodé
         if "nvidia" in vendors:

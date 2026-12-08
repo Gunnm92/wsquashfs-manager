@@ -45,8 +45,13 @@ def test_rx_9070_bureau_fsr4():
     assert out["gpu_main"]["family"] == "Radeon RX 9000 (RDNA 4)"
 
 
-def test_rx_7800_xt_sans_fsr4():
+def test_rx_7800_xt_fsr4():
     out = classify(_hw([_gpu("amd", "0x747E")]))
+    assert out["fsr4_ok"] is True and out["gpu_main"]["family"] == "Radeon RX 7000 (RDNA 3)"
+
+
+def test_rx_6800_sans_fsr4():
+    out = classify(_hw([_gpu("amd", "0x73BF")]))
     assert out["fsr4_ok"] is False
 
 
@@ -136,6 +141,6 @@ def test_icone_steambox_ne_remplace_pas_un_steam_deck():
     assert classify(cfg, "steambox")["device"] == "deck"
 
 
-def test_strix_halo_is_named_and_has_no_fsr4():
+def test_strix_halo_is_named_and_has_fsr4():
     out = classify({"hardware": {"gpus": [{"vendor": "amd", "device": "0x1586"}], "fsync": True}})
-    assert out["fsr4_ok"] is False and "Strix Halo" in out["summary"]
+    assert out["fsr4_ok"] is True and "Strix Halo" in out["summary"]

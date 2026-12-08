@@ -1,5 +1,16 @@
 # Done
 
+## TASK-007: FSR 4 sur RDNA 3 et RDNA 3.5
+**Priority:** P2
+**Updated:** 2026-12-08 18:33
+
+FSR 4 fonctionne sur RDNA 3 (RX 7000, 780M) et RDNA 3.5 (890M, 8060S), vérifié par l'utilisateur. La table PCI et les textes le limitaient aux RX 9000.
+
+### Plan
+
+Fait : FSR 4 reconnu sur RX 7000 (0x7440–0x749F), Phoenix, Krackan, Strix Point et Strix Halo (`hardware.py`) ; textes FSR4, pitch Performance AMD et note de détection partielle mis à jour (sans « à vérifier ») ; note de `--setup` du lanceur corrigée. Suite 877 OK.
+
+---
 ## TASK-006: Profil conseillé : Performance selon le fabricant du GPU principal
 **Priority:** P2
 **Updated:** 2026-12-08 15:05
