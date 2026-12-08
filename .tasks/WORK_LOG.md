@@ -13,6 +13,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-006 — 2026-12-08
+**What:** Profil conseillé : Performance selon le fabricant du GPU principal, même sans FSR 4 ni DLSS.
+**Decisions:** Seulement en détection exacte ; un agent ancien garde Standard.
+**Outcome:** aibox (Radeon Strix Halo) se voit conseiller Performance AMD (FSR 3.1, fsync).
+
+---
+
 ## TASK-005 — 2026-12-08
 **What:** Profil déduit : un profil dont les réglages distinctifs sont en place passe devant à nombre d'écarts proche.
 **Decisions:** Rang = (écarts − réglages distinctifs, −réglages distinctifs, ordre) ; un profil exact gagne toujours.

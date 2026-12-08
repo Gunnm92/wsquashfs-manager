@@ -1,5 +1,16 @@
 # Done
 
+## TASK-006: Profil conseillé : Performance selon le fabricant du GPU principal
+**Priority:** P2
+**Updated:** 2026-12-08 15:05
+
+aibox (Radeon Strix Halo 0x1586, RDNA 3.5, sans FSR 4) se voyait conseiller Standard alors que Performance AMD (FSR 3.1 + fsync) lui convient et est déjà en place. La recommandation exigeait FSR 4 ou DLSS.
+
+### Plan
+
+Fait : `_recommended` conseille Performance selon le fabricant du GPU principal en détection exacte (Standard en détection partielle) ; Strix Halo / Strix Point nommés dans `hardware.py` ; aide #h-config précisée. 3 tests, suite 876 OK.
+
+---
 ## TASK-005: Profil déduit : départager par les réglages distinctifs
 **Priority:** P2
 **Updated:** 2026-12-08 14:53

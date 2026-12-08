@@ -134,3 +134,8 @@ def test_steambox_par_son_icone_machine_de_streaming():
 def test_icone_steambox_ne_remplace_pas_un_steam_deck():
     cfg = _hw([_gpu("amd", "0x1435", integrated=True)], STEAM_DECK_OLED)
     assert classify(cfg, "steambox")["device"] == "deck"
+
+
+def test_strix_halo_is_named_and_has_no_fsr4():
+    out = classify({"hardware": {"gpus": [{"vendor": "amd", "device": "0x1586"}], "fsync": True}})
+    assert out["fsr4_ok"] is False and "Strix Halo" in out["summary"]

@@ -18,6 +18,8 @@ from __future__ import annotations
 AMD_IDS: tuple[tuple[int, int, str, bool | None], ...] = (
     (0x163F, 0x163F, "Steam Deck (Van Gogh)", False),
     (0x1435, 0x1435, "Steam Deck OLED (Sephiroth)", False),
+    (0x150E, 0x150E, "Radeon 880M / 890M (Strix Point, RDNA 3.5)", False),
+    (0x1586, 0x1586, "Radeon 8050S / 8060S (Strix Halo, RDNA 3.5)", False),
     (0x7550, 0x75BF, "Radeon RX 9000 (RDNA 4)", True),
 )
 AMD_FSR4_FLOOR = 0x7550

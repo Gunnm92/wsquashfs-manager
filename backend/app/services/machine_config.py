@@ -293,6 +293,10 @@ def _recommended(hardware: dict | None, items: list[dict]) -> str | None:
         wanted = "perf-nvidia"
     elif hardware.get("fsr4_ok") is True:
         wanted = "perf-amd"
+    elif hardware.get("confidence") == "exact" and (hardware.get("gpu_main") or {}).get("vendor") in ("amd", "nvidia"):
+        # Sans FSR 4 ni DLSS, le profil Performance adapté (FSR 3.1, fsync, Reflex) reste le bon choix
+        # pour une carte AMD ou NVIDIA connue ; en détection partielle, Standard reste plus prudent.
+        wanted = "perf-" + hardware["gpu_main"]["vendor"]
     else:
         wanted = "standard"
     available = {item["id"] for item in items if item["available"]}

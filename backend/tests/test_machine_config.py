@@ -222,7 +222,21 @@ def test_presets_amd_without_fsr4_drops_fsr4_and_says_so():
     # Fsr4Update revient à la valeur du modèle, et la note le dit
     assert {"section": "FSR", "key": "Fsr4Update", "value": ""} in amd["ini"]     # retirée : valeur du modèle
     assert amd["note"] == "Pas de FSR 4 sur cette carte : FSR 3.1 seulement."
+    # Pas de carte principale connue (gpu_main absent) : Standard, prudent
     assert [p["id"] for p in presets if p["recommended"]] == ["standard"]
+
+
+def test_known_amd_card_without_fsr4_gets_performance_amd():
+    # aibox : Radeon Strix Halo, détection exacte, sans FSR 4 : Performance AMD (FSR 3.1, fsync)
+    hardware = {"device": "pc", "vendors": ["amd"], "fsr4_ok": False, "dlss_ok": False, "fsync_ok": True,
+                "confidence": "exact", "gpu_main": {"vendor": "amd", "device": "0x1586", "integrated": False}}
+    presets = mc.presets_for(None, hardware)
+    assert [p["id"] for p in presets if p["recommended"]] == ["perf-amd"]
+
+
+def test_known_gtx_gets_performance_nvidia():
+    presets = mc.presets_for(None, {**GTX, "confidence": "exact", "gpu_main": {"vendor": "nvidia"}})
+    assert [p["id"] for p in presets if p["recommended"]] == ["perf-nvidia"]
 
 
 def test_framegen_is_an_addon_not_a_profile():
