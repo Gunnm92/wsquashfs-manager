@@ -1,5 +1,16 @@
 # Done
 
+## TASK-005: Profil déduit : départager par les réglages distinctifs
+**Priority:** P2
+**Updated:** 2026-12-08 14:53
+
+Sur la SteamBox (Streaming appliqué avant la détection complète), le profil déduit était « proche de Standard » (1 écart) plutôt que Streaming (2 écarts) : égalité de score départagée par l'ordre de la liste. Un profil dont les réglages distinctifs sont en place doit passer devant.
+
+### Plan
+
+Fait : `match_profile` classe par (écarts − réglages distinctifs en place, −réglages distinctifs, ordre) avec `_hits`. La SteamBox redevient « proche de Streaming » (FSYNC, DLSS à ajouter). Deux tests, suite 873 OK.
+
+---
 ## TASK-004: Configuration : profils d'usage, profil en place et options expliquées
 **Priority:** P2 | **Tags:** interface, configuration
 **Updated:** 2026-12-08 12:08

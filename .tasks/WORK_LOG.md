@@ -13,6 +13,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-005 — 2026-12-08
+**What:** Profil déduit : un profil dont les réglages distinctifs sont en place passe devant à nombre d'écarts proche.
+**Decisions:** Rang = (écarts − réglages distinctifs, −réglages distinctifs, ordre) ; un profil exact gagne toujours.
+**Outcome:** La SteamBox (Streaming appliqué avant la détection complète) redevient « proche de Streaming ».
+
+---
+
 ## TASK-004 — 2026-12-08
 **What:** Page Configuration : profils d'usage (dont Streaming pour la SteamBox) recommandés selon le matériel, profil en place déduit, options expliquées.
 **Decisions:** profil en place déduit des réglages (pas de marqueur dans le fichier) ; matériel détaillé par l'agent 13, repli prudent sinon ; SteamBox reconnue par son icône ; un profil retire les clés OptiScaler au lieu d'écrire le défaut.

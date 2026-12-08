@@ -360,20 +360,41 @@ def _gaps(profile: dict, values: dict[str, str], ini: dict[str, dict[str, str]],
     return gaps
 
 
+def _hits(profile: dict, values: dict[str, str], ini: dict[str, dict[str, str]],
+          model: dict[str, dict[str, str]]) -> int:
+    """Réglages distinctifs du profil (une valeur autre que le défaut) déjà en place."""
+    hits = 0
+    for key, expected in profile["values"].items():
+        item = GUIDE.get(key)
+        if item and item["graphic"] and expected and expected != item["default"] and values.get(key) == expected:
+            hits += 1
+    for entry in profile["ini"]:
+        section, key, expected = entry["section"], entry["key"], entry["value"]
+        if expected and expected != model.get(section, {}).get(key, "") \
+                and _actual_ini(ini, model, section, key) == expected:
+            hits += 1
+    return hits
+
+
 def match_profile(values: dict[str, str], ini: dict[str, dict[str, str]],
                   presets: list[dict], model: dict[str, dict[str, str]] | None) -> dict:
-    """Profil disponible le plus proche de la configuration : le moins d'écarts (égalité : ordre de la
-    liste). `values` : formulaire effectif ; `ini` : surcharges OptiScaler {section: {clé: valeur}} ;
+    """Profil disponible le plus proche de la configuration : le moins d'écarts, moins ses réglages
+    distinctifs déjà en place (un profil appliqué avant que le matériel soit mieux connu reste reconnu) ;
+    à égalité, le plus de réglages distinctifs en place, puis l'ordre de la liste.
+    `values` : formulaire effectif ; `ini` : surcharges OptiScaler {section: {clé: valeur}} ;
     `model` : modèle {section: {clé: défaut}}. `addons` : modules dont les réglages OptiScaler sont tous là."""
     model = model or {}
     best: dict | None = None
     best_gaps: list[dict] = []
+    best_rank: tuple[int, int] | None = None
     for preset in presets:
         if preset["addon"] or not preset["available"]:
             continue
         gaps = _gaps(preset, values, ini, model)
-        if best is None or len(gaps) < len(best_gaps):      # à égalité, le premier de la liste
-            best, best_gaps = preset, gaps
+        hits = _hits(preset, values, ini, model)
+        rank = (len(gaps) - hits, -hits)
+        if best_rank is None or rank < best_rank:
+            best, best_gaps, best_rank = preset, gaps, rank
     addons = [addon["id"] for addon in presets
               if addon["addon"] and addon["ini"]
               and all(_actual_ini(ini, model, e["section"], e["key"]) == e["value"] for e in addon["ini"])]

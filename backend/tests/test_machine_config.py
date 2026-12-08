@@ -545,3 +545,19 @@ def test_streaming_without_nvidia_nor_fsync_keeps_only_fsr_off():
     stream = by_id(mc.presets_for(None, {"device": "stream", "vendors": ["amd"], "fsr4_ok": True,
                                           "dlss_ok": False, "fsync_ok": False, "confidence": "exact"}), "streaming")
     assert stream["values"] == {"FSR": "0"} and stream["available"] is True
+
+
+def test_profile_applied_before_full_detection_stays_recognised():
+    # SteamBox : Streaming appliqué quand l'agent ne décrivait pas encore le matériel (VKREFLEX=1, FSR=0) ;
+    # avec RTX et fsync, le profil adapté ajoute FSYNC et DLSS : deux écarts, contre un pour Standard.
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    presets = mc.presets_for(model, STREAM_RTX)
+    match = mc.match_profile({"VKREFLEX": "1", "FSR": "0"}, {}, presets, model)
+    assert match["id"] == "streaming" and match["exact"] is False
+    assert {gap["key"] for gap in match["gaps"]} == {"FSYNC", "Upscalers.Dx12Upscaler"}
+
+
+def test_untouched_configuration_stays_standard():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    match = mc.match_profile({}, {}, mc.presets_for(model, STREAM_RTX), model)
+    assert match["id"] == "standard" and match["exact"] is True
