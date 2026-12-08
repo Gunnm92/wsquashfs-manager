@@ -39,19 +39,179 @@ GROUPS: list[tuple[str, list[str]]] = [
     ("Runner", ["WINE", "PROTON", "RUNNER", "ARCH", "LANG"]),
     ("Environnement", ["ENV"]),
 ]
+# Clés qu'une variable WSQUASHFS_<CLÉ> du client remplace (keyEnvVar du lanceur, layers.go) ;
+# les autres (VKD3D, ESYNC, FSYNC…) n'en ont pas : la variable serait sans effet.
+ENV_KEYS = ("DXVK", "D7VK", "NVAPI", "VKREFLEX", "VIRTUAL_DESKTOP", "HIDRAW", "FSR", "FSR4", "OPTISCALER")
 # Clés propres à une image (chemins, commandes) : jamais dans les réglages communs
 EXCLUDED = ["CMD", "DIR", "GAME_VERSION", "SAVEDIR", "SAVEFILES", "PRE", "ATTACH", "ATTACH_PROCESS"]
-# Aide de repli quand KEY_HELP ne connaît pas la clé
-# Préréglages : remplissent le formulaire sans rien enregistrer. `ini` : (section, clé, valeur),
-# gardé seulement si la clé existe dans le modèle OptiScaler de la machine.
-PRESETS: list[dict] = [
-    {"id": "amd", "label": "AMD", "values": {"FSR4": "1"},
-     "ini": [("Upscalers", "Dx12Upscaler", "fsr31"), ("FSR", "Fsr4Update", "true")]},
-    {"id": "nvidia", "label": "NVIDIA", "values": {"NVAPI": "1"},
-     "ini": [("Upscalers", "Dx12Upscaler", "dlss")]},
-    {"id": "framegen", "label": "Génération d'images", "values": {},
-     "ini": [("FrameGen", "FGInput", "fsrfg"), ("FrameGen", "FGOutput", "fsrfg")]},
+# Aide par clé du formulaire, pour un débutant : libellé, effet, quand la changer, défaut du lanceur
+# (layers.go ; "" : aucun), valeurs proposées (valeur → libellé), réglage avancé, et `graphic` : la clé
+# compte dans la comparaison du profil graphique (match_profile).
+_ACTIF = {"1": "Activé", "0": "Désactivé"}
+_AUTO_NV = {"auto": "Auto (selon la carte)", "1": "Forcé", "0": "Désactivé"}
+GUIDE: dict[str, dict] = {
+    "DXVK": {
+        "label": "DirectX 9 à 11 via Vulkan (DXVK)",
+        "what": "Traduit DirectX 9, 10 et 11 en Vulkan : bien plus rapide que la traduction intégrée de Wine.",
+        "when": "Laisse-le actif. À couper seulement si un jeu ancien affiche mal ses graphismes "
+                "(Wine reprend alors avec wined3d).",
+        "default": "1", "values": {"1": "Activé", "0": "Désactivé (wined3d)"}, "advanced": False, "graphic": True,
+    },
+    "VKD3D": {
+        "label": "DirectX 12 via Vulkan (VKD3D-Proton)",
+        "what": "Traduit DirectX 12 en Vulkan, indispensable aux jeux DirectX 12.",
+        "when": "Laisse-le actif ; aucun jeu DirectX 12 ne démarre sans.",
+        "default": "1", "values": _ACTIF, "advanced": False, "graphic": True,
+    },
+    "D7VK": {
+        "label": "DirectDraw et Direct3D 7 via Vulkan (d7vk)",
+        "what": "Traduit les très vieux jeux (DirectDraw, Direct3D 7 et antérieurs) en Vulkan.",
+        "when": "Laisse-le actif ; à couper si un jeu d'avant 2003 a des couleurs ou un écran noir.",
+        "default": "1", "values": _ACTIF, "advanced": False, "graphic": True,
+    },
+    "NVAPI": {
+        "label": "Fonctions NVIDIA : DLSS, Reflex (NVAPI)",
+        "what": "Donne au jeu l'accès aux fonctions propres aux cartes NVIDIA, dont le DLSS.",
+        "when": "Auto suffit : actif sur une carte NVIDIA, ignoré ailleurs. Force-le seulement si un jeu "
+                "ne propose pas le DLSS alors que la carte est RTX.",
+        "default": "auto", "values": _AUTO_NV, "advanced": False, "graphic": True,
+    },
+    "VKREFLEX": {
+        "label": "Réduction de latence NVIDIA (Reflex)",
+        "what": "Charge la couche Reflex qui réduit le délai entre la manette et l'image, sur carte NVIDIA.",
+        "when": "Auto suffit. « Forcé » active aussi NVAPI.",
+        "default": "auto", "values": _AUTO_NV, "advanced": False, "graphic": True,
+    },
+    "FSR": {
+        "label": "Mise à l'échelle FSR de Wine (plein écran)",
+        "what": "Le jeu calcule l'image dans une définition plus basse et Wine l'agrandit avec FSR 1 : "
+                "plus d'images par seconde, image un peu plus douce.",
+        "when": "Utile sur une machine modeste ou un portable (Steam Deck). Le jeu doit être en plein écran "
+                "dans une définition inférieure à celle de l'écran.",
+        "default": "0", "values": _ACTIF, "advanced": False, "graphic": True,
+    },
+    "FSR4": {
+        "label": "FSR 4 (cartes AMD Radeon RX 9000)",
+        "what": "Installe la bibliothèque FSR 4 d'AMD dans le prefix ; les jeux compatibles FSR 3.1 peuvent "
+                "alors passer en FSR 4, plus net.",
+        "when": "À activer seulement avec une Radeon RX 9000 (RDNA 4). Sans effet, voire gênant, sur les autres "
+                "cartes, Steam Deck compris.",
+        "default": "0", "values": _ACTIF, "advanced": False, "graphic": True,
+    },
+    "OPTISCALER": {
+        "label": "OptiScaler (remplace l'upscaler du jeu)",
+        "what": "Intercale OptiScaler pour remplacer le DLSS, le FSR ou le XeSS du jeu par un autre (par exemple "
+                "FSR 4 ou DLSS), réglé dans la section OptiScaler plus bas.",
+        "when": "Plutôt jeu par jeu : à activer pour un jeu qui propose un upscaler. « winmm » ou « version » "
+                "si le jeu a déjà son propre dxgi.dll.",
+        "default": "0", "values": {"1": "Activé (dxgi.dll)", "winmm": "Activé (winmm.dll)",
+                                   "version": "Activé (version.dll)", "0": "Désactivé"},
+        "advanced": False, "graphic": True,
+    },
+    "ESYNC": {
+        "label": "Synchronisation esync",
+        "what": "Accélère la synchronisation entre les fils d'exécution du jeu ; ancienne méthode, remplacée par fsync.",
+        "when": "Laisse-le coupé si fsync est disponible. À essayer si un jeu saccade sur un noyau ancien.",
+        "default": "0", "values": _ACTIF, "advanced": False, "graphic": True,
+    },
+    "FSYNC": {
+        "label": "Synchronisation fsync",
+        "what": "Même rôle qu'esync, en plus rapide : moins de saccades dans les jeux récents.",
+        "when": "À activer si le noyau Linux le permet (5.16 ou plus, SteamOS compris). "
+                "À couper si un jeu se fige au lancement.",
+        "default": "0", "values": _ACTIF, "advanced": False, "graphic": True,
+    },
+    "VIRTUAL_DESKTOP": {
+        "label": "Bureau virtuel Wine",
+        "what": "Enferme le jeu dans une fenêtre de taille fixe, sans changer la définition de l'écran.",
+        "when": "Pour les vieux jeux qui changent la définition de l'écran, plantent en plein écran "
+                "ou s'ouvrent sur le mauvais moniteur.",
+        "default": "", "values": {"1920x1080": "1920 × 1080", "1280x720": "1280 × 720"},
+        "advanced": False, "graphic": True,
+    },
+    "HIDRAW": {
+        "label": "Manette Sony en mode natif",
+        "what": "Laisse le jeu piloter directement une manette PlayStation (vibrations, gâchettes adaptatives "
+                "de la DualSense) au lieu de la voir comme une manette Xbox.",
+        "when": "Seulement pour un jeu qui gère la DualSense nativement. « Bluetooth » si la manette n'est pas "
+                "branchée en USB.",
+        "default": "0", "values": {"1": "Activé (USB)", "bt": "Activé (Bluetooth)", "0": "Désactivé"},
+        "advanced": False, "graphic": False,
+    },
+    "WINE": {
+        "label": "Version de Wine",
+        "what": "Impose un Wine précis : celui intégré à l'image, puis ceux du client.",
+        "when": "Laisse vide : le lanceur choisit.",
+        "default": "", "values": {"tkg": "wine-tkg", "system": "Wine du système"},
+        "advanced": True, "graphic": False,
+    },
+    "PROTON": {
+        "label": "Version de Proton",
+        "what": "Impose un Proton précis (intégré à l'image, puis Heroic ou Steam).",
+        "when": "Laisse vide sauf pour un jeu qui ne tourne qu'avec un Proton donné.",
+        "default": "", "values": {}, "advanced": True, "graphic": False,
+    },
+    "RUNNER": {
+        "label": "Binaire Wine personnalisé",
+        "what": "Chemin absolu d'un wine installé sur le client.",
+        "when": "Réservé aux essais.",
+        "default": "", "values": {}, "advanced": True, "graphic": False,
+    },
+    "ARCH": {
+        "label": "Architecture du prefix",
+        "what": "32 ou 64 bits pour un prefix créé par le lanceur.",
+        "when": "Laisse vide ; win32 seulement pour un vieux jeu 32 bits qui refuse un prefix 64 bits.",
+        "default": "", "values": {"win32": "32 bits", "win64": "64 bits"}, "advanced": True, "graphic": False,
+    },
+    "LANG": {
+        "label": "Langue du jeu",
+        "what": "Langue et encodage passés au jeu.",
+        "when": "Pour un jeu qui choisit sa langue d'après le système, ou un jeu japonais qui affiche des "
+                "caractères illisibles (ja_JP).",
+        "default": "", "values": {"fr_FR.UTF-8": "Français", "en_US.UTF-8": "Anglais", "ja_JP.UTF-8": "Japonais"},
+        "advanced": True, "graphic": False,
+    },
+    "ENV": {
+        "label": "Variables d'environnement",
+        "what": "Variables supplémentaires passées au jeu (VAR=valeur VAR2=valeur ; -VAR en retire une).",
+        "when": "Pour un réglage précis conseillé pour un jeu. Jamais WINEDLLOVERRIDES.",
+        "default": "", "values": {}, "advanced": True, "graphic": False,
+    },
+}
+
+# Profils d'usage : remplissent le formulaire et le modèle OptiScaler sans rien enregistrer.
+# `values` : clés du formulaire ; `ini` : (section, clé, valeur), gardé seulement si la clé existe
+# dans le modèle de la machine ; `requires` : carte nécessaire (None : toutes).
+PROFILES: list[dict] = [
+    {"id": "standard", "label": "Standard",
+     "pitch": "Réglages du lanceur, sans rien forcer : le bon point de départ.",
+     "values": {}, "ini": [], "requires": None},
+    {"id": "perf-amd", "label": "Performance AMD",
+     "pitch": "Carte Radeon : FSR 4 sur RX 9000, upscaler FSR 3.1 via OptiScaler.",
+     "values": {"FSR4": "1", "FSYNC": "1"},
+     "ini": [("Upscalers", "Dx12Upscaler", "fsr31"), ("FSR", "Fsr4Update", "true")], "requires": "amd"},
+    {"id": "perf-nvidia", "label": "Performance NVIDIA",
+     "pitch": "Carte GeForce RTX : DLSS et Reflex.",
+     "values": {"NVAPI": "1", "FSYNC": "1"},
+     "ini": [("Upscalers", "Dx12Upscaler", "dlss")], "requires": "nvidia"},
+    {"id": "portable", "label": "Portable / Steam Deck",
+     "pitch": "Petit écran et batterie : FSR de Wine pour gagner des images par seconde.",
+     "values": {"FSR": "1", "FSYNC": "1"}, "ini": [], "requires": None},
+    {"id": "streaming", "label": "Streaming (SteamBox)",
+     "pitch": "Machine qui diffuse vers Moonlight : latence au plus bas et image nette, sans génération d'images.",
+     "values": {"FSYNC": "1", "FSR": "0"}, "ini": [], "requires": None},
+    {"id": "compat", "label": "Compatibilité",
+     "pitch": "Pour un jeu qui plante ou s'affiche mal : synchronisation classique, bureau virtuel 1280 × 720.",
+     "values": {"ESYNC": "0", "FSYNC": "0", "VIRTUAL_DESKTOP": "1280x720"}, "ini": [], "requires": None},
 ]
+# Modules, en plus d'un profil (ne remplacent rien)
+ADDONS: list[dict] = [
+    {"id": "framegen", "label": "Génération d'images (FSR 3)",
+     "pitch": "Double les images par seconde affichées ; à réserver aux jeux qui tournent déjà à 60 i/s.",
+     "values": {}, "ini": [("FrameGen", "FGInput", "fsrfg"), ("FrameGen", "FGOutput", "fsrfg")], "requires": None},
+]
+# Toutes les clés OptiScaler réglées par un profil : chaque profile les remet (valeur du modèle si non réglée)
+_PROFILE_INI_KEYS: list[tuple[str, str]] = list(dict.fromkeys((s, k) for p in PROFILES for s, k, _ in p["ini"]))
 
 WARN_OPTISCALER = "Le modèle OptiScaler ne s'applique qu'aux jeux qui n'ont pas encore leur OptiScaler.ini."
 WARN_PLATFORM = ("Couche plateforme lue à côté de l'image : un jeu installé sur un client ne la voit pas.")
@@ -67,25 +227,176 @@ def sha_of(data: bytes) -> str:
 # ------------------------------------------------------------------ clés et préréglages
 
 def keys_payload() -> dict:
-    """Groupes de clés (aide, valeurs proposées), clés exclues et préréglages (sans modèle)."""
+    """Groupes de clés (aide, guide, valeurs proposées), clés exclues et profils (sans modèle)."""
     groups = []
     for title, keys in GROUPS:
         items = []
         for key in keys:
             help_text, choices = KEY_HELP.get(key, ("", []))
-            items.append({"key": key, "help": help_text, "choices": list(choices)})
+            items.append({"key": key, "help": help_text, "choices": list(choices), **GUIDE[key]})
         groups.append({"title": title, "keys": items})
     return {"groups": groups, "excluded": list(EXCLUDED), "presets": presets_for(None)}
 
 
-def presets_for(model: dict[str, dict[str, str]] | None) -> list[dict]:
-    """Préréglages utilisables avec ce modèle OptiScaler : une clé ini n'est proposée que si elle
-    existe dans le modèle (aucun modèle : pas de clé ini du tout)."""
+def _adapted(profile: dict, hardware: dict | None) -> tuple[dict[str, str], dict[tuple[str, str], str], str]:
+    """Valeurs, réglages OptiScaler et note d'un profil, adaptés à la machine (`hardware` None : inconnue)."""
+    hw = hardware or {}
+    values = dict(profile["values"])
+    chosen = {(s, k): v for s, k, v in profile["ini"]}
+    note = ""
+    if profile["id"] != "compat" and hw.get("fsync_ok") is not True:
+        values.pop("FSYNC", None)
+    vendors = hw.get("vendors") or []
+    if profile["id"] == "perf-amd" and (not vendors or "amd" in vendors):
+        if hw.get("fsr4_ok") is False:
+            values.pop("FSR4", None)
+            chosen.pop(("FSR", "Fsr4Update"), None)
+            note = "Pas de FSR 4 sur cette carte : FSR 3.1 seulement."
+        elif hw.get("fsr4_ok") is None:
+            note = "FSR 4 demande une Radeon RX 9000 : à vérifier."
+    if profile["id"] == "streaming":
+        # Reflex (force aussi NVAPI) réduit la latence du flux ; DLSS plutôt qu'un FSR plus flou une fois encodé
+        if "nvidia" in vendors:
+            values["VKREFLEX"] = "1"
+            if hw.get("dlss_ok") is True:
+                chosen[("Upscalers", "Dx12Upscaler")] = "dlss"
+        note = "Laisse la génération d'images coupée : elle ajoute de la latence au flux."
+    if profile["id"] == "perf-nvidia" and (not vendors or "nvidia" in vendors):
+        if hw.get("dlss_ok") is False:
+            chosen[("Upscalers", "Dx12Upscaler")] = "fsr31"
+            note = "Pas de DLSS sur cette carte (GTX) : FSR 3.1 à la place, Reflex reste actif."
+        elif hw.get("dlss_ok") is None:
+            note = "DLSS demande une GeForce RTX : à vérifier."
+    return values, chosen, note
+
+
+def _ini_list(keys: list[tuple[str, str]], chosen: dict[tuple[str, str], str],
+              model: dict[str, dict[str, str]] | None) -> list[dict]:
+    """Réglages OptiScaler d'un profil, seulement ceux du modèle. Une clé non réglée par le profil
+    vaut "" (retirée du modèle partiel, donc valeur du modèle) : appliquer un profil remet à zéro les
+    clés des autres profils sans écrire de valeur par défaut en dur."""
+    if model is None:
+        return []
+    return [{"section": s, "key": k, "value": chosen.get((s, k), "")}
+            for s, k in keys if k in model.get(s, {})]
+
+
+def _recommended(hardware: dict | None, items: list[dict]) -> str | None:
+    """Un seul profil conseillé, et seulement si la machine est connue."""
+    if not hardware:
+        return None
+    if hardware.get("device") in ("deck", "handheld"):
+        wanted = "portable"
+    elif hardware.get("device") == "stream":
+        wanted = "streaming"
+    elif hardware.get("dlss_ok") is True:
+        wanted = "perf-nvidia"
+    elif hardware.get("fsr4_ok") is True:
+        wanted = "perf-amd"
+    else:
+        wanted = "standard"
+    available = {item["id"] for item in items if item["available"]}
+    return wanted if wanted in available else "standard"
+
+
+def presets_for(model: dict[str, dict[str, str]] | None, hardware: dict | None = None) -> list[dict]:
+    """Profils puis modules, adaptés au modèle OptiScaler et à la machine (`hardware` : description de
+    services/hardware, None si inconnue). Un réglage OptiScaler n'est proposé que si la clé existe dans
+    le modèle (aucun modèle : aucun réglage OptiScaler)."""
+    vendors = list((hardware or {}).get("vendors") or [])
     out = []
-    for preset in PRESETS:
-        ini = [{"section": s, "key": k, "value": v} for s, k, v in preset["ini"]
-               if model is not None and k in model.get(s, {})]
-        out.append({"id": preset["id"], "label": preset["label"], "values": dict(preset["values"]), "ini": ini})
+    for profile in PROFILES:
+        values, chosen, note = _adapted(profile, hardware)
+        required = profile["requires"]
+        missing = bool(hardware and vendors and required and required not in vendors)
+        out.append({"id": profile["id"], "label": profile["label"], "pitch": profile["pitch"],
+                    "values": values, "ini": _ini_list(_PROFILE_INI_KEYS, chosen, model),
+                    "available": not missing,
+                    "reason": f"Aucune carte {required.upper()} sur ce client." if missing else "",
+                    "note": note, "recommended": False, "addon": False})
+    for addon in ADDONS:
+        chosen = {(s, k): v for s, k, v in addon["ini"]}
+        out.append({"id": addon["id"], "label": addon["label"], "pitch": addon["pitch"],
+                    "values": dict(addon["values"]), "ini": _ini_list(list(chosen), chosen, model),
+                    "available": True, "reason": "", "note": "", "recommended": False, "addon": True})
+    recommended = _recommended(hardware, out)
+    for item in out:
+        item["recommended"] = item["id"] == recommended
+    return out
+
+
+def _label(key: str, value: str) -> str:
+    """Libellé d'une valeur du formulaire (la valeur brute si le guide ne la connaît pas)."""
+    if not value:
+        return "non réglé"
+    return GUIDE[key]["values"].get(value, value)
+
+
+def _actual_ini(ini: dict[str, dict[str, str]], model: dict[str, dict[str, str]], section: str, key: str) -> str:
+    """Valeur OptiScaler effective : la surcharge, sinon celle du modèle."""
+    return ini.get(section, {}).get(key) or model.get(section, {}).get(key, "")
+
+
+def _gaps(profile: dict, values: dict[str, str], ini: dict[str, dict[str, str]],
+          model: dict[str, dict[str, str]]) -> list[dict]:
+    """Écarts entre la configuration actuelle et un profil : clés graphiques du formulaire (valeur du
+    profil, sinon défaut du lanceur) et réglages OptiScaler du profil."""
+    gaps = []
+    for key, item in GUIDE.items():
+        if not item["graphic"]:
+            continue
+        expected = profile["values"].get(key) or item["default"]
+        actual = values.get(key) or item["default"]
+        if expected != actual:
+            gaps.append({"key": key, "label": item["label"], "expected": _label(key, expected),
+                         "actual": _label(key, actual)})
+    for entry in profile["ini"]:
+        section, key = entry["section"], entry["key"]
+        actual = _actual_ini(ini, model, section, key)
+        expected = entry["value"] or model.get(section, {}).get(key, "")
+        if expected != actual:
+            name = f"{section}.{key}"
+            gaps.append({"key": name, "label": name, "expected": expected, "actual": actual})
+    return gaps
+
+
+def match_profile(values: dict[str, str], ini: dict[str, dict[str, str]],
+                  presets: list[dict], model: dict[str, dict[str, str]] | None) -> dict:
+    """Profil disponible le plus proche de la configuration : le moins d'écarts (égalité : ordre de la
+    liste). `values` : formulaire effectif ; `ini` : surcharges OptiScaler {section: {clé: valeur}} ;
+    `model` : modèle {section: {clé: défaut}}. `addons` : modules dont les réglages OptiScaler sont tous là."""
+    model = model or {}
+    best: dict | None = None
+    best_gaps: list[dict] = []
+    for preset in presets:
+        if preset["addon"] or not preset["available"]:
+            continue
+        gaps = _gaps(preset, values, ini, model)
+        if best is None or len(gaps) < len(best_gaps):      # à égalité, le premier de la liste
+            best, best_gaps = preset, gaps
+    addons = [addon["id"] for addon in presets
+              if addon["addon"] and addon["ini"]
+              and all(_actual_ini(ini, model, e["section"], e["key"]) == e["value"] for e in addon["ini"])]
+    if best is None:
+        return {"id": None, "label": "", "exact": False, "gaps": [], "addons": addons}
+    return {"id": best["id"], "label": best["label"], "exact": not best_gaps, "gaps": best_gaps, "addons": addons}
+
+
+def overrides_of(text: str) -> dict[str, dict[str, str]]:
+    """Surcharges OptiScaler (fichier partiel) → {section: {clé: valeur}} ; {} si le fichier est invalide."""
+    try:
+        return parse_partial_ini(text)
+    except ValueError:
+        return {}
+
+
+def effective_values(file_values: dict[str, str], env: dict[str, str]) -> dict[str, str]:
+    """Réglages effectifs d'une machine : ceux du fichier, que les variables WSQUASHFS_* de l'agent
+    remplacent, pour les seules clés qui en ont une côté lanceur (ENV_KEYS)."""
+    out = dict(file_values)
+    for key in ENV_KEYS:
+        if f"WSQUASHFS_{key}" in env:
+            out[key] = env[f"WSQUASHFS_{key}"]
     return out
 
 

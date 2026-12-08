@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app import deps, main
 from app.services import clients as clients_svc
 from app.services import machine_config as mc
+from app.services.autorun import KEY_HELP
 from app.services import scan
 from app.services.agent import AgentHost, ConfigConflict
 
@@ -140,11 +141,140 @@ def test_defaults_values_refuse_bad_key():
 
 def test_presets_keep_ini_only_when_the_model_has_the_key():
     model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
-    amd = next(p for p in mc.presets_for(model) if p["id"] == "amd")
+    amd = next(p for p in mc.presets_for(model) if p["id"] == "perf-amd")
+    # Sans matériel connu : pas de FSYNC (il faut fsync_ok)
     assert amd["values"] == {"FSR4": "1"}
     assert {(i["section"], i["key"]) for i in amd["ini"]} == {("Upscalers", "Dx12Upscaler"), ("FSR", "Fsr4Update")}
     # Sans modèle (machine sans OptiScaler) : aucune clé ini proposée
     assert all(p["ini"] == [] for p in mc.presets_for(None))
+
+
+# ------------------------------------------------------------------ guide et profils
+
+DECK = {"device": "deck", "vendors": ["amd"], "fsr4_ok": None, "dlss_ok": None, "fsync_ok": True, "confidence": "exact"}
+RTX = {"device": "desktop", "vendors": ["nvidia"], "fsr4_ok": False, "dlss_ok": True, "fsync_ok": True,
+       "confidence": "exact"}
+GTX = {"device": "desktop", "vendors": ["nvidia"], "fsr4_ok": False, "dlss_ok": False, "fsync_ok": True,
+       "confidence": "exact"}
+
+
+def by_id(presets: list[dict], pid: str) -> dict:
+    return next(p for p in presets if p["id"] == pid)
+
+
+def test_guide_covers_every_form_key_with_valid_values():
+    keys = [key for _, group in mc.GROUPS for key in group]
+    assert set(keys) <= set(mc.GUIDE)
+    fields = {"label", "what", "when", "default", "values", "advanced", "graphic"}
+    for key in keys:
+        assert fields <= set(mc.GUIDE[key]), key
+        choices = KEY_HELP[key][1]
+        for value in mc.GUIDE[key]["values"]:
+            if choices:
+                assert value in choices, (key, value)
+        if mc.GUIDE[key]["default"] and choices:
+            assert mc.GUIDE[key]["default"] in choices, key
+    item = next(k for g in mc.keys_payload()["groups"] for k in g["keys"] if k["key"] == "NVAPI")
+    assert item["label"] and item["default"] == "auto" and item["graphic"] is True
+    assert item["values"]["auto"] and item["help"] and item["choices"][-1] == "0"
+
+
+def test_presets_with_deck_recommend_portable_and_fsync_when_known():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    presets = mc.presets_for(model, DECK)
+    recommended = [p["id"] for p in presets if p["recommended"]]
+    assert recommended == ["portable"]
+    assert by_id(presets, "portable")["values"] == {"FSR": "1", "FSYNC": "1"}
+    assert by_id(presets, "perf-amd")["values"] == {"FSR4": "1", "FSYNC": "1"}
+    # Sans matériel : aucun FSYNC, sauf compatibilité qui le met à 0 explicitement
+    bare = mc.presets_for(model)
+    assert all("FSYNC" not in p["values"] for p in bare if p["id"] != "compat")
+    assert by_id(bare, "compat")["values"]["FSYNC"] == "0"
+    assert not any(p["recommended"] for p in bare)
+
+
+def test_presets_rtx_recommends_perf_nvidia_with_dlss():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    presets = mc.presets_for(model, RTX)
+    assert [p["id"] for p in presets if p["recommended"]] == ["perf-nvidia"]
+    nvidia = by_id(presets, "perf-nvidia")
+    assert nvidia["available"] is True and nvidia["note"] == ""
+    assert {"section": "Upscalers", "key": "Dx12Upscaler", "value": "dlss"} in nvidia["ini"]
+    # Pas d'AMD sur cette machine : perf-amd est proposé mais indisponible
+    amd = by_id(presets, "perf-amd")
+    assert amd["available"] is False and amd["reason"] == "Aucune carte AMD sur ce client."
+
+
+def test_presets_gtx_falls_back_to_fsr31_with_note():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    nvidia = by_id(mc.presets_for(model, GTX), "perf-nvidia")
+    assert {"section": "Upscalers", "key": "Dx12Upscaler", "value": "fsr31"} in nvidia["ini"]
+    assert "Pas de DLSS" in nvidia["note"] and nvidia["values"]["NVAPI"] == "1"
+
+
+def test_presets_amd_without_fsr4_drops_fsr4_and_says_so():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    hardware = {"device": "desktop", "vendors": ["amd"], "fsr4_ok": False, "dlss_ok": None,
+                "fsync_ok": True, "confidence": "exact"}
+    presets = mc.presets_for(model, hardware)
+    amd = by_id(presets, "perf-amd")
+    assert "FSR4" not in amd["values"] and amd["values"]["FSYNC"] == "1"
+    # Fsr4Update revient à la valeur du modèle, et la note le dit
+    assert {"section": "FSR", "key": "Fsr4Update", "value": ""} in amd["ini"]     # retirée : valeur du modèle
+    assert amd["note"] == "Pas de FSR 4 sur cette carte : FSR 3.1 seulement."
+    assert [p["id"] for p in presets if p["recommended"]] == ["standard"]
+
+
+def test_framegen_is_an_addon_not_a_profile():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    addon = by_id(mc.presets_for(model), "framegen")
+    assert addon["addon"] is True and addon["recommended"] is False
+    assert {"section": "FrameGen", "key": "FGInput", "value": "fsrfg"} in addon["ini"]
+    assert all(not p["addon"] for p in mc.presets_for(model) if p["id"] != "framegen")
+
+
+def test_match_empty_file_is_standard_exact():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    match = mc.match_profile({}, {}, mc.presets_for(model), model)
+    assert match == {"id": "standard", "label": "Standard", "exact": True, "gaps": [], "addons": []}
+
+
+def test_match_perf_nvidia_values_are_exact():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    match = mc.match_profile({"NVAPI": "1"}, {"Upscalers": {"Dx12Upscaler": "dlss"}}, mc.presets_for(model), model)
+    assert match["id"] == "perf-nvidia" and match["exact"] is True and match["gaps"] == []
+
+
+def test_match_perf_nvidia_with_virtual_desktop_has_one_gap():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    match = mc.match_profile({"NVAPI": "1", "VIRTUAL_DESKTOP": "1920x1080"},
+                             {"Upscalers": {"Dx12Upscaler": "dlss"}}, mc.presets_for(model), model)
+    assert match["id"] == "perf-nvidia" and match["exact"] is False
+    assert match["gaps"] == [{"key": "VIRTUAL_DESKTOP", "label": "Bureau virtuel Wine",
+                              "expected": "non réglé", "actual": "1920 × 1080"}]
+
+
+def test_match_uses_env_override_over_the_file():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    presets = mc.presets_for(model)
+    ini = {"Upscalers": {"Dx12Upscaler": "dlss"}}
+    file_values = {"NVAPI": "0"}
+    file_match = mc.match_profile(file_values, ini, presets, model)
+    assert file_match["id"] == "perf-nvidia" and file_match["exact"] is False
+    assert file_match["gaps"][0]["key"] == "NVAPI"
+    effective = mc.effective_values(file_values, {"WSQUASHFS_NVAPI": "1", "WSQUASHFS_CMD": "x", "PATH": "/bin"})
+    assert effective == {"NVAPI": "1"}      # seules les clés qui ont une variable côté lanceur
+    assert mc.match_profile(effective, ini, presets, model)["exact"] is True
+
+
+def test_match_reports_addon_when_its_ini_values_match():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    presets = mc.presets_for(model)
+    fg = {"FrameGen": {"FGInput": "fsrfg", "FGOutput": "fsrfg"}}
+    assert mc.match_profile({}, fg, presets, model)["addons"] == ["framegen"]
+    assert mc.match_profile({}, {}, presets, model)["addons"] == []
+    # Sans modèle, le module n'a aucun réglage : il ne compte pas comme appliqué
+    assert mc.match_profile({}, fg, mc.presets_for(None), None)["addons"] == []
 
 
 def test_keys_payload_groups_exclude_per_image_keys():
@@ -319,8 +449,13 @@ def test_machine_detail_shows_defaults_schema_and_env_warning(machine):
     keys = {s["name"]: s["keys"] for s in body["optiscaler"]["sections"]}
     assert keys["Upscalers"][0]["choices"][-1] == "auto"
     assert body["env"] == [{"key": "FSR4", "var": "WSQUASHFS_FSR4"}]
-    amd = next(p for p in body["presets"] if p["id"] == "amd")
+    amd = next(p for p in body["presets"] if p["id"] == "perf-amd")
     assert {"section": "FSR", "key": "Fsr4Update", "value": "true"} in amd["ini"]
+    # Pas de matériel détecté pour l'instant : aucun profil conseillé, profil actuel = standard
+    # Agent sans `hardware` : détection partielle (gpu seul), FSR 4 à vérifier, Standard conseillé
+    assert body["hardware"]["confidence"] == "guess" and body["hardware"]["fsr4_ok"] is None
+    assert [p["id"] for p in body["presets"] if p["recommended"]] == ["standard"]
+    assert body["profile"]["id"] == "standard" and body["profile"]["exact"] is True
     assert client.get("/api/config/machines/inconnu").status_code == 404
 
 
@@ -376,3 +511,37 @@ def test_old_agent_answers_404_and_gets_the_update_message():
     response = httpx.Response(404, text="404 page not found")
     error = AgentHost._config_error(object.__new__(AgentHost), response)
     assert str(error) == "lanceur trop ancien sur ce client : le mettre à jour"
+
+
+def test_machine_detail_profile_uses_env_override_and_hardware(machine, monkeypatch):
+    from app.routes import config as routes_config
+
+    fake, client = machine
+    monkeypatch.setattr(routes_config, "_hardware", lambda cfg, row: RTX)
+    fake.env = {"WSQUASHFS_NVAPI": "1", "WSQUASHFS_FSYNC": "0"}   # FSYNC n'a pas de variable : ignorée
+    fake.files["defaults"] = "FSYNC=1\n"
+    fake.files["optiscaler"] = "[Upscalers]\nDx12Upscaler=dlss\n"
+    body = client.get("/api/config/machines/salon").json()
+    assert body["hardware"] == RTX
+    assert [p["id"] for p in body["presets"] if p["recommended"]] == ["perf-nvidia"]
+    assert body["profile"] == {"id": "perf-nvidia", "label": "Performance NVIDIA", "exact": True,
+                               "gaps": [], "addons": []}
+
+
+STREAM_RTX = {**RTX, "device": "stream"}
+
+
+def test_streaming_recommended_for_a_steambox_with_reflex_and_dlss():
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    presets = mc.presets_for(model, STREAM_RTX)
+    assert [p["id"] for p in presets if p["recommended"]] == ["streaming"]
+    stream = by_id(presets, "streaming")
+    assert stream["values"] == {"FSYNC": "1", "FSR": "0", "VKREFLEX": "1"}
+    assert {"section": "Upscalers", "key": "Dx12Upscaler", "value": "dlss"} in stream["ini"]
+    assert "latence" in stream["note"]
+
+
+def test_streaming_without_nvidia_nor_fsync_keeps_only_fsr_off():
+    stream = by_id(mc.presets_for(None, {"device": "stream", "vendors": ["amd"], "fsr4_ok": True,
+                                          "dlss_ok": False, "fsync_ok": False, "confidence": "exact"}), "streaming")
+    assert stream["values"] == {"FSR": "0"} and stream["available"] is True

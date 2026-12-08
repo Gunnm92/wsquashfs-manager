@@ -5,7 +5,7 @@
 // Enregistrer : aperçu des changements, puis confirmation.
 
 import { api } from "./api.js";
-import { $, el, emptyState, state, storage, toast } from "./core.js";
+import { $, el, emptyState, helpLink, state, storage, toast, withTip } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { filterDropdown } from "./menu.js";
 import { connected } from "./mode.js";
@@ -153,7 +153,8 @@ function paint() {
   const v = cfg.view, scope = cfg.scope;
   if (scope.kind === "machine") {
     const opti = v.optiscaler.installed ? `OptiScaler ${v.optiscaler.version}`.trim() : "OptiScaler non installé";
-    $("c-summary").textContent = `${v.machine.name} · ${[gpuText(v.gpu), opti].filter(Boolean).join(" · ")}`;
+    // Résumé du matériel détecté par le lanceur (« Steam Deck OLED · GPU intégré · fsync ») si présent
+    $("c-summary").textContent = `${v.machine.name} · ${[v.hardware?.summary || gpuText(v.gpu), opti].filter(Boolean).join(" · ")}`;
   } else {
     $("c-summary").textContent = `Plateforme ${v.folder.system}${scope.machine ? ` · valeurs héritées de ${scope.machine.name}` : ""}`;
   }
@@ -163,7 +164,8 @@ function paint() {
     : `Réglages de la plateforme ${v.folder.system}, écrits à côté de ses images : ils remplacent ceux de la machine.`;
   nodes.push(el("p", { className: "muted fine", textContent: intro }));
   for (const text of new Set([...v.warnings.lanceur])) nodes.push(notice("info", text));
-  nodes.push(presetBar());
+  const profile = profileSection();
+  if (profile) nodes.push(profile);
   nodes.push(el("section", { className: "cfg-sec" }, el("h2", { className: "cfg-h", textContent: "Lanceur" }), ...lanceurNodes()));
   nodes.push(el("section", { className: "cfg-sec" }, el("h2", { className: "cfg-h", textContent: "OptiScaler" }), ...optiscalerNodes()));
   $("c-body").replaceChildren(...nodes);
@@ -186,9 +188,21 @@ function lanceurNodes() {
     area.oninput = () => { cfg.raw = area.value; refreshSave(); };
     return [area, el("div", { className: "cfg-tools" }, rawToggle())];
   }
-  return [...cfg.keys.groups.map((group) => el("div", { className: "cfg-group" },
-    el("p", { className: "dsec", textContent: group.title }), ...group.keys.map((item) => keyRow(item)))),
-  el("div", { className: "cfg-tools" }, rawToggle())];
+  // Clés avancées : repliées à la fin de la section ; ouvertes si l'une d'elles est réglée
+  const groups = cfg.keys.groups.map((group) => {
+    const rows = group.keys.filter((item) => !item.advanced).map((item) => keyRow(item));
+    return rows.length ? el("div", { className: "cfg-group" }, el("p", { className: "dsec", textContent: group.title }), ...rows) : null;
+  }).filter(Boolean);
+  const advanced = cfg.keys.groups.flatMap((group) => group.keys.filter((item) => item.advanced));
+  const nodes = [...groups, el("div", { className: "cfg-tools" }, rawToggle())];
+  if (advanced.length) {
+    const set = advanced.filter((item) => (cfg.values[item.key] ?? "") !== "").length;
+    nodes.push(el("details", { className: "cfg-more", open: set > 0 },
+      el("summary", {}, el("span", { textContent: "Avancé : à ne toucher que pour un jeu précis" }),
+        el("small", { className: "muted", textContent: set ? `${set} réglée${set > 1 ? "s" : ""}` : "aucune réglée" })),
+      el("div", { className: "cfg-group" }, ...advanced.map((item) => keyRow(item)))));
+  }
+  return nodes;
 }
 
 // Valeur héritée de la machine pour une plateforme (fichier ou variable WSQUASHFS_*), sinon défaut du lanceur
@@ -201,14 +215,17 @@ function inherited(key) {
   return value ? `hérité : ${value} (${name})` : "";
 }
 
+// Valeur par défaut du lanceur, lisible (« Par défaut : aucun » si vide)
+const defaultText = (item) => `Par défaut : ${item.default ? (item.values?.[item.default] ?? item.default) : "aucun"}`;
+
 function keyRow(item) {
   const current = cfg.values[item.key] ?? "";
   const envVar = cfg.scope.kind === "machine" ? cfg.view.env?.find((e) => e.key === item.key) : null;
-  const fallback = inherited(item.key) || "défaut du lanceur";
+  const fallback = inherited(item.key) || defaultText(item);
   let control;
   if (item.choices.length) {
     const options = [...new Set([...item.choices, ...(current && !item.choices.includes(current) ? [current] : [])])];
-    control = el("select", {}, new Option(fallback, ""), ...options.map((o) => new Option(o, o)));
+    control = el("select", {}, new Option(fallback, ""), ...options.map((o) => new Option(item.values?.[o] ?? o, o)));
     control.value = current;
     control.onchange = () => { cfg.values[item.key] = control.value; refreshSave(); };
   } else {
@@ -217,29 +234,111 @@ function keyRow(item) {
   }
   return el("div", { className: "cfg-kv" },
     el("label", { className: "cfg-k", title: item.help },
-      el("b", { textContent: item.key }), el("small", { className: "muted", textContent: item.help || "" })),
+      el("span", { className: "cfg-kt" }, el("b", { textContent: item.label || item.key }), el("code", { textContent: item.key })),
+      item.what ? el("small", { className: "muted", textContent: item.what }) : null,
+      item.when ? el("small", { className: "cfg-when", textContent: item.when }) : null),
     control,
-    envVar ? el("span", { className: "chip plain t-err", title: `La variable ${envVar.var} posée sur le client l'emporte sur ce fichier`,
-      textContent: envVar.var }) : null);
+    el("span", { className: "cfg-end" },
+      recommendChip(item, current),
+      envVar ? el("span", { className: "chip plain t-err", title: `La variable ${envVar.var} posée sur le client l'emporte sur ce fichier`,
+        textContent: envVar.var }) : null,
+      helpLink(`hk-${item.key}`, "Aide")));
 }
 
-// Préréglages : remplissent le formulaire sans enregistrer
-function presetBar() {
+// « Conseillé » : la valeur du profil recommandé pour ce client, si elle diffère de la valeur effective
+function recommendChip(item, current) {
+  const rec = cfg.view.presets?.find((p) => p.recommended);
+  if (!item.graphic || !rec || rec.values?.[item.key] === undefined) return null;
+  const want = rec.values[item.key] || item.default || "";
+  if (want === (current || item.default || "")) return null;
+  return el("span", { className: "chip plain t-ok", title: `Valeur du profil ${rec.label} conseillé pour ce client`,
+    textContent: `Conseillé : ${want ? (item.values?.[want] ?? want) : "aucun"}` });
+}
+
+// ------------------------------------------------------------------ profils
+
+const allItems = () => cfg.keys.groups.flatMap((g) => g.keys);
+const itemOf = (key) => allItems().find((k) => k.key === key);
+const valueText = (key, value) => (value === "" ? "défaut du lanceur" : (itemOf(key)?.values?.[value] ?? value));
+
+// Profils : cartes qui remplissent le formulaire (rien n'est écrit avant « Enregistrer »)
+function profileSection() {
   const presets = cfg.view.presets || [];
-  if (!presets.length) return el("span");
-  const bar = el("div", { className: "cfg-presets" }, el("span", { className: "muted fine", textContent: "Préréglages :" }));
-  for (const preset of presets) {
-    const b = el("button", { type: "button", className: "btn secondary sm", disabled: cfg.raw !== null,
-      title: `${Object.entries(preset.values).map(([k, v]) => `${k}=${v}`).concat(preset.ini.map((i) => `[${i.section}] ${i.key}=${i.value}`)).join(" ; ") || "aucun changement"}` },
-      el("span", { textContent: preset.label }));
-    b.onclick = () => {
-      for (const [key, value] of Object.entries(preset.values)) cfg.values[key] = value;
-      for (const i of preset.ini) iniPreset(cfg.ini, i.section, i.key, i.value);
-      paint();
-    };
-    bar.append(b);
+  if (!presets.length) return null;
+  const prof = cfg.view.profile || null;
+  const addon = presets.find((p) => p.addon && p.ini?.length);
+  const nodes = [
+    profileStatus(prof),
+    el("p", { className: "muted fine", textContent: "Choisis un profil selon l'usage de cette machine : il remplit le formulaire ci-dessous, rien n'est écrit avant « Enregistrer »." }),
+    el("div", { className: "cfg-pgrid" }, ...presets.filter((p) => !p.addon).map((p) => profileCard(p, prof))),
+  ];
+  if (addon) nodes.push(addonToggle(addon));
+  return el("section", { className: "cfg-profile" }, ...nodes);
+}
+
+// État du profil d'après les réglages ENREGISTRÉS (serveur), pas le formulaire
+function profileStatus(prof) {
+  const folder = cfg.scope.kind === "folder";
+  const lead = folder ? "Profil de cette plateforme" : "Profil en place";
+  const parts = [];
+  if (!prof?.label) parts.push(folder ? `${lead} : personnalisé` : "Personnalisé");
+  else if (prof.exact) parts.push(`${lead} : `, el("b", { textContent: prof.label }));
+  else parts.push(folder ? `${lead} : personnalisé, proche de ` : "Personnalisé, proche de ", el("b", { textContent: prof.label }));
+  if (prof?.addons?.includes("framegen")) parts.push(" + Génération d'images");
+  const gaps = prof?.gaps || [];
+  if (prof?.label && !prof.exact && gaps.length) {
+    const n = gaps.length;
+    parts.push(withTip(el("span", { textContent: ` · ${n} écart${n > 1 ? "s" : ""}` }), "Écarts avec le profil",
+      gaps.map((g) => `${g.label} : ${g.actual} au lieu de ${g.expected}`)));
   }
-  return bar;
+  if (dirty()) parts.push(el("span", { className: "muted", textContent: " (avant tes modifications)" }));
+  return el("p", { className: "cfg-pstatus" }, ...parts);
+}
+
+function profileCard(p, prof) {
+  const current = Boolean(prof?.exact && prof.id === p.id);
+  const lines = [
+    ...Object.entries(p.values || {}).map(([k, v]) => `${itemOf(k)?.label || k} : ${valueText(k, v)}`),
+    ...(p.ini || []).map((i) => `[${i.section}] ${i.key}=${i.value}`),
+  ];
+  const chips = [
+    p.recommended ? el("span", { className: "chip plain t-ok", textContent: "Recommandé pour ce client" }) : null,
+    current ? el("span", { className: "chip plain t-accent", textContent: "En place" }) : null,
+  ].filter(Boolean);
+  const card = el("button", { type: "button",
+    className: `cfg-pcard${current ? " is-current" : ""}${p.recommended ? " is-rec" : ""}`,
+    disabled: !p.available || cfg.raw !== null },
+    el("b", { textContent: p.label }),
+    el("small", { className: "muted", textContent: p.pitch || "" }),
+    p.note ? el("small", { className: "cfg-pnote", textContent: p.note }) : null,
+    !p.available && p.reason ? el("small", { className: "cfg-pnote", textContent: p.reason }) : null,
+    chips.length ? el("span", { className: "cfg-pchips" }, ...chips) : null);
+  if (p.available) withTip(card, p.label, lines.length ? lines : ["Aucun changement"], false);
+  else card.title = p.reason || "";
+  card.onclick = () => applyProfile(p);
+  return card;
+}
+
+// Remplit le formulaire : chaque clé graphique prend la valeur du profil (ou le défaut), puis les entrées OptiScaler
+function applyProfile(p) {
+  for (const item of allItems().filter((k) => k.graphic)) cfg.values[item.key] = p.values?.[item.key] ?? "";
+  for (const i of p.ini || []) iniPreset(cfg.ini, i.section, i.key, i.value);
+  toast(`Profil ${p.label} appliqué au formulaire : vérifie puis enregistre`);
+  paint();
+}
+
+// Génération d'images (FSR 3) : bascule d'aspect, pressée si ses entrées OptiScaler sont déjà en place
+function addonToggle(p) {
+  const on = p.ini.every((i) => cfg.ini.values[i.section]?.[i.key] === i.value);
+  const b = el("button", { type: "button", className: `btn secondary sm${on ? " is-on" : ""}`,
+    disabled: !p.available || cfg.raw !== null, title: p.available ? "" : (p.reason || ""), "aria-pressed": String(on) },
+    el("span", { textContent: "Génération d'images (FSR 3)" }));
+  b.onclick = () => {
+    for (const i of p.ini) iniPreset(cfg.ini, i.section, i.key, i.value);
+    toast("Génération d'images appliquée au formulaire : vérifie puis enregistre");
+    paint();
+  };
+  return el("div", { className: "cfg-addon" }, b, el("small", { className: "muted", textContent: p.pitch || "" }));
 }
 
 // Bascule formulaire / texte brut : pas au milieu d'une modification (elle serait perdue)

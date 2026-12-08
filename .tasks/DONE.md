@@ -1,5 +1,16 @@
 # Done
 
+## TASK-004: Configuration : profils d'usage, profil en place et options expliquées
+**Priority:** P2 | **Tags:** interface, configuration
+**Updated:** 2026-12-08 12:08
+
+La page Configuration montre des clés brutes (DXVK, FSR4…) en 1/0 : on ne sait ni à quoi sert une option, ni s'il faut l'activer, ni quel profil est en place. Profils d'usage (Standard, Performance selon GPU, Portable/Steam Deck, Compatibilité) recommandés selon le matériel du client, profil déduit des réglages, options en langage clair.
+
+### Plan
+
+Fait : services/hardware.classify (Deck, portable, SteamBox par son icône, FSR 4 = RDNA 4, DLSS = RTX, fsync ; repli prudent pour un agent < 13) ; machine_config : GUIDE (options en clair), profils Standard, Performance AMD/NVIDIA, Portable, Streaming (SteamBox), Compatibilité + Génération d'images, recommandation selon le matériel, match_profile (profil en place et écarts, seules les clés qui ont une variable WSQUASHFS_* côté lanceur sont superposées) ; page Configuration : carte Profil, options expliquées avec conseil, Avancé replié ; aide à jour. Un profil retire les clés OptiScaler des autres profils au lieu d'écrire le défaut en dur.
+
+---
 ## TASK-003: Sauvegardes : couches pfx/ et game/ du lanceur (préfixe séparé du jeu)
 **Priority:** P1 | **Tags:** sauvegardes, lanceur
 **Updated:** 2026-12-06 13:31

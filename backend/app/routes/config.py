@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from ..deps import SettingsDep
 from ..services import clients as clients_svc
+from ..services import hardware as hardware_svc
 from ..services import machine_config as mc
 from ..services.agent import AgentHost, AgentUnreachable, ConfigConflict
 from ..services.errors import ManagerError
@@ -89,6 +90,12 @@ def _reference_template(settings, machine_id: str | None = None) -> str:
     return ""
 
 
+def _hardware(cfg: dict, row: dict) -> dict | None:
+    """Description matérielle du client (GPU, DLSS, FSR 4…), None si inconnue : services/hardware.classify,
+    avec l'icône choisie à la main (steamdeck) pour un agent trop ancien pour décrire son matériel."""
+    return hardware_svc.classify(cfg, row.get("icon"))
+
+
 def _defaults_block(path: str, text: str, sha: str | None) -> dict:
     return {"path": path, "text": text, "sha": sha, "values": mc.defaults_values(text)}
 
@@ -114,7 +121,7 @@ def config_machines(settings: SettingsDep):
     rows = clients_svc.machine_rows(settings)
 
     def probe(row: dict) -> dict:
-        out = {"id": row["id"], "name": row["name"], "kind": row["kind"], "gpu": None,
+        out = {"id": row["id"], "name": row["name"], "kind": row["kind"], "gpu": None, "hardware": None,
                "optiscaler": None, "error": ""}
         try:
             cfg = clients_svc.open_machine(settings, row["id"], timeout=8).config(timeout=8)
@@ -123,6 +130,7 @@ def config_machines(settings: SettingsDep):
             return out
         opti = cfg.get("optiscaler") or {}
         out["gpu"] = cfg.get("gpu")
+        out["hardware"] = _hardware(cfg, row)
         out["optiscaler"] = {"installed": bool(opti.get("installed")), "version": str(opti.get("version") or "")}
         return out
 
@@ -142,19 +150,25 @@ def config_machine(settings: SettingsDep, machine_id: str):
     overrides = opti.get("overrides") or {}
     template = opti.get("template") or ""
     sections = mc.parse_optiscaler_schema(template)
+    model = mc.model_values(sections)
     env = cfg.get("env") or {}
+    hardware = _hardware(cfg, row)
+    presets = mc.presets_for(model, hardware)
+    defaults_text = (cfg.get("defaults") or {}).get("text") or ""
     return {
         "machine": {"id": row["id"], "name": row["name"], "kind": row["kind"]},
         "gpu": cfg.get("gpu"),
+        "hardware": hardware,
         "defaults": _defaults_block(str((cfg.get("defaults") or {}).get("path") or ""),
-                                    (cfg.get("defaults") or {}).get("text") or "",
+                                    defaults_text,
                                     (cfg.get("defaults") or {}).get("sha")),
         "optiscaler": {"installed": bool(opti.get("installed")), "version": str(opti.get("version") or ""),
                        **mc.optiscaler_view(template, overrides.get("text") or "", overrides.get("sha"),
                                             str(overrides.get("path") or ""))},
-        "presets": mc.presets_for(mc.model_values(sections)),
-        "env": [{"key": key, "var": f"WSQUASHFS_{key}"} for _, keys in mc.GROUPS for key in keys
-                if f"WSQUASHFS_{key}" in env],
+        "presets": presets,
+        "profile": mc.match_profile(mc.effective_values(mc.defaults_values(defaults_text), env),
+                                    mc.overrides_of(overrides.get("text") or ""), presets, model),
+        "env": [{"key": key, "var": f"WSQUASHFS_{key}"} for key in mc.ENV_KEYS if f"WSQUASHFS_{key}" in env],
         "warnings": {"lanceur": [], "optiscaler": [mc.WARN_OPTISCALER]},
     }
 
@@ -216,12 +230,14 @@ def config_folder(settings: SettingsDep, folder_id: str, machine: str | None = N
         opti_text, opti_sha = mc.read_layer(base / mc.OPTI_FILE)
         template = _reference_template(settings, machine) or (_reference_template(settings) if machine else "")
     model = mc.model_values(mc.parse_optiscaler_schema(template))
+    presets = mc.presets_for(model)
     return {
         "folder": folder,
         "defaults": _defaults_block(str(base / mc.DEFAULTS_FILE), defaults_text, defaults_sha),
         "optiscaler": {"reference": bool(template),
                        **mc.optiscaler_view(template, opti_text, opti_sha, str(base / mc.OPTI_FILE))},
-        "presets": mc.presets_for(model),
+        "presets": presets,
+        "profile": mc.match_profile(mc.defaults_values(defaults_text), mc.overrides_of(opti_text), presets, model),
         "warnings": {"lanceur": [mc.WARN_PLATFORM], "optiscaler": [mc.WARN_PLATFORM, mc.WARN_OPTISCALER]},
     }
 

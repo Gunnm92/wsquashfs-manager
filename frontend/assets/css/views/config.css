@@ -19,15 +19,36 @@
 
 /* Réglages du lanceur : une ligne par clé, libellé à gauche, valeur à droite */
 .cfg-group { display: flex; flex-direction: column; gap: 6px; }
-.cfg-kv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) auto; gap: 10px; align-items: center;
+.cfg-kv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 250px) auto; gap: 10px; align-items: center;
   padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface); }
 .cfg-k { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.cfg-k b { font-family: var(--mono); font-size: 12.5px; }
+.cfg-kt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.cfg-k b { font-size: 13.5px; font-weight: 600; }
+.cfg-k code { font-size: 11px; color: var(--muted); }
 .cfg-k small { overflow-wrap: anywhere; line-height: 1.35; }
+.cfg-k .cfg-when { font-style: italic; color: var(--faint); }
+.cfg-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .cfg-kv select, .cfg-kv input { width: 100%; min-width: 0; }
-@media (max-width: 560px) { .cfg-kv { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .cfg-kv { grid-template-columns: 1fr; } .cfg-end { justify-content: flex-start; } }
 
-.cfg-presets { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Profils : cartes qui remplissent le formulaire, rien n'est écrit avant Enregistrer */
+.cfg-profile { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface); }
+.cfg-pstatus { margin: 0; font-size: 14px; line-height: 1.5; }
+.cfg-pstatus > span[tabindex] { text-decoration: underline dotted; cursor: help; }
+.cfg-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.cfg-pcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 10px 12px;
+  text-align: left; font: inherit; color: var(--text); cursor: pointer; background: var(--s2);
+  border: 1px solid transparent; border-radius: var(--radius-md); transition: border-color var(--dur-fast), background var(--dur-fast); }
+.cfg-pcard:hover:not(:disabled) { background: var(--s3); }
+.cfg-pcard b { font-size: 14px; }
+.cfg-pcard small { line-height: 1.35; overflow-wrap: anywhere; }
+.cfg-pcard.is-current { border-color: var(--accent); }
+.cfg-pcard.is-rec { box-shadow: 0 0 0 1px var(--ok); }
+.cfg-pcard:disabled { opacity: .55; cursor: not-allowed; }
+.cfg-pnote { color: var(--warn); }
+.cfg-pchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.cfg-addon { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cfg-addon .btn.is-on { border-color: var(--accent); color: var(--accent); }
 
 /* OptiScaler.ini : barre d'outils, sections repliables, une ligne par clé */
 .ini-form { display: flex; flex-direction: column; gap: 10px; }

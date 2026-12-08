@@ -13,6 +13,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-004 — 2026-12-08
+**What:** Page Configuration : profils d'usage (dont Streaming pour la SteamBox) recommandés selon le matériel, profil en place déduit, options expliquées.
+**Decisions:** profil en place déduit des réglages (pas de marqueur dans le fichier) ; matériel détaillé par l'agent 13, repli prudent sinon ; SteamBox reconnue par son icône ; un profil retire les clés OptiScaler au lieu d'écrire le défaut.
+**Outcome:** l'icône du client SteamBox doit être « SteamBox » pour que Streaming soit recommandé.
+
+---
+
 ## TASK-003 — 2026-12-06
 **What:** Fichiers masquants et `user.reg` cherchés dans la couche du lanceur (`saves/<jeu>/pfx` ou `game/`), plus à la racine de `saves/<jeu>`.
 **Outcome:** 842 tests OK ; image du manager à reconstruire.

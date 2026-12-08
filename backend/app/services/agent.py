@@ -521,7 +521,9 @@ class AgentHost:
 
     def config(self, timeout: float = 30) -> dict:
         """GET /v1/config → {gpu, defaults:{path,text,sha}, optiscaler:{installed,version,template,
-        overrides:{path,text,sha}}, env}."""
+        overrides:{path,text,sha}}, env, hardware?}. `hardware` (matériel détaillé : cartes, modèle
+        de machine, fsync, composants) n'existe que depuis l'agent 13 ; absent sur les agents 12 et
+        plus anciens, qui ne l'envoient pas."""
         return self._config_request("GET", "/v1/config", timeout=timeout).json()
 
     def config_defaults_put(self, text: str, base_sha: str | None) -> dict:
