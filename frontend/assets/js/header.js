@@ -34,7 +34,7 @@ export function showView(name) {
 // Changement de vue animé : la vue quittée s'efface (VIEW_OUT ms), puis la nouvelle arrive du
 // côté de l'onglet choisi (ordre de la navigation). Un clic pendant la transition l'emporte.
 const VIEW_IDS = { saves: "saves-main", images: "main", config: "config-main", help: "help-main", settings: "settings-main" };
-const VIEW_ORDER = ["saves", "images", "config", "help", "settings"];
+const VIEW_ORDER = ["images", "config", "saves", "help", "settings"];
 const VIEW_OUT = 150;
 let viewTurn = 0;
 let shownView = null;

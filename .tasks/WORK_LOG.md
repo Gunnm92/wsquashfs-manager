@@ -5,6 +5,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-014 — 2026-12-08
+**What:** L'essentiel des sauvegardes passe dans Images : colonne Synchro, bouton Synchroniser, fiche Sauveg. et tailles sur trois colonnes. Sauvegardes devient un onglet secondaire.
+**Decisions:** Tailles en colonnes séparées, avec le logo du prefix dans sa colonne de taille. Images est la vue par défaut et le compteur de Sauvegardes ne compte que les conflits.
+
+---
+
 ## TASK-013 — 2026-12-08
 **What:** Public compté dans les sauvegardes ; .pc présents sur les clients ; pastille de type ; total de l'onglet Images.
 **Decisions:** Public garde son nom dans les archives (jamais le profil neutre) ; les agents < 14 refusent ces archives, d'où la mise à jour de tous les clients.

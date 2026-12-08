@@ -10,9 +10,9 @@ import { TRIAL_DURS, isDossier, oldAction, paintTrial, setAutorunEdit, showTab, 
 import { loadLibrary } from "./library.js";
 import { openMenuNode } from "./menu.js";
 import { connected, hostName, hostOn, stripAnsi } from "./mode.js";
-import { gameOfItem, presentIn, sv } from "./saves.js";
+import { SYNC_TEXT, busy as savesBusy, gameOfItem, saveGameOf, saveRowsOf, syncOfItem } from "./saves.js";
 import { menuItem } from "./saves-machines.js";
-import { openSavesFor } from "./saves-ops.js";
+import { openSavesFor, syncGames, syncMoves } from "./saves-ops.js";
 import { deleteFolders, folderOf, openPack, toPack } from "./pack.js";
 import { queued } from "./tasks.js";
 import { whenButton, whenOf } from "./when.js";
@@ -58,31 +58,38 @@ async function gameSaveAction(button, body, label, doneText) {
   } catch (error) { alert(error.message); } finally { button.disabled = false; }
 }
 
-// Sauvegardes de la fiche : synchroniser, copier (clients d'essai), réinitialiser isolé
+// Copie des sauvegardes du client d'essai (menu « … » de la fiche)
 function copySaves() {
-  gameSaveAction($("s-copy"), { action: "save", id: state.current.id }, "Copie des sauvegardes", "Sauvegardes copiées");
+  gameSaveAction($("d-more"), { action: "save", id: state.current.id }, "Copie des sauvegardes", "Sauvegardes copiées");
 }
 
-function syncSaves() {
-  const i = state.current;
-  if (!confirm(`Synchroniser les sauvegardes de « ${i.name} » avec les autres clients associés du réseau local ? En cas de conflit, la plus lourde gagne (à taille égale, la plus récente) et l'autre est archivée.`)) return;
-  gameSaveAction($("s-sync-btn"), { action: "sync", id: i.id }, "Synchronisation", "Sauvegardes synchronisées");
-}
-
+// Onglet Sauveg. de la fiche : tailles, état de synchro (client choisi en haut, ou tous), où sont les copies,
+// l'action proposée (Envoyer au manager, Récupérer, Départager…) et Synchroniser ; le reste est dans Sauvegardes.
 export function paintSaves() {
   const i = state.current;
   if (!i) return;
-  const g = connected() ? sv.games.find((x) => x.game === gameOfItem(i)) : null;
-  $("s-size").textContent = i.saves_present ? size(i.saves_size) : "Aucune";
-  $("s-size").title = i.saves_present ? `Sauvegardes seules (comme l'onglet Sauvegardes) ; prefix complet du jeu : ${size(i.prefix_size)}` : "";
-  $("s-sync").textContent = g ? syncLine(g) : "";
-  $("s-share").setAttribute("aria-checked", String(Boolean(g && presentIn(g).length > 1)));
-  $("s-share").title = "Le partage se règle par client, dans Sauvegardes";
-  $("s-sync-btn").hidden = $("s-copy").hidden = !connected();
-  const noClient = trialReason(), noSaves = i.saves_present ? "" : NO_SAVES;
-  setUnavailable($("s-sync-btn"), noClient);
-  setUnavailable($("s-copy"), noClient || noSaves);
-  setUnavailable($("s-reset"), noSaves);
+  const r = syncOfItem(i), g = r?.g;
+  $("s-size").textContent = i.saves_present ? size(i.saves_size) : g?.reserve ? size(g.reserve.size) : "Aucune";
+  $("s-size").title = i.saves_present ? "Sauvegardes seules : le périmètre synchronisé" : g?.reserve ? "Copie du manager (aucune sur ce manager-ci)" : "";
+  $("s-sync").textContent = g ? syncLine(g) : connected() ? "Pas encore de copie sur un client" : "";
+  $("s-sizes").textContent = i.saves_present ? `Prefix du jeu : ${size(i.prefix_size)} · ${i.kind === "folder" ? "dossier" : "image"} : ${size(i.size)}` : "";
+  $("s-sizes").hidden = !i.saves_present;
+  const st = $("s-state");
+  st.className = r ? r.sync.kind : "";
+  st.replaceChildren(...(r ? [el("span", { textContent: SYNC_TEXT[r.sync.kind] })] : []));
+  st.title = r ? r.sync.title : "";
+  const act = $("s-act");
+  act.hidden = !r?.sync.button;
+  if (r?.sync.button) {
+    act.replaceChildren(icon(r.sync.kind === "conflict" ? "alert" : "sync", "sm"), r.sync.button);
+    act.onclick = () => r.sync.act();
+    setUnavailable(act, savesBusy() ? "Une opération sur les sauvegardes est déjà en cours" : "");
+  }
+  setUnavailable($("s-sync-btn"), !g ? "Aucune sauvegarde partagée pour ce jeu" : savesBusy() ? "Une opération sur les sauvegardes est déjà en cours"
+    : syncMoves([g]).length ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée");
+  $("s-where-box").hidden = !connected() || !g;
+  $("s-where").replaceChildren(...(g ? saveRowsOf(g) : []));
+  setUnavailable($("s-reset"), i.saves_present ? "" : NO_SAVES);
 }
 
 const NO_SAVES = "Aucune sauvegarde pour ce jeu";
@@ -157,10 +164,8 @@ export function init() {
       setUnavailable(menuItem("Réinitialiser les sauvegardes", "trash", () => resetSaves([i.id]).catch((error) => alert(error.message)), { danger: true }), i.saves_present ? "" : NO_SAVES),
     ], $("d-more"));
   };
-  $("s-share").onclick = () => openSavesFor(gameOfItem(state.current));
   $("s-open").onclick = () => openSavesFor(gameOfItem(state.current));
-  $("s-sync-btn").onclick = () => syncSaves();
-  $("s-copy").onclick = () => copySaves();
+  $("s-sync-btn").onclick = () => { const g = saveGameOf(state.current); if (g) syncGames([g]); };
   $("s-reset").onclick = () => resetSaves([state.current.id]).catch((error) => alert(error.message));
   $("btn-verify").onclick = () => withBusy($("btn-verify"), () => verify(selectedIds()).catch((error) => alert(error.message)));
   // Illustrations de la sélection : un aperçu par image, validé ensemble (ajout ou remplacement)

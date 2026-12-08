@@ -1,5 +1,25 @@
 # Done
 
+## TASK-014: Sauvegardes : l'essentiel dans Images, l'onglet dédié en secondaire
+**Priority:** P2 | **Tags:** interface, sync
+**Updated:** 2026-12-08 21:26
+
+Images centralise le quotidien des sauvegardes : colonne Synchro (état, détail par client), tailles regroupées (image/dossier, prefix, sauvegarde), pastilles « à synchroniser » / « conflits », Synchroniser dans la barre de sélection (la plus avancée → clients en retard), fiche Sauveg. avec l'état par client, la copie du manager et l'action proposée. Sauvegardes garde les opérations sensibles (source/cibles manuelles, restauration, suppressions, Switch, dossiers déclarés, jeux sans image) ; onglet après Configuration ; Images vue par défaut.
+
+### Plan
+
+Fait :
+- Images devient la vue centrale des sauvegardes. On y trouve :
+  - une colonne Synchro, avec le détail par client en infobulle ;
+  - les pastilles « conflits » et « à synchroniser » ;
+  - le bouton Synchroniser dans la barre de sélection : la copie la plus avancée part vers les clients joignables en retard, après confirmation, et les conflits sont écartés ;
+  - l'onglet Sauveg. de la fiche : état par client et copie du manager, action proposée, Synchroniser, et le lien « Gérer dans Sauvegardes ».
+- Tailles réparties sur trois colonnes : Taille (image ou dossier), Prefix (type et taille) et Sauveg.
+- Sauvegardes devient secondaire : l'onglet passe après Configuration et son compteur ne montre que les conflits. Images est la vue par défaut.
+- saves-folders.css est importé hors couche : les cellules d'Images n'utilisent plus la classe .sync, sinon le masquage des colonnes ne s'appliquait plus quand la fiche est ouverte.
+- Aide mise à jour.
+
+---
 ## TASK-013: Images : sauvegardes du profil Public, dossiers .pc présents sur les clients, pastille de type
 **Priority:** P1 | **Tags:** interface, sync
 **Updated:** 2026-12-08 20:34

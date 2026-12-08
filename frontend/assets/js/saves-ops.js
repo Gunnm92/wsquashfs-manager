@@ -108,7 +108,8 @@ export function syncResultNode(task, failuresOnly = false) {
 }
 
 // Une opération : POST (tâche « saves ») puis suivi ; à la fin, résultat et état relu
-export async function runSaveOp(path, body) {
+// onEnd(task, error) : appelé à la fin, après la relecture (Images : notification du résultat)
+export async function runSaveOp(path, body, onEnd = null) {
   sv.result = null;
   sv.op = { text: "Démarrage…" };
   paintSavesView();
@@ -119,6 +120,7 @@ export async function runSaveOp(path, body) {
     sv.op = null;
     sv.result = { task: null, error: error.message };
     paintSavesView();
+    onEnd?.(null, error.message);
     return;
   }
   refreshTasks();
@@ -127,6 +129,7 @@ export async function runSaveOp(path, body) {
     sv.result = { task, error };
     refreshTasks();
     loadSaves();
+    onEnd?.(task, error);
   }, (task) => {
     sv.op = { text: cap(task.phase || "En cours…") };
     paintStatus();
@@ -192,6 +195,26 @@ export function pushSelection() {
   }
   if (!confirm(`${lines.join("\n")}\n\n${ARCHIVED}`)) return;
   runSaveOp("/api/saves/push", body);
+}
+
+// Synchro depuis Images (barre de sélection, fiche) : chaque jeu depuis sa version la plus avancée vers les
+// clients joignables qui l'ont en retard (règle de « La plus avancée » dans Sauvegardes). Les clients sans le
+// jeu ne sont pas touchés ; source et cibles manuelles restent dans Sauvegardes.
+export const syncMoves = (games) => games.map((g) => ({ g, from: suggestedOf(g), to: lateIn(g).filter((id) => reachableIds().includes(id)) }))
+  .filter((x) => x.from && x.to.length);
+
+export function syncGames(games) {
+  if (busy()) { toast("Une opération sur les sauvegardes est déjà en cours.", "alert", true); return; }
+  const moves = syncMoves(games);
+  if (!moves.length) { toast("Rien à synchroniser : les clients joignables ont déjà la version la plus avancée.", "info"); return; }
+  const lines = moves.slice(0, 12).map(({ g, from, to }) => `« ${gameLabel(g)} » : ${from.name} → ${names(to)}`);
+  if (moves.length > 12) lines.push(`… et ${moves.length - 12} autre(s)`);
+  if (!confirm(`Synchroniser ${moves.length > 1 ? `${moves.length} jeux` : "ce jeu"} (version la plus avancée) :\n${lines.join("\n")}\n\n${ARCHIVED}`)) return;
+  toast("Synchronisation lancée : suivie dans les tâches");
+  runSaveOp("/api/saves/push", { source: AUTO, targets: reachableIds(), games: moves.map((m) => m.g.game) }, (task, error) => {
+    if (error) toast(`Synchronisation : ${error}`, "alert", true);
+    else toast("Synchronisation terminée", "check");
+  });
 }
 
 // Ouvre l'onglet filtré sur un jeu (liste des images, fiche)

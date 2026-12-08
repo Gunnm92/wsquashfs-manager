@@ -97,6 +97,15 @@ aside.panel { position: sticky; top: calc(var(--top-h) + 19px); z-index: 25; max
 .switch-row .knob { position: absolute; top: 4px; left: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); transition: left var(--dur-base) var(--ease-out); }
 .switch-row[aria-checked="true"] .knob { left: 18px; }
 .save-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+/* Tailles (prefix, image) et état de synchro du jeu (client choisi, ou tous) */
+.savecard .save-sizes { font-size: 12px; margin-top: 6px; }
+#s-state { font-size: 12.5px; font-weight: 600; white-space: nowrap; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--s3); color: var(--muted); }
+#s-state:empty { display: none; }
+#s-where .frow { grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto; }
+#s-where .frow .k { min-width: 0; }
+#s-state.ok { color: var(--accent2-400); }
+#s-state.send, #s-state.get { color: var(--accent-300); }
+#s-state.conflict { color: var(--warn); }
 .save-acts .linklike { font-size: 12.5px; }
 .danger-zone { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius-lg); border: 1.5px solid var(--warn-a30); }
 .danger-zone > span { flex: 1; font-size: 12.5px; }

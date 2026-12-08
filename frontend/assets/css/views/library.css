@@ -27,8 +27,8 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 44
 .filter-clear { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 12px; border: 0; border-radius: var(--radius-pill);
   background: var(--accent-900); color: var(--accent-300); font-size: 12.5px; font-weight: 600; animation: pop var(--dur-base) var(--ease-out); }
 
-/* Liste des images : colonnes Jeu, Manette, Taille, Prefix, Clients, Sauveg., État, Réglages */
-.ilist .grow { grid-template-columns: 28px minmax(240px, 2.2fr) 70px 90px 110px 84px 90px 130px minmax(110px, 200px); gap: 12px; padding: 8px 14px; }
+/* Liste des images : colonnes Jeu, Manette, Taille, Prefix (type et taille), Sauveg., Clients, Synchro, État, Réglages */
+.ilist .grow { grid-template-columns: 28px minmax(240px, 2.2fr) 70px 76px 96px 76px 84px 120px 110px minmax(110px, 200px); gap: 12px; padding: 8px 14px; }
 /* Alignement commun aux listes Images et Dossiers (en-tête et cellules) : une colonne d'icônes seules est
    centrée, un nombre à droite, le texte et les pastilles à gauche */
 .ilist :is(.c-pad, .c-inst) { justify-self: center; text-align: center; }
@@ -50,7 +50,9 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 44
 .ilist .prefix .ico, .ilist .prefix .ico-gap { width: var(--ico-sm); height: var(--ico-sm); flex: none; }
 .ilist .prefix .aico-atom { color: var(--tone-violet-fg); }
 /* Prefix centré (en-tête et logo), comme dans Dossiers */
-.ilist .c-prefix { justify-self: center; text-align: center; }
+.ilist .c-prefix { justify-self: end; text-align: right; }
+.ilist .prefix .psize { min-width: 48px; text-align: right; color: var(--text); }
+.ilist .gsize.c-saves { justify-self: end; color: var(--muted); }
 /* État centré (en-tête et pastille) */
 .ilist .c-state { justify-self: center; text-align: center; }
 .flags { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -65,27 +67,37 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 44
 .dot-ic.kind-dot { width: 18px; height: 18px; }
 .dot-ic.kind-dot .ico { width: 11px; height: 11px; }
 .ilist .gsize { color: var(--text); }
-.ilist .c-saves { color: var(--muted); }
+/* Tailles regroupées : image ou dossier, puis prefix · sauvegardes en petit */
+/* Synchro des sauvegardes : icône et libellé, détail par client en infobulle */
+/* (pas de classe .sync : saves-folders.css, hors couche, l'emporterait sur le masquage des colonnes) */
+.ilist .grow.item .c-sync { display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.ilist .c-sync .ico { stroke-width: 2.4; }
+.ilist .c-sync.send .ico { transform: rotate(-90deg); }
+.ilist .c-sync.get .ico { transform: rotate(90deg); }
+.ilist .c-sync .sync-lbl { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ilist .grow.item .c-sync:is(.send, .get) { color: var(--accent-300); }
+.ilist .grow.item .c-sync.conflict { color: var(--warn); }
+.ilist .grow.item .c-sync.ok { color: var(--accent2-400); }
 /* État : « Prêt » discret ; les exceptions se lisent d'un coup d'œil (couleur + libellé court) */
 .ilist .state.ok { color: var(--faint); }
 .ilist .state.warn, .ilist .state.has_old { color: var(--warn); }
 .ilist .state.in_use { color: var(--accent-300); font-weight: 700; }
 .ilist .state.modified { color: var(--accent-300); }
 /* Fiche ouverte : Jeu, Taille, Prefix, État (Manette, Réglages et Sauveg. masquées, l'état reste visible) */
-main.images.with-detail .ilist .grow { grid-template-columns: 28px minmax(180px, 1fr) 80px 100px 130px; }
+main.images.with-detail .ilist .grow { grid-template-columns: 28px minmax(180px, 1fr) 70px 90px 70px 110px; }
 /* Barre d'outils de la vue Images : recherche et menus à 36 px, comme la v2 */
 .lib .search input:not([type=checkbox]) { height: 36px; }
 .lib .dd-btn { height: 36px; }
-main.images.with-detail .ilist :is(.c-profile, .c-saves, .c-pad, .c-inst) { display: none; }
+main.images.with-detail .ilist :is(.c-profile, .c-sync, .c-pad, .c-inst) { display: none; }
 /* Écrans étroits (dans la couche views, après la grille de base de la liste) */
 @media (max-width: 1100px) {
-  .ilist .grow { grid-template-columns: 28px minmax(200px, 1fr) 90px 100px 150px; }
+  .ilist .grow { grid-template-columns: 28px minmax(200px, 1fr) 70px 90px 70px 130px; }
   .ilist .grow.item .state, .ilist .grow.head .c-state { font-size: 12.5px; gap: 7px; visibility: visible; }
-  .ilist :is(.c-profile, .c-saves, .c-pad, .c-inst) { display: none; }
+  .ilist :is(.c-profile, .c-sync, .c-pad, .c-inst) { display: none; }
 }
 @media (max-width: 640px) {
   .ilist .grow { grid-template-columns: 28px minmax(0, 1fr) 80px 110px; }
-  .ilist .c-prefix { display: none; }
+  .ilist :is(.c-prefix, .c-saves) { display: none; }
   .ilist .grow.item .state, .ilist .grow.head .c-state { visibility: visible; }
 }
 

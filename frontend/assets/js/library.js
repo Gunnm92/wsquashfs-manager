@@ -2,7 +2,7 @@
 
 import { api } from "./api.js";
 import { thumb } from "./art.js";
-import { PREFIX_SIZE_TIP, countLabel, layoutToggle, prefixSizeTitle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
+import { countLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
 import { $, bigSize, cap, dotIc, el, emptyState, icon, size, stagger, state, toast } from "./core.js";
 import { markCurrent, openDetail, renderDetailHeader } from "./detail/detail.js";
 import { chosenClient, paintRefreshAgo } from "./header.js";
@@ -10,7 +10,7 @@ import { gamesOf, imageFile, inst, instCell, instPins, machineOf } from "./insta
 import { closeMenu, filterDropdown } from "./menu.js";
 import { applyMode } from "./mode.js";
 import { paintSelectionActions } from "./selbar.js";
-import { loadSaves } from "./saves.js";
+import { loadSaves, syncCell, syncOfItem } from "./saves.js";
 import { openTasks } from "./tasks.js";
 import { folderOf, folderState, openFolder, pack, toPack, workItems } from "./pack.js";
 
@@ -63,7 +63,10 @@ const IMAGES = ["image", "images"];
 
 let paintLayout = () => {};      // posé par init : bascule liste / jaquettes
 
-const SORTS = { name: (i) => i.name, size: (i) => i.size, prefix_size: (i) => i.saves_present ? i.prefix_size : -1, state: (i) => i.state };
+// Synchro : les conflits d'abord, puis à envoyer / à récupérer, à jour, sans copie partagée
+const SYNC_RANK = { conflict: 0, send: 1, get: 2, off: 3, ok: 4, absent: 5, none: 6 };
+const SORTS = { name: (i) => i.name, size: (i) => i.size || 0, prefix: (i) => (i.saves_present ? i.prefix_size || 0 : -1),
+  saves: (i) => (i.saves_present ? i.saves_size || 0 : -1), sync: (i) => SYNC_RANK[syncOfItem(i)?.sync.kind] ?? 7, state: (i) => i.state };
 
 // Colonne et filtre : « aucun », « custom » ou « intégré » ; le détail est dans l'info-bulle
 const runnerLabel = (i) => i.runner === "default" ? "aucun" : i.runner_joined ? "intégré" : "custom";
@@ -208,7 +211,9 @@ function matches(i, key, value) {
     case "extra": return (i.extras || []).includes(value === "keys" ? ".keys" : value);
     case "special": return value === "noversion" ? !i.version && i.kind !== "workdir" : value === "old" ? Boolean(i.has_old)
       : value === "inuse" ? i.state === "in_use" : value === "noautorun" ? !i.cmd : value === "override" ? (i.override || []).length > 0
-      : value === "pack" ? toPack(folderOf(i.id)) : true;
+      : value === "pack" ? toPack(folderOf(i.id))
+      : value === "conflict" ? syncOfItem(i)?.sync.kind === "conflict"
+      : value === "sync" ? ["send", "get"].includes(syncOfItem(i)?.sync.kind) : true;
     default: return true;
   }
 }
@@ -301,12 +306,14 @@ export function renderLibrary() {
   } else {
     const all = selectAllBox(visible.map((i) => i.id), state.selected, renderLibrary);
     const sortBtn = sortHeader(state.sort, (sort) => { state.sort = sort; renderLibrary(); });
-    // Ordre des colonnes : Jeu, puis Manette, Taille, Prefix, Clients, Sauvegardes, État, Réglages (comme Dossiers, sans
-    // Clients). Alignement : icônes seules au centre (Manette, Clients), nombres à droite, texte et pastilles à gauche
+    // Ordre des colonnes : Jeu, Manette, les trois tailles (image ou dossier, prefix avec son type, sauvegardes), Clients,
+    // Synchro, État, Réglages. Alignement : icônes seules au centre (Manette, Clients), nombres à droite, texte à gauche
     $("thead").replaceChildren(all, sortBtn("name", "Jeu"), el("span", { className: "c-pad", textContent: "Manette" }),
-      sortBtn("size", "Taille", "r"), el("span", { className: "c-prefix", textContent: "Prefix" }),
+      sortBtn("size", "Taille", "r", { title: "Taille de l'image ou du dossier de jeu" }),
+      sortBtn("prefix", "Prefix", "r c-prefix", { title: "Type du prefix (Wine, Proton, jeu seul) et sa taille : sauvegardes, Windows de Proton, caches" }),
+      sortBtn("saves", "Sauveg.", "r c-saves", { title: "Taille des sauvegardes seules (ce qui est synchronisé)" }),
       el("span", { className: "c-inst", textContent: "Clients", title: "Clients où l'image est installée" }),
-      sortBtn("prefix_size", "Taille prefix", "r c-saves", { title: PREFIX_SIZE_TIP }), sortBtn("state", "État", "c-state"),
+      sortBtn("sync", "Synchro", "c-sync", { title: "Trier par synchro des sauvegardes : conflits et retards d'abord" }), sortBtn("state", "État", "c-state"),
       el("span", { className: "c-profile", textContent: "Réglages" }));
     $("rows").replaceChildren(...stagger(visible.map((i) => (i.kind === "workdir" ? workRow(i, enter) : listRow(i, enter)))));
     if (!visible.length) $("rows").append(empty);
@@ -321,22 +328,29 @@ export function renderLibrary() {
 // Prefix : logo seul (Windows pour un prefix Wine, atome pour Proton, application pour un jeu seul) ; le nom est en infobulle
 const PREFIX_ICON = { wine_batocera: "windows", wine_other: "windows", wine_proton: "atom", game_only: "app", unknown: "alert" };
 
-export function prefixCell(type, title = `Prefix : ${typeLong(type)}`) {
+// Prefix : son type en logo, puis sa taille (saves/<jeu> : sauvegardes, Windows de Proton, caches) si le jeu a déjà tourné
+export function prefixCell(type, title = `Prefix : ${typeLong(type)}`, bytes = null) {
   const name = PREFIX_ICON[type];
-  return el("span", { className: `prefix c-prefix${type === "game_only" ? " none" : ""}`, title, role: "img", ariaLabel: title },
-    name ? icon(name, "sm") : el("span", { className: "ico-gap" }));
+  return el("span", { className: `prefix c-prefix${type === "game_only" ? " none" : ""}`, title, ariaLabel: title },
+    name ? icon(name, "sm") : el("span", { className: "ico-gap" }),
+    el("span", { className: "psize", textContent: bytes == null ? "" : size(bytes) }));
 }
+
+// Sauvegardes seules (le périmètre synchronisé) ; vide si le jeu n'a jamais tourné ici
+const savesCell = (i) => el("span", { className: "gsize c-saves", textContent: i.saves_present ? size(i.saves_size) : "",
+  title: i.saves_present ? `Sauvegardes seules : ${size(i.saves_size)}` : "Pas encore de sauvegarde : jeu jamais lancé ici" });
 
 function listRow(i, enter) {
   const row = el("div", { className: `grow item${state.selected.has(i.id) ? " selected" : ""}${enter ? " enter" : ""}` },
     selectBox(i),
     el("div", { className: "iname" }, thumb(i), el("div", { className: "t" }, nameRow(i, i.name), versionLabel(i))),
     padCell(i),
-    el("span", { className: "gsize", textContent: size(i.size) }),
-    prefixCell(i.type),
+    el("span", { className: "gsize", textContent: size(i.size), title: `${i.kind === "folder" ? "Dossier" : "Image"} : ${size(i.size)}` }),
+    prefixCell(i.type, `Prefix : ${typeLong(i.type)}${i.saves_present ? ` · ${size(i.prefix_size)} (sauvegardes, Windows de Proton, caches)` : " · pas encore créé"}`,
+      i.saves_present ? i.prefix_size : null),
+    savesCell(i),
     instCell(i),
-    el("span", { className: "gsize c-saves", textContent: i.saves_present ? size(i.prefix_size) : "",
-      title: i.saves_present ? prefixSizeTitle(i, size) : "" }),
+    syncCell(i),
     listState(i),
     listFlags(i));
   row.dataset.id = i.id;
@@ -363,8 +377,9 @@ function workRow(i, enter) {
     el("span", { className: "c-pad" }),
     el("span", { className: "gsize" }),
     prefixCell(i.type, `${i.folder.folder} : prefix intégré, dossier de travail à compresser`),
-    el("span", { className: "c-inst" }),
     el("span", { className: "gsize c-saves" }),
+    el("span", { className: "c-inst" }),
+    el("span", { className: "c-sync" }),
     workState(i),
     workAutorun(i));
   row.dataset.id = i.id;
@@ -436,6 +451,8 @@ const SPECIALS = [   // [filtre, libellés (un, plusieurs), icône, ton, test]
   ["inuse", ["en cours", "en cours"], "play", "accent", (i) => i.state === "in_use"],
   ["noautorun", ["sans autorun", "sans autorun"], "terminal", "accent", (i) => !i.cmd],
   ["pack", ["dossier à compresser", "dossiers à compresser"], "package", "accent", (i) => toPack(folderOf(i.id))],
+  ["conflict", ["conflit de sauvegarde", "conflits de sauvegarde"], "alert", "warn", (i) => syncOfItem(i)?.sync.kind === "conflict"],
+  ["sync", ["sauvegarde à synchroniser", "sauvegardes à synchroniser"], "refresh", "accent", (i) => ["send", "get"].includes(syncOfItem(i)?.sync.kind)],
 ];
 
 export function renderTodo() {

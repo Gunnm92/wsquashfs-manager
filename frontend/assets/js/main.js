@@ -79,12 +79,12 @@ initConfig();
   $("known-keys").replaceChildren(...state.keys.map((k) => new Option(k.key, k.key)));
   buildForm();
   // La vue par défaut s'affiche tout de suite (Sauvegardes ne dépend pas de la bibliothèque) ;
-  // Sauvegardes par défaut en mode connecté, Images en autonome (config, help et settings restent mémorisés ;
-  // l'ancienne vue Dossiers est désormais dans Images)
+  // Images à l'ouverture : la vue centrale (sauvegardes comprises). Configuration, aide et réglages restent
+  // mémorisés ; Sauvegardes (onglet secondaire, ancien défaut) et l'ancienne vue Dossiers ramènent à Images.
   const stored = storage.get("wsfs-view");
-  const view = stored === "folders" ? "images" : ["config", "help", "settings"].includes(stored) ? stored : connected() ? "saves" : "images";
+  const view = ["config", "help", "settings"].includes(stored) ? stored : "images";
   showView(view);              // charge aussi les sauvegardes si c'est la vue
-  if (connected() && view !== "saves") loadSaves();   // compteur de l'onglet
+  if (connected() && view !== "saves") loadSaves();   // colonne Synchro d'Images, compteur de l'onglet
   await loadLibrary();
   loadFolders();                   // dossiers .pc et .wine : état de compression, dossiers de travail dans Images
   paintSavesView();                // les liens vers les images attendent la bibliothèque

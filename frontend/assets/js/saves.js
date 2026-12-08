@@ -3,9 +3,10 @@
 import { api } from "./api.js";
 import { paintInitials, putArt, showArt } from "./art.js";
 import { countLabel, detailPanel, layoutToggle, markCurrent, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
-import { $, ago, bigSize, el, emptyState, icon, setUnavailable, size, stagger, state, storage, when } from "./core.js";
+import { $, ago, bigSize, el, emptyState, icon, setUnavailable, size, stagger, state, storage, when, withTip } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { openDetail } from "./detail/detail.js";
+import { paintSaves } from "./actions.js";
 import { paintClients, showView } from "./header.js";
 import { renderLibrary } from "./library.js";
 import { filterDropdown, menus, openMenuNode } from "./menu.js";
@@ -161,7 +162,8 @@ export async function loadSaves() {
   }
   paintSavesView();
   paintSettingsClients();
-  if (!$("main").hidden) renderLibrary();      // la colonne « Sauveg. » des images
+  if (!$("main").hidden) renderLibrary();      // colonne Synchro et pastilles des images
+  if (state.current && state.tab === "saves") paintSaves();   // fiche ouverte sur l'onglet Sauveg.
   loadActivity();                              // jeux en cours et manettes relus chez les agents
 }
 
@@ -175,7 +177,7 @@ const SYNC_ICON = { ok: "check", send: "arrow", get: "arrow", conflict: "alert",
 const CONFLICT_TITLE = "Modifiée sur le client et sur le manager depuis leur dernier échange : les deux versions sont gardées, choisis celle à conserver";
 
 // Client choisi en haut de page, ou null pour « Toutes »
-const scopeMachine = () => (connected() && state.client !== "all" ? sv.machines.find((m) => m.id === state.client) : null) ?? null;
+export const scopeMachine = () => (connected() && state.client !== "all" ? sv.machines.find((m) => m.id === state.client) : null) ?? null;
 
 // Copie affichée pour un jeu : la plus récente entre celle du client choisi (ou des clients
 // joignables) et celle du manager. `where` nomme son origine.
@@ -200,7 +202,7 @@ export function dayText(t) {
 // Synchro d'un jeu d'après la décision du backend (`action` de chaque client) : kind (ok, send, get,
 // conflict, none, absent, off), et le bouton de la ligne (button ; act : action). Un client qui n'a pas
 // le jeu n'est jamais servi par défaut : son installation se fait dans le menu de la ligne.
-function syncOf(g, scope) {
+export function syncOf(g, scope) {
   const reach = reachableIds();
   const conflict = { kind: "conflict", title: CONFLICT_TITLE, button: "Départager…", act: () => openResolve(g) };
   const ids = scope ? [scope.id] : reach;
@@ -414,8 +416,9 @@ export function paintSavesView() {
   // Compteur de l'onglet : comme les pastilles « À traiter » (client choisi, ou tous)
   const kinds = svBase(scopeMachine()).map((r) => r.sync.kind);
   const conflicts = kinds.filter((k) => k === "conflict").length, syncs = kinds.filter((k) => k === "send" || k === "get").length;
-  $("count-saves").textContent = conflicts + syncs || "";
-  $("count-saves").title = [conflicts ? `${conflicts} conflit${conflicts > 1 ? "s" : ""}` : "", syncs ? `${syncs} à synchroniser` : ""].filter(Boolean).join(", ");
+  // Onglet secondaire : le compteur ne signale que les conflits (la synchro courante se fait dans Images)
+  $("count-saves").textContent = conflicts || "";
+  $("count-saves").title = [conflicts ? `${conflicts} conflit${conflicts > 1 ? "s" : ""} à départager` : "", syncs ? `${syncs} à synchroniser` : ""].filter(Boolean).join(", ");
   $("s-loading").hidden = sv.loaded || Boolean(sv.error);
   $("s-error").replaceChildren(...(sv.error ? [notice("err", sv.error)] : []));
   $("s-empty").hidden = !none;
@@ -502,6 +505,65 @@ function working(button, key) {
   button.setAttribute("aria-busy", "true");
   requestAnimationFrame(() => busyIcons(button, true));
 }
+
+// ------------------------------------------------------------------ dans Images (l'essentiel)
+// Ligne d'Images → son jeu dans l'état des sauvegardes (mode connecté, état lu), sinon null
+export const saveGameOf = (i) => (connected() && sv.loaded ? sv.games.find((g) => g.game === gameOfItem(i)) ?? null : null);
+
+// Synchro d'une ligne d'Images pour le client choisi en haut (ou tous) : { g, sync, synced } ou null
+export function syncOfItem(i) {
+  const g = saveGameOf(i);
+  if (!g) return null;
+  const scope = scopeMachine();
+  return { g, sync: syncOf(g, scope), synced: (scope ? stateOf(g, scope.id)?.synced : g.synced_at) || 0 };
+}
+
+// État d'une copie sur un client, en texte : « En retard · 21 Ko · partie hier »
+function clientState(g, m) {
+  const s = stateOf(g, m.id);
+  if (!m.ok || s?.state === "injoignable") return ["Hors ligne", "idle", ""];
+  if (!s || s.state === "absente") return ["Pas de copie", "idle", ""];
+  const [text, tone] = STATE_TEXT[s.action] || ["Présente", ""];
+  const facts = PRESENT_STATES.has(s.state)
+    ? [size(s.size), s.newest ? `partie ${dayText(s.newest)}` : "", s.synced ? `synchro ${ago(s.synced)}` : ""].filter(Boolean).join(" · ") : "";
+  return [text, tone, facts];
+}
+
+// Lignes d'infobulle : un client par ligne, puis la copie du manager
+export function syncTipLines(g) {
+  const lines = sv.machines.map((m) => { const [text, , facts] = clientState(g, m); return `${m.name} : ${text}${facts ? ` · ${facts}` : ""}`; });
+  lines.push(g.reserve ? `Manager : ${size(g.reserve.size)}${g.reserve.newest ? ` · partie ${dayText(g.reserve.newest)}` : ""}` : "Manager : pas de copie");
+  return lines;
+}
+
+// Colonne Synchro d'Images : icône et libellé de l'état, détail par client en infobulle ; vide sans sauvegarde partagée
+export function syncCell(i) {
+  const r = syncOfItem(i);
+  if (!r) return el("span", { className: "c-sync" });
+  const { g, sync, synced } = r;
+  const node = el("span", { className: `c-sync ${sync.kind}` },
+    el("span", { className: "sync-lbl" }, icon(SYNC_ICON[sync.kind], "sm"), el("span", { textContent: SYNC_LABEL[sync.kind] })));
+  return withTip(node, sync.title, [...syncTipLines(g), synced ? `Dernière synchro : ${when(synced)}` : "Jamais synchronisé"], false);
+}
+
+// Fiche d'Images, onglet Sauveg. : un bloc par client et la copie du manager, en lecture
+export function saveRowsOf(g) {
+  const row = (label, stateText, tone, facts) => el("div", { className: "frow" }, el("span", { className: "k" }, label),
+    el("span", { className: "v" }, el("span", { className: "svd-facts" }, el("span", { className: `svd-state ${tone}`, textContent: stateText }),
+      facts ? el("span", { className: "muted", textContent: facts }) : null)), el("span"));
+  const clients = sv.machines.map((m) => {
+    const [text, tone, facts] = clientState(g, m);
+    return row(el("span", { className: "svd-client" }, osIcon(m.icon, "sm"), el("span", { textContent: m.name, title: m.name })), text, tone, facts);
+  });
+  const r = g.reserve, received = r?.fetched_at ? Date.parse(r.fetched_at) / 1000 : 0;
+  clients.push(row(el("span", { className: "svd-client" }, icon("server", "sm"), el("span", { textContent: "Manager" })),
+    r ? "Copie" : "Pas de copie", r ? "" : "idle",
+    r ? [size(r.size), r.newest ? `partie ${dayText(r.newest)}` : "", received ? `reçue ${ago(received)}` : "",
+      r.archives ? `${r.archives} archive${r.archives > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") : ""));
+  return clients;
+}
+
+export const SYNC_TEXT = SYNC_LABEL;
 
 const STATE_TEXT = { "à jour": ["À jour", ""], remonter: ["En avance", "accent"], descendre: ["En retard", "accent"],
   conflit: ["Conflit", "warn"] };

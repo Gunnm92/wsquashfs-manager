@@ -60,7 +60,7 @@
 
     <h2>En-tête</h2>
     <ul data-f>
-      <li><b>Sauvegardes · Images</b> : les deux vues (les dossiers de jeu et de travail sont dans Images). <b>Sauvegardes</b> n'apparaît qu'en mode Connecté (voir <a href="#hs-mode">Mode</a> dans les réglages).</li>
+      <li><b>Images · Configuration · Sauvegardes</b> : <b>Images</b> est la vue principale (images, dossiers de jeu et de travail, et l'essentiel des sauvegardes : état, synchro). <b>Sauvegardes</b> est l'onglet des opérations sensibles (source choisie à la main, restauration, suppressions, Switch) ; son compteur ne montre que les conflits. Il n'apparaît qu'en mode Connecté (voir <a href="#hs-mode">Mode</a> dans les réglages).</li>
       <li><b>Client affiché</b> (mode Connecté) : « Tous » ou un seul client, et il filtre les vues. <b>Images</b> ne montre que les images installées sur ce client ; <b>Sauvegardes</b> ne montre que les jeux présents sur lui (sans les lignes « Absente »), avec la synchro de ce client. « Tous » montre tout. Les dossiers de travail (<code>.wine</code>) ne sont sur aucun client : ils n'apparaissent qu'avec « Tous » ; dans <b>Réglages</b>, il désigne le client dont on règle l'essai ou le diagnostic. Le choix reste d'une visite à l'autre.</li>
       <li><b>Tâches</b> (bouton à droite) : la file des reconstructions, vérifications et compressions. Un point animé pendant un travail ; un chiffre rouge si une tâche a échoué. Le panneau permet de voir l'état de chaque tâche et d'effacer les terminées (le journal de chaque image est conservé).</li>
       <li><b>⚙ Menu</b> : <b>Réglages</b> (la page des réglages), <b>Actualiser</b> (relit les images ajoutées ou modifiées ; les autres viennent du cache), <b>Aide</b>.</li>
@@ -69,10 +69,10 @@
     <h2>Images</h2>
     <ul data-f>
       <li><b>Recherche</b> sur le nom, la commande, la version. <b>Filtres</b> : Système, Prefix, Runner, Manette, Extras (touches clavier, relais fakeping). Pour voir les images d'un client, le choisir dans l'en-tête (« Client affiché ») : la liste, son titre et sa taille ne montrent alors que ses images. Si ce client est hors ligne, la liste complète reste affichée avec un bandeau.</li>
-      <li><b>Pastilles « À traiter »</b> (seulement celles dont le compteur n'est pas nul) : <i>sans version</i>, <i>surcharge à inscrire</i>, <i>ancienne version à supprimer ou restaurer</i>, <i>en cours</i>, <i>sans autorun</i>, <i>tâche en échec</i>. Elles comptent les images du client choisi.</li>
-      <li><b>Colonnes</b> de la liste : <b>Jeu</b> (avec la version), <b>Prefix</b> (logo seul : Windows pour Wine, atome pour Proton, application pour un jeu seul ; le nom est en infobulle), <b>Réglages</b> (pastilles : DualSense, runner custom ou intégré, touches clavier, relais fakeping, surcharge en attente), <b>Taille</b>, <b>Sauveg.</b> (taille des sauvegardes), <b>État</b>. Un clic sur un en-tête trie.</li>
+      <li><b>Pastilles « À traiter »</b> (seulement celles dont le compteur n'est pas nul) : <i>sans version</i>, <i>surcharge à inscrire</i>, <i>ancienne version à supprimer ou restaurer</i>, <i>en cours</i>, <i>sans autorun</i>, <i>tâche en échec</i>, et en mode Connecté <i>sauvegardes à synchroniser</i> et <i>conflits</i>. Elles comptent les images du client choisi.</li>
+      <li><b>Colonnes</b> de la liste : <b>Jeu</b> (avec la version), <b>Manette</b>, trois tailles côte à côte : <b>Taille</b> (l'image ou le dossier de jeu), <b>Prefix</b> (son type en logo : Windows pour Wine, atome pour Proton, application pour un jeu seul ; puis sa taille : sauvegardes, Windows de Proton, caches), <b>Sauveg.</b> (les sauvegardes seules, ce qui est synchronisé) ; puis <b>Clients</b>, <b>Synchro</b> (mode Connecté : à jour, à envoyer, à récupérer, conflit… ; le détail par client est en infobulle), <b>État</b>, <b>Réglages</b> (pastilles : DualSense, runner custom ou intégré, touches clavier, relais fakeping, surcharge en attente). Un clic sur un en-tête trie.</li>
       <li><b>Affichage</b> : liste ou jaquettes (boutons à droite de la barre de recherche).</li>
-      <li><b>Sélection</b> : cocher une ou plusieurs images. La barre du bas propose Autorun (pour toutes), Fichiers et registre, Vérifier, Illustration (ajouter, ou remplacer), supprimer les anciennes versions (.old), inscrire les surcharges, réinitialiser les sauvegardes, Installer sur… / Désinstaller de… (mode Connecté).</li>
+      <li><b>Sélection</b> : cocher une ou plusieurs images. La barre du bas propose Autorun (pour toutes), Fichiers et registre, Vérifier, Illustration (ajouter, ou remplacer), supprimer les anciennes versions (.old), inscrire les surcharges, <b>Synchroniser</b> les sauvegardes (du client le plus avancé vers les clients joignables en retard, après confirmation), réinitialiser les sauvegardes, Installer sur… / Désinstaller de… (mode Connecté).</li>
     </ul>
 
     <h2>La fiche d'une image</h2>
@@ -81,7 +81,7 @@
       <li><b>Boutons</b> : <b>Essai</b> (lance le jeu sur le client d'essai, l'observe, l'arrête : tient-il, fenêtre, erreurs, capture ; la flèche à côté règle la durée, 30 s, 60 s ou 2 min) ; <b>Vérifier</b> (intégrité de l'image) ; <b>…</b> (voir plus bas).</li>
       <li><b>Menu …</b> : Modifier l'autorun, Nouvelle version…, Ajouter ou remplacer l'illustration, Supprimer ou Restaurer l'ancienne version (si elle existe), Copier les sauvegardes (mode Connecté, avec un client d'essai), Réinitialiser les sauvegardes.</li>
       <li><b>Aperçu</b> : trois cartes (Sauvegardes, Lancement, Image) et la ligne <i>Installé sur</i> avec Installer sur… / Désinstaller de…. Un champ vide est masqué et listé en note.</li>
-      <li><b>Sauveg.</b> : état des sauvegardes de ce jeu, synchroniser, copier, voir dans Sauvegardes. <b>Zone sensible</b> en bas : Réinitialiser (les sauvegardes sont mises de côté, pas supprimées).</li>
+      <li><b>Sauveg.</b> : les tailles (image, prefix, sauvegardes), l'état de chaque client et de la copie du manager, l'action proposée (Envoyer, Récupérer, Départager…), <b>Synchroniser</b>, et <b>Gérer dans Sauvegardes</b> pour les opérations plus fines. <b>Zone sensible</b> en bas : Réinitialiser (les sauvegardes sont mises de côté, pas supprimées).</li>
       <li><b>Lancement</b> : l'autorun lu ou modifié (voir <a href="#h-keys">Réglages de l'autorun</a>), la <b>Surcharge</b> s'il y en a une, et <b>Liens du runner</b> (Analyser). Le bouton <b>Modifier</b> ouvre le formulaire (ou le texte brut).</li>
       <li><b>Fichiers</b> : les fichiers internes de l'image, avec recherche. <b>Journal</b> : l'historique des tâches de cette image.</li>
     </ul>
@@ -226,7 +226,7 @@
   <!-- ============================================================ Sauvegardes -->
   <section class="hpage" data-page="saves" id="h-saves" hidden>
     <h1>Sauvegardes</h1>
-    <p class="lead">La vue <b>Sauvegardes</b> garde les mêmes parties sur tous tes clients (PC, Steam Deck, AIBox…). Le manager en garde aussi une copie, disponible même quand un client est éteint. Elle n'existe qu'en mode Connecté.</p>
+    <p class="lead">Les sauvegardes gardent les mêmes parties sur tous tes clients (PC, Steam Deck, AIBox…). Le manager en garde aussi une copie, disponible même quand un client est éteint. L'essentiel se fait depuis <b>Images</b> (colonne Synchro, bouton Synchroniser, onglet Sauveg. de la fiche) ; la vue <b>Sauvegardes</b> sert aux opérations sensibles : choisir la source et les cibles, restaurer, supprimer, Switch, dossiers déclarés, jeux sans image. Elle n'existe qu'en mode Connecté.</p>
 
     <details class="guide" id="g-pair" data-f>
       <summary><svg class="ico"><use href="#i-link"/></svg><span>Associer un client</span><svg class="ico chev"><use href="#i-chevd"/></svg></summary>

@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="custom.css">
 <script type="module" src="assets/js/main.js"></script>
 </head>
-<body data-view="saves">
+<body data-view="images">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"></path><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"></path><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"></path></symbol>
 <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"></path><path d="M12 22V12"></path><path d="m3.3 7 8.7 5 8.7-5"></path></symbol>
@@ -88,9 +88,9 @@
   </div>
   <nav class="views seg" id="views" aria-label="Sections">
     <span class="ind" aria-hidden="true"></span>
-    <button data-view="saves" data-connected class="ico-only" title="Sauvegardes entre clients" aria-label="Sauvegardes"><span data-aico="save" data-cls="lg"></span><span class="count" id="count-saves"></span></button>
     <button data-view="images" class="ico-only" title="Images" aria-label="Images"><span data-aico="cartridge" data-cls="lg"></span><span class="count" id="count-images"></span></button>
     <button data-view="config" class="ico-only" title="Configuration : réglages communs des machines et plateformes" aria-label="Configuration"><span data-aico="display" data-cls="lg"></span></button>
+    <button data-view="saves" data-connected class="ico-only" title="Sauvegardes : copies manuelles, restaurations, suppressions, conflits, Switch et dossiers déclarés" aria-label="Sauvegardes"><span data-aico="save" data-cls="lg"></span><span class="count" id="count-saves"></span></button>
   </nav>
   <span class="vsep" aria-hidden="true"></span>
   <div class="clients" id="clients" hidden>
@@ -159,6 +159,7 @@
       <button class="iconbtn bare lg" id="btn-cover-replace" title="Remplacer l'illustration" aria-label="Remplacer l'illustration des images sélectionnées : reconstruction, l'original est gardé en .old"><svg class="ico"><use href="#i-refresh"/></svg></button>
       <button class="iconbtn bare lg" id="btn-mass-validate" title="Supprimer les anciennes versions (.old)" aria-label="Supprimer les anciennes versions (.old) des images sélectionnées"><svg class="ico"><use href="#i-archive-x"/></svg></button>
       <button class="iconbtn bare lg" id="btn-mass-commit" title="Inscrire les surcharges" aria-label="Reconstruire chaque image avec son autorun effectif, puis supprimer la surcharge"><svg class="ico"><use href="#i-filepen"/></svg></button>
+      <button class="iconbtn bare lg" id="btn-sync" data-connected title="Synchroniser les sauvegardes" aria-label="Synchroniser les sauvegardes des jeux sélectionnés : la version la plus avancée vers les clients joignables en retard"><span data-aico="sync"></span></button>
       <button class="iconbtn bare lg" id="btn-saves-reset" title="Réinitialiser les sauvegardes" aria-label="Mettre de côté les sauvegardes (renommées, pas supprimées)"><svg class="ico"><use href="#i-save"/></svg></button>
       <span class="sep"></span>
       <button class="iconbtn bare lg" id="btn-inst-install" data-connected title="Installer sur…" aria-label="Copier les images sélectionnées (.wsquashfs) dans le dossier des jeux des clients associés"><span data-aico="install"></span></button>
@@ -216,14 +217,19 @@
       <div class="dcard savecard">
         <div class="save-head">
           <div class="save-size"><strong id="s-size"></strong><span id="s-sync" class="muted"></span></div>
-          <button type="button" class="switch-row" id="s-share" role="switch" aria-checked="false" data-connected title="Le partage se règle par client, dans Sauvegardes"><span>Entre clients</span><span class="sw"><span class="knob"></span></span></button>
+          <span id="s-state" class="sync" data-connected></span>
         </div>
+        <div class="save-sizes muted" id="s-sizes"></div>
         <div class="save-acts" data-connected>
-          <button type="button" class="btn primary sm" id="s-sync-btn"><span data-aico="sync" data-cls="sm"></span>Synchroniser</button>
-          <button type="button" class="btn secondary sm" id="s-copy"><svg class="ico sm"><use href="#i-copy"/></svg>Copier</button>
+          <button type="button" class="btn primary sm" id="s-act" hidden></button>
+          <button type="button" class="btn secondary sm" id="s-sync-btn" title="La version la plus avancée vers les clients joignables qui l'ont en retard"><span data-aico="sync" data-cls="sm"></span>Synchroniser</button>
           <span class="spacer"></span>
-          <button type="button" class="linklike" id="s-open">Voir dans Sauvegardes</button>
+          <button type="button" class="linklike" id="s-open" title="Copie manuelle (source et cibles), restauration d'une version archivée, suppressions">Gérer dans Sauvegardes</button>
         </div>
+      </div>
+      <div data-connected id="s-where-box">
+        <p class="dsec">Où sont les sauvegardes</p>
+        <div class="dcard" id="s-where"></div>
       </div>
       <p class="dsec">Zone sensible</p>
       <div class="danger-zone">
