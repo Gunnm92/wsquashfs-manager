@@ -38,6 +38,10 @@ const FILTERS = [
   { key: "type", label: "Prefix", all: "Tous les prefix", options: () => [["wine", "windows", "t-accent", "wine"], ["wine_proton", "atom", "t-violet", "proton"], ["game_only", "app", "t-neutral", "aucun"]] },
   { key: "runner", label: "Runner", all: "Tous les runners", options: () => [["default", null, "", "aucun"], ["custom", "cpu", "t-accent", "custom"], ["joined", "clip", "t-accent", "intégré"]] },
   { key: "pad", label: "Manette", all: "Toutes les manettes", options: () => [["hidraw", "dualsense", "t-violet", "DualSense"], ["xinput", "xbox", "t-off", "Xbox"]] },
+  // Synchro des sauvegardes (mode Connecté ; sans état de synchro, aucun choix utile : le filtre disparaît)
+  { key: "sync", label: "Synchro", all: "Toutes les synchros", options: () => [["conflict", "alert", "t-warn", "conflit"],
+    ["send", "upload", "t-accent", "à envoyer"], ["get", "refresh", "t-accent", "à récupérer"], ["ok", "check", "t-ok", "à jour"],
+    ["off", "wifi", "t-off", "hors ligne"], ["none", "info", "t-neutral", "non partagée"], ["nosave", null, "", "sans sauvegarde"]] },
   { key: "extra", label: "Extras", all: "Tous", options: () => [["keys", "keyboard", "t-neutral", "Touches clavier"], ["fakeping", "wifi", "t-neutral", "Relais fakeping"]] },
 ];
 
@@ -209,6 +213,7 @@ function matches(i, key, value) {
     case "type": return value === "wine" ? ["wine_batocera", "wine_other"].includes(i.type) : i.type === value;
     case "runner": return value === "default" ? i.runner === "default" : value === "joined" ? Boolean(i.runner_joined) : i.runner !== "default";
     case "pad": return (value === "hidraw") === (i.hidraw === true);
+    case "sync": { const kind = syncOfItem(i)?.sync.kind; return value === "nosave" ? !kind : value === "none" ? ["none", "absent"].includes(kind) : kind === value; }
     case "extra": return (i.extras || []).includes(value === "keys" ? ".keys" : value);
     case "special": return value === "noversion" ? !i.version && i.kind !== "workdir" : value === "old" ? Boolean(i.has_old)
       : value === "inuse" ? i.state === "in_use" : value === "noautorun" ? !i.cmd : value === "override" ? (i.override || []).length > 0

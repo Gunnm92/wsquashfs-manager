@@ -1,5 +1,16 @@
 # Done
 
+## TASK-016: Images : filtre Synchro
+**Priority:** P2 | **Tags:** interface, sync
+**Updated:** 2026-12-08 23:44
+
+Filtre de la barre d'Images selon l'état de synchro des sauvegardes (conflit, à envoyer, à récupérer, à jour, hors ligne, non partagée, sans sauvegarde).
+
+### Plan
+
+Fait : entrée `sync` dans FILTERS (library.js), cas `sync` dans matches. « Non partagée » regroupe none et absent, « sans sauvegarde » couvre les jeux sans état. Ajout de state.filter.sync (core.js) et mise à jour de l'aide. Le filtre disparaît hors mode Connecté, faute de choix utile.
+
+---
 ## TASK-015: Images : temps depuis la dernière synchro et dernière activité triable
 **Priority:** P2 | **Tags:** interface, sync
 **Updated:** 2026-12-08 23:39

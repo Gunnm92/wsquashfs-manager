@@ -5,6 +5,11 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-016 — 2026-12-09
+**What:** Filtre Synchro dans la barre d'Images : conflit, à envoyer, à récupérer, à jour, hors ligne, non partagée, sans sauvegarde.
+
+---
+
 ## TASK-015 — 2026-12-09
 **What:** Images affiche sous la Synchro le temps écoulé depuis la dernière synchro, et sous l'État la dernière activité (en cours, ou dernière partie), avec un tri « Activité ».
 **Decisions:** La dernière partie correspond à la sauvegarde la plus récente, relevée pendant le scan du manager sans parcours supplémentaire, et complétée par les copies des clients en mode Connecté.
