@@ -6,7 +6,7 @@ import { countLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, 
 import { $, bigSize, cap, dotIc, el, emptyState, icon, size, stagger, state, toast } from "./core.js";
 import { markCurrent, openDetail, renderDetailHeader } from "./detail/detail.js";
 import { chosenClient, paintRefreshAgo } from "./header.js";
-import { gamesOf, imageFile, inst, instCell, instPins, machineOf } from "./install.js";
+import { inst, instCell, instPins, machineOf, onClient } from "./install.js";
 import { closeMenu, filterDropdown } from "./menu.js";
 import { applyMode } from "./mode.js";
 import { paintSelectionActions } from "./selbar.js";
@@ -53,8 +53,8 @@ function scopeOf() {
   if (!client) return null;
   if (!client.ok) return { client, status: "offline" };
   if (!inst.loaded) return { client, status: inst.error ? "error" : "loading" };
-  const files = new Set(gamesOf(machineOf(client.id)));
-  return { client, status: "ok", items: state.items.filter((i) => files.has(imageFile(i))) };
+  const machine = machineOf(client.id);
+  return { client, status: "ok", items: state.items.filter((i) => onClient(machine, i)) };
 }
 
 // Images de la portée courante (toute la bibliothèque sauf client filtrant). Les dossiers de travail

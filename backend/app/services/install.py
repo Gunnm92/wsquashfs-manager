@@ -333,18 +333,21 @@ def uninstall(settings: Settings, name: str, machine_ids: list[str],
 
 # ------------------------------------------------------------------ états et dossier
 
-def status(settings: Settings) -> dict:
+def status(settings: Settings, refresh: bool = False) -> dict:
     """Jeux installés par machine : {machines:[{id, name, ok, message, dir, set, free,
-    games:[noms], parts:[{name, size}], folders:[noms des dossiers *.pc, agent 14], rate}]} ; `rate` : dernier débit mesuré vers elle
+    games:[noms], parts:[{name, size}], folders:[noms des dossiers *.pc, agent 14],
+    system, others:[{system, name}], rate}]} ; `system` : système du dossier d'installation (None avant
+    l'agent 15) ; `others` : jeux des autres systèmes du client, relus avec `refresh` ; `rate` : dernier débit mesuré vers elle
     (octets/s, 0 si aucun envoi encore). Un client injoignable est signalé seul."""
     rows = machine_rows(settings)
     rates = measured_rates(settings)
 
     def fetch(row: dict) -> dict:
         entry = {"id": row["id"], "name": row["name"], "ok": False, "message": "", "dir": "",
-                 "set": False, "free": 0, "games": [], "parts": [], "folders": [], "rate": rates.get(row["id"], 0)}
+                 "set": False, "free": 0, "games": [], "parts": [], "folders": [], "system": None,
+                 "others": [], "rate": rates.get(row["id"], 0)}
         try:
-            games = open_machine(settings, row["id"], timeout=15).games_list(timeout=15)
+            games = open_machine(settings, row["id"], timeout=15).games_list(timeout=15, refresh=refresh)
         except ManagerError as exc:
             entry["message"] = str(exc)
             return entry
@@ -354,7 +357,10 @@ def status(settings: Settings) -> dict:
             games=[str(g.get("name")) for g in games.get("games") or []],
             parts=[{"name": str(p.get("name")), "size": int(p.get("size") or 0)}
                    for p in games.get("parts") or []],
-            folders=[str(f.get("name")) for f in games.get("folders") or []])
+            folders=[str(f.get("name")) for f in games.get("folders") or []],
+            system=games.get("system"),
+            others=[{"system": str(o.get("system") or ""), "name": str(o.get("name"))}
+                    for o in games.get("others") or []])
         return entry
 
     with ThreadPoolExecutor(max_workers=max(1, min(8, len(rows)))) as pool:

@@ -3,7 +3,7 @@
 import { api } from "./api.js";
 import { $, badge, el, icon, size, state, toast, withBusy, withTip } from "./core.js";
 import { notice } from "./detail/autorun.js";
-import { canInstallOn, etaText, gamesOf, imageFile, inst, instDialog, instPlan, installedOn, isWsq, loadInstall, machineIcon, machineOf, selectedImages } from "./install.js";
+import { canInstallOn, etaText, imageFile, inInstallDir, inst, instDialog, instPlan, isWsq, loadInstall, machineIcon, machineOf, removableFrom, selectedImages } from "./install.js";
 import { PRESENT_STATES, gameOfItem, stateOf, sv } from "./saves.js";
 import { refreshTasks } from "./tasks.js";
 
@@ -46,7 +46,7 @@ export function paintInstDialog() {
   // Clients proposés : tous (installer), ou ceux qui ont au moins une de ces images
   const rows = [];
   const candidates = install ? inst.machines.map((m) => ({ m, plan: instPlan(m, d.images) }))
-    : inst.machines.filter((m) => m.ok && d.images.some((i) => gamesOf(m).includes(imageFile(i)))).map((m) => ({ m }));
+    : inst.machines.filter((m) => m.ok && d.images.some((i) => inInstallDir(m, i))).map((m) => ({ m }));
   const eligible = candidates.filter((c) => install ? canInstallOn(c.m, c.plan) : true).map((c) => c.m.id);
   d.picked = new Set([...(d.picked ?? eligible)].filter((id) => eligible.includes(id)));
 
@@ -54,7 +54,7 @@ export function paintInstDialog() {
   if (inst.error) status.push(notice("err", `États des clients indisponibles : ${inst.error}`));
   else if (!inst.loaded) status.push(el("div", { className: "notice info" }, el("span", { className: "spinner" }), el("span", { textContent: "Lecture des clients…" })));
   else if (!install) {
-    const absent = d.images.filter((i) => !installedOn(imageFile(i)).length).length;
+    const absent = d.images.filter((i) => !removableFrom(i).length).length;
     if (absent) status.push(notice("info", `${absent} image${absent > 1 ? "s" : ""} installée${absent > 1 ? "s" : ""} nulle part : ${absent > 1 ? "elles sont" : "elle est"} ignorée${absent > 1 ? "s" : ""}.`));
   }
   $(`${p}-status`).replaceChildren(...status);
@@ -77,7 +77,7 @@ export function paintInstDialog() {
       }
       dirNode = dirLine(m, d);
     } else {
-      const mine = files.filter((f) => gamesOf(m).includes(f));
+      const mine = d.images.filter((i) => inInstallDir(m, i)).map(imageFile);
       meta = el("div", { className: "in-meta mono", textContent: mine.join(", ") });
     }
     rows.push(el("div", { className: `in-row${cls}` }, box, icon(machineIcon(m.id), "sm"),
@@ -150,7 +150,7 @@ async function runInstallDialog(install) {
   try {
     const data = await withBusy($(install ? "in-run" : "un-run"), () => {
       if (install) return api("/api/install", { method: "POST", body: { ids: d.images.map((i) => i.id), machines } });
-      const names = [...new Set(d.images.map(imageFile))].filter((f) => machines.some((id) => gamesOf(machineOf(id) || {}).includes(f)));
+      const names = [...new Set(d.images.filter((i) => machines.some((id) => inInstallDir(machineOf(id), i))).map(imageFile))];
       return api("/api/uninstall", { method: "POST", body: { names, machines } });
     });
     $(DLG_INST[d.mode]).close();

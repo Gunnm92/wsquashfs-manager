@@ -32,9 +32,11 @@ class InstallDir(BaseModel):
 
 
 @router.get("/api/install/status")
-def install_status(settings: SettingsDep):
-    """Par machine : joignable, dossier des jeux, espace libre, jeux et envois partiels."""
-    return install_svc.status(settings)
+def install_status(settings: SettingsDep, refresh: bool = False):
+    """Par machine : joignable, dossier des jeux, espace libre, jeux et envois partiels. `refresh` :
+    ouverture d'une page ou action ; sans lui (relecture périodique), les clients ne relisent pas
+    leurs autres systèmes."""
+    return install_svc.status(settings, refresh=refresh)
 
 
 @router.post("/api/install")

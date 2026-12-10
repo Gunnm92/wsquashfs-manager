@@ -2,7 +2,7 @@
 // grisée, avec la raison en infobulle (recalculé à chaque changement de sélection).
 
 import { $, setUnavailable } from "./core.js";
-import { inst, installedOn, imageFile, isWsq, selectedImages } from "./install.js";
+import { inst, isWsq, presentOn, removableFrom, selectedImages } from "./install.js";
 import { coverFolders, deleteFolders, openPack, selectedFolders, toPack } from "./pack.js";
 import { busy, saveGameOf } from "./saves.js";
 import { syncGames, syncMoves } from "./saves-ops.js";
@@ -32,16 +32,15 @@ export function paintSelectionActions() {
 
   const wsq = images.filter(isWsq);
   const online = inst.machines.filter((m) => m.ok);
-  const installed = (i) => installedOn(imageFile(i)).length;
   let install = "";
   if (!wsq.length) install = "Aucune image .wsquashfs dans la sélection";
   else if (!inst.loaded) install = inst.error ? "Clients indisponibles" : "Lecture des clients…";
   else if (!online.length) install = "Aucun client joignable";
-  else if (!wsq.some((i) => installed(i) < online.length)) install = "Déjà installées sur tous les clients joignables";
+  else if (!wsq.some((i) => presentOn(i).length < online.length)) install = "Déjà installées sur tous les clients joignables";
   setUnavailable($("btn-inst-install"), install);
 
   const uninstall = !wsq.length ? "Aucune image .wsquashfs dans la sélection"
-    : !wsq.some((i) => installed(i) > 0) ? "Aucune image sélectionnée n'est installée sur un client joignable" : "";
+    : !wsq.some((i) => removableFrom(i).length) ? "Aucune image sélectionnée n'est dans le dossier d'installation d'un client joignable" : "";
   setUnavailable($("btn-inst-uninstall"), uninstall);
 }
 

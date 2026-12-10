@@ -487,9 +487,11 @@ class AgentHost:
             return AgentRejected(detail or "demande refusée par l'agent")
         return ManagerError(detail or response.text[:200] or f"erreur {response.status_code}")
 
-    def games_list(self, timeout: float = 30) -> dict:
-        """{dir, set, free, games:[{name,size,mtime}], parts:[{name,size}]}."""
-        return self._games("GET", "/v1/games/list", timeout=timeout).json()
+    def games_list(self, timeout: float = 30, refresh: bool = False) -> dict:
+        """{dir, set, free, games:[{name,size,mtime}], parts:[{name,size}], system, others:[{system,name}]}.
+        `refresh` : l'agent relit les autres systèmes de son dossier roms (agent 15)."""
+        return self._games("GET", "/v1/games/list", timeout=timeout,
+                           params={"refresh": "1"} if refresh else None).json()
 
     def games_set_dir(self, directory: str, timeout: float = 30) -> dict:
         """Dossier des jeux du client (« » : le dossier deviné) → {dir, set}."""

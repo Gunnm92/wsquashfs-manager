@@ -103,7 +103,8 @@ class GamesAgent(BaseHTTPRequestHandler):
                 "games": [{"name": n, "size": len(d), "mtime": 1700000000}
                           for n, d in sorted(st["games"].items())],
                 "parts": [{"name": n, "size": len(d)} for n, d in sorted(st["parts"].items())],
-                **({"folders": [{"name": n, "mtime": 1700000000} for n in st["folders"]]} if st["folders"] else {})}
+                **({"folders": [{"name": n, "mtime": 1700000000} for n in st["folders"]]} if st["folders"] else {}),
+                **({"system": st["system"], "others": st["others"]} if st["others"] else {})}
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -117,6 +118,8 @@ class GamesAgent(BaseHTTPRequestHandler):
             return
         name = query.get("name", [""])[0]
         if url.path == "/v1/games/list":
+            st = self.st
+            st["refresh"].append(query.get("refresh", [""])[0])
             return self._send(200, self._listing())
         if url.path == "/v1/games/part":
             part = self.st["parts"].get(name, b"")
@@ -225,10 +228,11 @@ def games_agents(tmp_path):
     servers = []
 
     def make(host: str, *, games=None, parts=None, capacity=4 * GIB, home="/home/arcade",
-             cut_at_put=None, bad_commits=0, old=False, mounted=(), slow=0, folders=()):
+             cut_at_put=None, bad_commits=0, old=False, mounted=(), slow=0, folders=(), others=()):
         cert, key = make_cert(tmp_path / host)
         st = {"host": host, "token": TOKEN, "home": home, "dir": home + "/jeux", "dir_set": False,
               "capacity": capacity, "games": dict(games or {}), "parts": dict(parts or {}), "folders": list(folders),
+              "system": "win", "others": list(others), "refresh": [],
               "mounted": set(mounted), "old": old, "puts": 0, "log": [], "cut_at_put": cut_at_put,
               "bad_commits": bad_commits, "rejected": 0, "committed": [], "slow": slow,
               "secret": SECRET, "pair_open": True, "old_pair": False, "pairs": [], "bound": None}
@@ -457,7 +461,8 @@ def test_set_dir_relays_the_agent_refusal(games_agents, tmp_path):
 
 
 def test_status_lists_games_parts_and_unreachable_machines(games_agents, tmp_path):
-    steambox = games_agents("steambox", games={NAME: b"jeu"}, parts={"Autre.wsquashfs": b"abc"}, folders=["Jeu.pc"])
+    steambox = games_agents("steambox", games={NAME: b"jeu"}, parts={"Autre.wsquashfs": b"abc"}, folders=["Jeu.pc"],
+                            others=[{"system": "segaalls", "name": "Kasiori.wsquashfs"}])
     down = games_agents("eteinte")
     settings = make_settings(tmp_path)
     associate(settings, steambox)
@@ -467,11 +472,14 @@ def test_status_lists_games_parts_and_unreachable_machines(games_agents, tmp_pat
         if machine["name"] == "eteinte":
             machine["url"] = "https://127.0.0.1:1"
     save_saves_machines(settings, machines)
-    data = install.status(settings)
+    data = install.status(settings, refresh=True)
+    install.status(settings)                            # relecture périodique : sans refresh
+    assert steambox["st"]["refresh"] == ["1", ""]
     by_name = {m["name"]: m for m in data["machines"]}
     up = by_name["steambox"]
-    assert set(up) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "rate"}
+    assert set(up) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "rate"}
     assert up["folders"] == ["Jeu.pc"]                  # dossiers de jeu (agent 14) ; absent avant : []
+    assert up["system"] == "win" and up["others"] == [{"system": "segaalls", "name": "Kasiori.wsquashfs"}]
     assert up["ok"] is True and up["message"] == "" and up["set"] is False
     assert up["dir"] == "/home/arcade/jeux" and up["games"] == [NAME]
     assert up["parts"] == [{"name": "Autre.wsquashfs", "size": 3}]
@@ -614,8 +622,9 @@ def test_api_status_shape(games_agents, api):
     data = client.get("/api/install/status").json()
     assert set(data) == {"machines"}
     machine = data["machines"][0]
-    assert set(machine) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "rate"}
+    assert set(machine) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "rate"}
     assert machine["games"] == [NAME] and machine["ok"] is True
+    assert machine["system"] is None and machine["others"] == []      # agent d'avant la 15
 
 
 
