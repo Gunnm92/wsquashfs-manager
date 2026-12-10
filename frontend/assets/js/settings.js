@@ -204,11 +204,8 @@ function renderRoots(systems, chosen) {
         b.classList.toggle("on", b.dataset.mode === mode);
         b.setAttribute("aria-checked", String(b.dataset.mode === mode));
       }
-      const boxes = [...chips.querySelectorAll("input")];
-      // Passer en choix sans rien de coché : tout cocher, on décoche ce qu'on ne veut pas
-      if (mode === "pick" && !boxes.some((i) => i.checked)) boxes.forEach((i) => { i.checked = true; });
       chips.classList.toggle("all", mode === "all");
-      boxes.forEach((i) => { i.disabled = mode === "all"; });
+      for (const i of chips.querySelectorAll("input")) i.disabled = mode === "all";
       hint.textContent = mode === "all"
         ? "Tous les systèmes ci-dessous sont lus, et ceux ajoutés plus tard aussi."
         : "Seuls les systèmes cochés sont lus.";
@@ -216,7 +213,11 @@ function renderRoots(systems, chosen) {
     };
     modes.onclick = (event) => {
       const b = event.target.closest("button[data-mode]");
-      if (b) setMode(b.dataset.mode);
+      if (!b) return;
+      // Passer en choix sans rien de coché : tout cocher, on décoche ce qu'on ne veut pas
+      const boxes = [...chips.querySelectorAll("input")];
+      if (b.dataset.mode === "pick" && !boxes.some((i) => i.checked)) boxes.forEach((i) => { i.checked = true; });
+      setMode(b.dataset.mode);
     };
     block.append(
       el("div", { className: "root-head" },
@@ -394,15 +395,40 @@ function paintSettingsTrial() {
   use.onclick = async () => { await useForTrials(pick); paintSettingsTrial(); };
 }
 
-// Réglages lus de la configuration : les sections, puis la référence « modifié »
-function renderSettings(cfg, systems, systemsError = "") {
+// Section Bibliothèque : systèmes trouvés dans les dossiers de base, choix enregistré
+function renderLibrarySection(cfg, systems, systemsError = "") {
   const chosen = new Set(cfg.roms_dirs.map(trimSlash));
   const known = renderRoots(systems, chosen);
-  $("st-dirs").value = [...chosen].filter((d) => !known.has(d)).join("\n");
+  // Système choisi qui n'a plus ni image ni dossier de jeu (converti, vidé, supprimé) : plus proposé,
+  // et ce n'est pas un « autre dossier ». Liste indisponible : tout reste à saisir.
+  const bases = new Set((cfg.roms_roots || []).map(trimSlash));
+  const gone = (d) => !systemsError && bases.has(trimSlash(d.slice(0, d.lastIndexOf("/") + 1)));
+  $("st-dirs").value = [...chosen].filter((d) => !known.has(d) && !gone(d)).join("\n");
   renderSystemRows(systems);
   $("st-systems-err").textContent = systemsError;
   $("st-systems-err").hidden = !systemsError;
   paintLibrary();
+}
+
+// Systèmes relus page ouverte (retour sur l'onglet, menu ⚙, annulation, enregistrement) : la liste
+// suit le disque. Une sélection en cours de modification n'est pas touchée.
+async function refreshSystems() {
+  const idle = () => document.body.dataset.view === "settings" && settingsBase && !settingsBusy && !settingsChanges().includes("dirs");
+  if (!idle()) return;
+  let systems;
+  try {
+    systems = await api("/api/config/systems");
+  } catch { return; }           // la liste affichée reste ; l'ouverture de la page montre l'erreur
+  if (!idle() || JSON.stringify(systems) === JSON.stringify(settingsSystems)) return;
+  settingsSystems = systems;
+  renderLibrarySection(state.config, systems);
+  settingsBase.dirs = settingsValues().dirs;
+  paintSettingsBar();
+}
+
+// Réglages lus de la configuration : les sections, puis la référence « modifié »
+function renderSettings(cfg, systems, systemsError = "") {
+  renderLibrarySection(cfg, systems, systemsError);
 
   setSeg($("st-mode-seg"), cfg.mode);
   // Intervalle actuel hors des choix proposés : ajouté comme choix
@@ -551,6 +577,7 @@ async function saveSettings() {
   toast(libraryMessage);
   if (document.body.dataset.view === "settings") {
     renderSettings(state.config, settingsSystems);
+    refreshSystems();
     if (changes.includes("mode")) loadSettingsConnected();
   }
   paintSettingsBar();
@@ -600,11 +627,14 @@ export function init() {
   // Annuler : relit les valeurs enregistrées
   $("st-cancel").onclick = () => {
     if (state.config) renderSettings(state.config, settingsSystems);
+    refreshSystems();
     loadSettingsConnected();
   };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSystems(); });
   // Le menu ⚙ ouvre la page (une seule fois : un second clic ne vide pas les modifications)
   $("btn-config").onclick = () => {
     if (document.body.dataset.view !== "settings") { showView("settings"); window.scrollTo(0, 0); }
+    else refreshSystems();
   };
   for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();
 }

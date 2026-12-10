@@ -49,10 +49,12 @@ sauvegardes entre clients, installation, lancement d'essai. Sans choix enregistr
 le mode est connecté dès qu'un client est associé ou qu'un lanceur local est
 configuré, autonome sinon (`PUT /api/config/mode {"mode"}`).
 
-Les systèmes se choisissent dans l'interface (Réglages → Systèmes à gérer),
+Les systèmes se choisissent dans l'interface (Réglages → Bibliothèque),
 parmi ceux du dossier de base `WSQUASHFS_MGR_ROMS_DIRS` (`/roms` dans le
 conteneur) : « Tout le dossier » (les systèmes ajoutés plus tard compris) ou
-une sélection de systèmes ; ce choix l'emporte sur la variable. D'autres
+une sélection de systèmes ; ce choix l'emporte sur la variable. La liste
+ne propose que les systèmes qui ont des images `.wsquashfs` ou des dossiers de jeu ; elle est
+relue au retour sur la page. D'autres
 chemins peuvent s'ajouter : le système est déduit comme le fait le lanceur. Un serveur resté sur une ancienne version répond
 « API introuvable ».
 
