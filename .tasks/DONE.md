@@ -1,5 +1,16 @@
 # Done
 
+## TASK-017: Clés FPS_LIMIT, DXVK_HUD, GXVK et WAYLAND, guillemets de ENV=
+**Priority:** P2
+**Updated:** 2026-12-10 13:57
+
+Suit le lanceur (TASK-017 et TASK-018 de wsquashfs-launcher) : nouvelles clés dans les formulaires et l'aide, ENV= découpé hors guillemets.
+
+### Plan
+
+Fait : FPS_LIMIT, DXVK_HUD, GXVK et WAYLAND dans autorun.py, machine_config.py (guide, variables WSQUASHFS_*), la fiche et l'aide ; split_env suit splitEnv du lanceur ; contrat de l'agent recopié (oublié au lot précédent). 881 tests OK.
+
+---
 ## TASK-016: Images : filtre Synchro
 **Priority:** P2 | **Tags:** interface, sync
 **Updated:** 2026-12-08 23:44

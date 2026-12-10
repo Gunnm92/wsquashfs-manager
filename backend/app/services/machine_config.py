@@ -32,16 +32,17 @@ MAX_BYTES = 64 * 1024
 
 # Clés montrées dans le formulaire, par groupe (aide et valeurs : services/autorun.KEY_HELP)
 GROUPS: list[tuple[str, list[str]]] = [
-    ("Rendu et GPU", ["DXVK", "VKD3D", "D7VK", "NVAPI", "VKREFLEX", "FSR", "FSR4", "OPTISCALER"]),
+    ("Rendu et GPU", ["DXVK", "VKD3D", "D7VK", "NVAPI", "VKREFLEX", "FSR", "FSR4", "OPTISCALER", "GXVK"]),
     ("Synchronisation", ["ESYNC", "FSYNC"]),
-    ("Affichage", ["VIRTUAL_DESKTOP"]),
+    ("Affichage", ["VIRTUAL_DESKTOP", "FPS_LIMIT", "DXVK_HUD", "WAYLAND"]),
     ("Manettes", ["HIDRAW"]),
     ("Runner", ["WINE", "PROTON", "RUNNER", "ARCH", "LANG"]),
     ("Environnement", ["ENV"]),
 ]
 # Clés qu'une variable WSQUASHFS_<CLÉ> du client remplace (keyEnvVar du lanceur, layers.go) ;
 # les autres (VKD3D, ESYNC, FSYNC…) n'en ont pas : la variable serait sans effet.
-ENV_KEYS = ("DXVK", "D7VK", "NVAPI", "VKREFLEX", "VIRTUAL_DESKTOP", "HIDRAW", "FSR", "FSR4", "OPTISCALER")
+ENV_KEYS = ("DXVK", "D7VK", "NVAPI", "VKREFLEX", "VIRTUAL_DESKTOP", "HIDRAW", "FSR", "FSR4", "OPTISCALER",
+            "GXVK", "FPS_LIMIT", "DXVK_HUD", "WAYLAND")
 # Clés propres à une image (chemins, commandes) : jamais dans les réglages communs
 EXCLUDED = ["CMD", "DIR", "GAME_VERSION", "SAVEDIR", "SAVEFILES", "PRE", "ATTACH", "ATTACH_PROCESS"]
 # Aide par clé du formulaire, pour un débutant : libellé, effet, quand la changer, défaut du lanceur
@@ -128,6 +129,32 @@ GUIDE: dict[str, dict] = {
                 "ou s'ouvrent sur le mauvais moniteur.",
         "default": "", "values": {"1920x1080": "1920 × 1080", "1280x720": "1280 × 720"},
         "advanced": False, "graphic": True,
+    },
+    "FPS_LIMIT": {
+        "label": "Limite d'images par seconde",
+        "what": "Plafonne les images par seconde des jeux Direct3D : moins de chaleur, de bruit et de batterie.",
+        "when": "Pour un jeu qui s'emballe au-delà de 60 images par seconde, ou pour suivre l'écran. "
+                "Sans effet sur les jeux OpenGL ou Vulkan.",
+        "default": "", "values": {"30": "30", "60": "60", "120": "120"}, "advanced": False, "graphic": True,
+    },
+    "DXVK_HUD": {
+        "label": "Informations DXVK à l'écran",
+        "what": "Affiche des mesures par-dessus le jeu (images par seconde, charge de la carte).",
+        "when": "Le temps d'un réglage ; jeux Direct3D 8 à 11 seulement.",
+        "default": "", "values": {"1": "Standard", "fps": "Images par seconde", "fps,gpuload": "Images et carte"},
+        "advanced": True, "graphic": False,
+    },
+    "WAYLAND": {
+        "label": "Pilote d'affichage",
+        "what": "Choisit comment Wine affiche le jeu : directement en Wayland ou par X11.",
+        "when": "Laisse vide sauf si la fenêtre d'un jeu s'affiche mal. En Wayland, Steam ne voit pas la fenêtre.",
+        "default": "", "values": {"1": "Wayland", "0": "X11"}, "advanced": True, "graphic": False,
+    },
+    "GXVK": {
+        "label": "Jeux 3dfx Glide via Vulkan (GXVK)",
+        "what": "Traduit Glide, l'affichage des cartes 3dfx, en Vulkan. À installer sur le client : --setup gxvk.",
+        "when": "Plutôt jeu par jeu, pour un jeu de la fin des années 90 qui propose un mode 3dfx ou Glide.",
+        "default": "0", "values": _ACTIF, "advanced": True, "graphic": False,
     },
     "HIDRAW": {
         "label": "Manette Sony en mode natif",

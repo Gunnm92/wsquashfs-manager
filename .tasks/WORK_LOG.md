@@ -5,6 +5,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-017 — 2026-12-10
+**What:** Clés FPS_LIMIT, DXVK_HUD, GXVK et WAYLAND dans les formulaires et l'aide ; ENV= découpé hors guillemets, comme le lanceur.
+**Outcome:** Contrat de l'agent recopié du lanceur (oublié au lot précédent).
+
+---
+
 ## TASK-016 — 2026-12-09
 **What:** Filtre Synchro dans la barre d'Images : conflit, à envoyer, à récupérer, à jour, hors ligne, non partagée, sans sauvegarde.
 

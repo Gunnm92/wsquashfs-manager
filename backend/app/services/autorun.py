@@ -27,7 +27,7 @@ from pathlib import Path
 KNOWN_KEYS = {
     "CMD", "DIR", "GAME_VERSION", "WINE", "PROTON", "RUNNER", "ARCH", "HIDRAW",
     "DXVK", "VKD3D", "D7VK", "NVAPI", "VKREFLEX", "FSR", "FSR4", "OPTISCALER", "ESYNC", "FSYNC",
-    "VIRTUAL_DESKTOP", "LANG",
+    "GXVK", "VIRTUAL_DESKTOP", "FPS_LIMIT", "DXVK_HUD", "WAYLAND", "LANG",
     "ENV", "SAVEDIR", "SAVEFILES", "PRE", "ATTACH", "ATTACH_PROCESS",
 }
 
@@ -65,9 +65,17 @@ KEY_HELP: dict[str, tuple[str, list[str]]] = {
     "ESYNC": ("Synchronisation esync (défaut 0).", ["1", "0"]),
     "FSYNC": ("Synchronisation fsync (défaut 0).", ["1", "0"]),
     "VIRTUAL_DESKTOP": ("Bureau virtuel Wine, ex. 1920x1080.", ["1920x1080", "1280x720"]),
+    "GXVK": (("Jeux 3dfx Glide via Vulkan (--setup gxvk sur le client). Le glide*.dll livré "
+              "avec le jeu passe avant : le retirer pour essayer. Défaut 0."), ["1", "0"]),
+    "FPS_LIMIT": ("Images par seconde au plus (jeux Direct3D). Vide : pas de limite.",
+                  ["60", "30", "120"]),
+    "DXVK_HUD": ("Informations DXVK à l'écran (Direct3D 8 à 11) : 1 ou une liste.",
+                 ["1", "fps", "fps,gpuload"]),
+    "WAYLAND": (("Pilote d'affichage : 1 (Wayland), 0 (X11). Vide : choix du runner et de la "
+                 "session."), ["1", "0"]),
     "LANG": ("Langue passée au jeu, ex. fr_FR.UTF-8.", ["fr_FR.UTF-8", "en_US.UTF-8",
                                                          "ja_JP.UTF-8"]),
-    "ENV": (("Variables d'environnement supplémentaires (VAR=val VAR2=val). Fusionnées "
+    "ENV": (("Variables d'environnement supplémentaires (VAR=val VAR2=\"val 2\"). Fusionnées "
              "variable par variable avec celles des autres couches ; -VAR en retire une. "
              "Jamais WINEDLLOVERRIDES : il écraserait les réglages DLL du lanceur."), []),
     "SAVEDIR": ("Dossier de sauvegarde du jeu, redirigé vers saves/<système>/<jeu>.", []),
@@ -308,11 +316,30 @@ def override_path(image: Path) -> Path:
     return image.with_name(image.name + ".autorun")
 
 
+def split_env(raw: str) -> list[str]:
+    """ENV= découpé aux espaces hors guillemets, simples ou doubles (splitEnv du lanceur).
+    Les guillemets restent ; sans fermeture, un guillemet est un caractère comme un autre."""
+    out: list[str] = []
+    token, quote = "", ""
+    for i, c in enumerate(raw):
+        if quote:
+            quote = "" if c == quote else quote
+        elif c in " \t\r\n":
+            if token:
+                out.append(token)
+            token = ""
+            continue
+        elif c in "\"'" and c in raw[i + 1:]:
+            quote = c
+        token += c
+    return [*out, token] if token else out
+
+
 def env_tokens(raw: str) -> dict[str, str]:
     """ENV= → {nom: jeton NOM=valeur}, dans l'ordre (dernier jeton d'un nom
     retenu, à la place du premier). Les jetons -NOM ne sont pas gardés."""
     out: dict[str, str] = {}
-    for tok in raw.split():
+    for tok in split_env(raw):
         if tok.startswith("-") and "=" not in tok:
             out.pop(tok[1:], None)
         elif (name := tok.split("=", 1)[0]):
@@ -325,7 +352,7 @@ def merge_env(base: str | None, layer: str) -> str:
     if not layer.strip():
         return ""
     merged = env_tokens(base or "")
-    for tok in layer.split():
+    for tok in split_env(layer):
         if tok.startswith("-") and "=" not in tok:
             merged.pop(tok[1:], None)
         elif (name := tok.split("=", 1)[0]):

@@ -11,7 +11,7 @@ Couvre :
 
 from __future__ import annotations
 
-from app.services.autorun import KNOWN_KEYS, Autorun
+from app.services.autorun import KNOWN_KEYS, Autorun, env_override, merge_env, split_env
 
 # ------------------------------------------------------------------ lecture
 
@@ -268,3 +268,14 @@ def test_override_from_env_is_minimal_and_round_trips():
 def test_gpu_keys_known():
     a = Autorun.parse("CMD=a.exe\nNVAPI=auto\nVKREFLEX=0\nFSR=1\nFSR4=1\nOPTISCALER=1\n")
     assert a.unknown_keys() == []
+
+
+def test_env_quotes_like_the_launcher():
+    # Même règle que splitEnv du lanceur (TestSplitEnv)
+    quoted = 'DXVK_CONFIG="dxgi.maxFrameRate = 60; a = b"'
+    assert split_env(f"{quoted}  A=1") == [quoted, "A=1"]
+    assert split_env("A='x y' -B") == ["A='x y'", "-B"]
+    assert split_env("A=L'eau B=2") == ["A=L'eau", "B=2"]
+    assert split_env("") == []
+    assert merge_env(f"{quoted} B=1", "C=2 -B") == f"{quoted} C=2"
+    assert env_override("B=1", f"B=1 {quoted}") == quoted

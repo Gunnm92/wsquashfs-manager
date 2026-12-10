@@ -460,6 +460,14 @@ ENV=GAMEID=umu-monjeu</pre>
         <div>d7vk, s'il est installé. Sans effet sur un jeu qui ne charge pas <code>ddraw.dll</code>.</div></details>
       <details class="key" id="hk-VIRTUAL_DESKTOP" data-f><summary><code>VIRTUAL_DESKTOP</code><span>Afficher le jeu dans une fenêtre de taille fixe</span><code class="ex">1920x1080</code></summary>
         <div>Bureau virtuel Wine : évite les plantages du gestionnaire de fenêtres quand le jeu change la résolution.</div></details>
+      <details class="key" id="hk-FPS_LIMIT" data-f><summary><code>FPS_LIMIT</code><span>Limiter les images par seconde</span><code class="ex">60</code></summary>
+        <div>Jeux Direct3D (DXVK, VKD3D, d7vk) ; sans effet sur OpenGL et Vulkan. Vide ou <code>0</code> : pas de limite.</div></details>
+      <details class="key" id="hk-DXVK_HUD" data-f><summary><code>DXVK_HUD</code><span>Informations DXVK à l'écran</span><code class="ex">fps,gpuload</code></summary>
+        <div><code>1</code> ou une liste d'éléments (<code>fps</code>, <code>frametimes</code>, <code>gpuload</code>…). Direct3D 8 à 11 seulement.</div></details>
+      <details class="key" id="hk-WAYLAND" data-f><summary><code>WAYLAND</code><span>Pilote d'affichage</span><code class="ex">1 ou 0</code></summary>
+        <div><code>1</code> : Wayland, <code>0</code> : X11. Vide : choix du runner et de la session. En Wayland, Steam ne voit pas la fenêtre du jeu.</div></details>
+      <details class="key" id="hk-GXVK" data-f><summary><code>GXVK</code><span>Jeux 3dfx Glide par Vulkan</span><code class="ex">défaut 0</code></summary>
+        <div>GXVK, installé sur le client par <code>--setup gxvk</code>. Le <code>glide*.dll</code> livré avec le jeu passe avant : le retirer pour essayer.</div></details>
       <details class="key" id="hk-NVAPI" data-f><summary><code>NVAPI</code><span>NVAPI et DLSS (NVIDIA)</span><code class="ex">défaut auto</code></summary>
         <div>dxvk-nvapi. <code>auto</code> : décidé sur le client qui lance le jeu, actif s'il a une carte NVIDIA et dxvk-nvapi ; un client AMD seul n'en reçoit rien. <code>1</code> : forcé. <code>0</code> : coupé.</div></details>
       <details class="key" id="hk-VKREFLEX" data-f><summary><code>VKREFLEX</code><span>Couche Reflex (NVIDIA)</span><code class="ex">défaut auto</code></summary>
@@ -669,6 +677,7 @@ VIRTUAL_DESKTOP=1920x1080</pre></div>
         <dt><code>WSQUASHFS_DXVK=0</code>, <code>WSQUASHFS_D7VK=0</code></dt><dd>Désactive DXVK ou d7vk pour tous les jeux (le réglage d'un jeu l'emporte).</dd>
         <dt><code>WSQUASHFS_HIDRAW</code>, <code>WSQUASHFS_VIRTUAL_DESKTOP</code></dt><dd>Valeur par défaut de <code>HIDRAW</code> et <code>VIRTUAL_DESKTOP</code> pour tous les jeux.</dd>
         <dt><code>WSQUASHFS_NVAPI</code>, <code>WSQUASHFS_VKREFLEX</code>, <code>WSQUASHFS_FSR</code>, <code>WSQUASHFS_FSR4</code>, <code>WSQUASHFS_OPTISCALER</code></dt><dd>Valeur par défaut de <code>NVAPI</code>, <code>VKREFLEX</code>, <code>FSR</code>, <code>FSR4</code> et <code>OPTISCALER</code> pour tous les jeux.</dd>
+        <dt><code>WSQUASHFS_FPS_LIMIT</code>, <code>WSQUASHFS_DXVK_HUD</code>, <code>WSQUASHFS_WAYLAND</code>, <code>WSQUASHFS_GXVK</code></dt><dd>Valeur par défaut de <code>FPS_LIMIT</code>, <code>DXVK_HUD</code>, <code>WAYLAND</code> et <code>GXVK</code> pour tous les jeux.</dd>
         <dt><code>WSQUASHFS_UMU=0</code></dt><dd>Lance le Wine d'un Proton directement, sans umu.</dd>
         <dt><code>WSQUASHFS_DXVK_DIR</code>, <code>WSQUASHFS_VKD3D_DIR</code>, <code>WSQUASHFS_D7VK_DLL</code></dt><dd>Emplacements de DXVK, VKD3D-Proton et d7vk.</dd>
       </dl>
