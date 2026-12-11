@@ -155,3 +155,14 @@ def test_folder_cover_read_from_folder(client, roms):
     (cover / "cover").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 8)
     response = client.get("/api/image/art", params={"id": "win/Jeu.pc", "kind": "icon"})
     assert response.status_code == 200 and response.headers["content-type"] == "image/png"
+
+
+def test_folder_cover_is_revalidated_by_the_browser(client, roms):
+    # L'illustration d'un dossier peut changer sans que le dossier change de date : jamais servie
+    # par le cache du navigateur, contrairement à celle d'une image
+    cover = roms / "Jeu.pc" / ".wsquashfs"
+    cover.mkdir()
+    (cover / "cover").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 8)
+    for kind in ("icon", "cover"):
+        response = client.get("/api/image/art", params={"id": "win/Jeu.pc", "kind": kind})
+        assert "no-cache" in response.headers["cache-control"]

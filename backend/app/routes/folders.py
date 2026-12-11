@@ -153,7 +153,7 @@ def folder_art_alias_reset(queue: QueueDep, settings: SettingsDep, id: str):
 
 class FolderCover(BaseModel):
     id: str
-    key: str                            # clé d'un candidat de l'aperçu (sgdb:<id>)
+    key: str                            # clé d'un candidat de l'aperçu (sgdb:<id>, icon, es)
 
     @field_validator("key")
     @classmethod
@@ -166,13 +166,11 @@ class FolderCover(BaseModel):
 @router.post("/api/folders/cover")
 def folder_cover_set(queue: QueueDep, settings: SettingsDep, body: FolderCover):
     """Écrit le candidat choisi dans `<dossier>/.wsquashfs/cover` : l'illustration est intégrée
-    à l'empaquetage. Aucune reconstruction. Refusé pendant l'empaquetage du dossier, et une fois
-    l'image créée (son illustration se change alors depuis la fiche de l'image)."""
+    à l'empaquetage. Aucune reconstruction ; une image déjà créée n'est pas touchée. Refusé pendant
+    l'empaquetage : un fichier ajouté en route ferait échouer la vérification de l'image."""
     folder = _find_folder(settings, queue, body.id)
     if folder["task"]:
         raise HTTPException(status_code=409, detail="empaquetage en file ou en cours : illustration refusée")
-    if folder["image_exists"]:
-        raise HTTPException(status_code=409, detail="image déjà créée : son illustration se change depuis la fiche de l'image")
     try:
         art = art_choice.candidat_fichier(settings, _cible(folder), body.key, "full")
     except art_choice.CandidatError as exc:

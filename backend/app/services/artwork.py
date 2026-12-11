@@ -201,6 +201,33 @@ def _exe_path(image: Path, cmd: str | None, dir_: str | None, unsquashfs: str) -
     return None
 
 
+def _folder_exe(folder: Path, cmd: str | None, dir_: str | None) -> Path | None:
+    """Exécutable de CMD dans un dossier de jeu : casse ignorée, jamais hors du dossier."""
+    exe = exe_from_cmd(cmd or "")
+    if not exe.lower().endswith(".exe"):
+        return None
+    found = folder
+    try:
+        for part in normalize_path(f"{dir_ or ''}/{exe}").split("/"):
+            found = next(p for p in found.iterdir() if p.name.lower() == part)
+        inside = found.resolve(strict=True).is_relative_to(folder.resolve(strict=True))
+    except (OSError, StopIteration):
+        return None
+    return found if inside and found.is_file() else None
+
+
+def _icon_of(exe: Path) -> tuple[bytes, str] | None:
+    try:
+        pe = pefile.PE(str(exe), fast_load=True)
+        pe.parse_data_directories(directories=[
+            pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
+        result = best_icon(pe)
+        pe.close()
+    except Exception:   # noqa: BLE001 — un PE illisible : pas d'icône
+        return None
+    return result
+
+
 @contextmanager
 def _scratch(settings: Settings, image: Path):
     """Dossier où extraire l'exécutable : à côté de l'image (même disque),
@@ -216,7 +243,12 @@ def _scratch(settings: Settings, image: Path):
 
 
 def exe_icon(settings: Settings, image: Path, cmd: str | None, dir_: str | None) -> Artwork | None:
-    st = image.stat()
+    """Icône de l'exécutable de CMD, en cache. Pour un dossier de jeu, l'exécutable est lu sur place
+    et c'est sa date qui compte : celle du dossier ne suit pas ses fichiers."""
+    folder_exe = None
+    if image.is_dir() and (folder_exe := _folder_exe(image, cmd, dir_)) is None:
+        return None
+    st = (folder_exe or image).stat()
     key = hashlib.sha1(str(image).encode()).hexdigest()[:16]
     # L'exécutable fait partie de la clé : corrigé par une surcharge (image
     # inchangée), il donne une autre icône
@@ -235,21 +267,15 @@ def exe_icon(settings: Settings, image: Path, cmd: str | None, dir_: str | None)
         if (cache / f"{stamp}.none").exists():
             return None
         result = None
-        rel = _exe_path(image, cmd, dir_, settings.unsquashfs)
-        if rel:
+        if folder_exe is not None:
+            result = _icon_of(folder_exe)
+        elif rel := _exe_path(image, cmd, dir_, settings.unsquashfs):
             with _scratch(settings, image) as tmp:
                 exe = tmp / "exe.bin"
                 with open(exe, "wb") as dest:
                     subprocess.run([settings.unsquashfs, "-cat", str(image), rel], stdout=dest,
                                    stderr=subprocess.DEVNULL, timeout=900, check=False)
-                try:
-                    pe = pefile.PE(str(exe), fast_load=True)
-                    pe.parse_data_directories(directories=[
-                        pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
-                    result = best_icon(pe)
-                    pe.close()
-                except Exception:   # noqa: BLE001 — un PE illisible : pas d'icône
-                    result = None
+                result = _icon_of(exe)
         cache.mkdir(parents=True, exist_ok=True)
         for old in cache.glob(f"{key}-*"):          # versions précédentes de l'image
             old.unlink(missing_ok=True)

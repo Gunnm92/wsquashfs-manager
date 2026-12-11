@@ -15,6 +15,7 @@ import { connected, hostOn } from "../mode.js";
 import { gameOfItem, presentIn, sv } from "../saves.js";
 import { setTasksOpen } from "../tasks.js";
 import { currentFolder, dropFolder } from "../folder-detail.js";
+import { folderOf } from "../pack.js";
 
 // Ligne d'état de l'en-tête : « Prêt » en vert, les exceptions en couleur
 const LINE_STATE = { ok: ["Prêt", "st"], in_use: ["En cours", "st accent"], modified: ["Tâche en file", "st accent"], has_old: ["Ancienne version à supprimer ou restaurer", "st warn"] };
@@ -94,15 +95,17 @@ export function renderDetailHeader() {
 }
 
 // Dossier de jeu (`*.pc`) : pas d'image. Ni fichiers, ni journal, ni nouvelle version, ni
-// illustration, ni vérification, ni reconstruction, ni analyse des runners : seuls restent
-// l'aperçu, les sauvegardes, la surcharge de l'autorun et l'essai.
+// vérification, ni reconstruction, ni analyse des runners : seuls restent l'aperçu, l'illustration
+// (écrite dans le dossier), les sauvegardes, la surcharge de l'autorun et l'essai.
 export const isDossier = (i = state.current) => i?.kind === "folder";
 
 function paintKind(i) {
   const dossier = isDossier(i);
   for (const tab of ["files", "journal"]) $("d-tabs").querySelector(`[data-tab="${tab}"]`).hidden = dossier;
   $("d-verify").hidden = dossier;
-  $("d-cover-menu").hidden = dossier;
+  // Refusé par le serveur pendant la compression (routes/folders.py) : la raison est dite avant le clic
+  setUnavailable($("d-cover-menu"), dossier && folderOf(i.id)?.task
+    ? "Compression en file ou en cours : changer l'illustration la ferait échouer" : "");
   $("d-links").closest(".box").hidden = dossier;
   for (const id of ["a-save", "a-check", "a-propose"]) $(id).hidden = dossier;
 }

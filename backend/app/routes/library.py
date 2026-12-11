@@ -80,6 +80,7 @@ def image_art(info: ImageDep, settings: SettingsDep, kind: Literal["cover", "ico
     - `cover` (tuiles de la bibliothèque) : l'affiche SteamGridDB en cache dans l'appdata
       (téléchargée au premier affichage, absence mémorisée), sinon la jaquette
       d'EmulationStation, sinon l'illustration intégrée.
+    Un dossier de jeu (`*.pc`) n'a pas de cache HTTP durable : son fichier peut changer à tout moment.
     404 si rien n'est trouvé."""
     art = None
     if kind == "cover":
@@ -89,8 +90,9 @@ def image_art(info: ImageDep, settings: SettingsDep, kind: Literal["cover", "ico
         art = embedded_cover(settings, info.path)
     if art is None:
         raise HTTPException(status_code=404, detail="aucune illustration")
+    cache = "private, no-cache" if info.path.is_dir() else "private, max-age=3600"
     return FileResponse(art.path, media_type=art.media_type,
-                        headers={"X-Art-Kind": art.kind, "Cache-Control": "private, max-age=3600"})
+                        headers={"X-Art-Kind": art.kind, "Cache-Control": cache})
 
 
 @router.get("/api/image/art/candidates")

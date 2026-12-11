@@ -17,7 +17,7 @@ from app import deps, main
 from app.config import Settings
 from app.models import Task
 from app.services import analyze as analyze_mod
-from app.services import art_choice, operations, sgdb
+from app.services import art_choice, artwork, operations, sgdb
 from app.services.artwork import COVER_DIR, ecrire_cover_dossier, folder_cover
 from app.services.jobs import Job
 from app.services.operations import run_pack
@@ -126,7 +126,32 @@ def test_apercu_dossier_titre_sans_suffixe_et_adresses(pret):
     assert cand["key"] == "sgdb:1" and cand["thumb"].startswith("/api/folders/art/candidate?")
     assert "size=full" in cand["full"]
     assert "/search/autocomplete/Jeu" in pret["calls"]
-    assert not any(c["key"] in ("es", "icon") for c in data["candidates"])   # pas de locaux
+    assert [c["key"] for c in data["candidates"]] == ["sgdb:1"]     # ni autorun, ni jaquette d'ES
+
+
+def test_apercu_dossier_propose_les_memes_sources_qu_une_image(pret, monkeypatch):
+    """Icône de l'exécutable de l'autorun et jaquette d'EmulationStation, aussi sans SteamGridDB."""
+    folder, client = pret["folder"], pret["client"]
+    (folder / "autorun.cmd").write_bytes(b"DIR=bin\r\nCMD=Jeu.exe\r\n")
+    icone = pret["state"] / "icone.png"
+    icone.parent.mkdir(parents=True, exist_ok=True)
+    icone.write_bytes(PNG2)
+    demandes = []
+
+    def exe_icon(settings, image, cmd, dir_):
+        demandes.append((image, cmd, dir_))
+        return artwork.Artwork(icone, "image/png", "icon")
+    monkeypatch.setattr(artwork, "exe_icon", exe_icon)
+    (folder.parent / "images").mkdir()
+    (folder.parent / "images" / "Jeu-thumb.png").write_bytes(PNG1)
+    data = client.get("/api/folders/art/candidates", params={"id": ID}).json()
+    assert [c["key"] for c in data["candidates"]] == ["sgdb:1", "icon", "es"]
+    assert demandes[0] == (folder, "Jeu.exe", "bin")
+    monkeypatch.setattr(deps.settings, "sgdb_api_key", "")
+    data = client.get("/api/folders/art/candidates", params={"id": ID}).json()
+    assert [c["key"] for c in data["candidates"]] == ["icon", "es"] and data["preferred"] == "icon"
+    assert client.post("/api/folders/cover", json={"id": ID, "key": "es"}).status_code == 200
+    assert (folder / ".wsquashfs" / "cover").read_bytes() == PNG1
 
 
 def test_apercu_dossier_montre_la_cover_actuelle(pret):
@@ -179,11 +204,14 @@ def test_post_cover_refuse_pendant_l_empaquetage(pret):
     assert not (pret["folder"] / ".wsquashfs").exists()
 
 
-def test_post_cover_refuse_une_fois_l_image_creee(pret):
-    (pret["folder"].parent / "Jeu.wsquashfs").write_bytes(b"")
+def test_post_cover_accepte_une_fois_l_image_creee(pret):
+    """Le dossier reste un jeu de la liste : son illustration se change, l'image n'est pas touchée."""
+    image = pret["folder"].parent / "Jeu.wsquashfs"
+    image.write_bytes(b"image")
     reponse = pret["client"].post("/api/folders/cover", json={"id": ID, "key": "sgdb:1"})
-    assert reponse.status_code == 409 and "image déjà créée" in reponse.json()["detail"]
-    assert not (pret["folder"] / ".wsquashfs").exists()
+    assert reponse.status_code == 200
+    assert (pret["folder"] / ".wsquashfs" / "cover").read_bytes() == PNG1
+    assert image.read_bytes() == b"image"
 
 
 def test_post_cover_cle_et_dossier_invalides(pret):

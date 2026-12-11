@@ -559,7 +559,7 @@ Les images sont désignées par leur identifiant `<système>/<nom>` en paramètr
 | GET | `/api/image/art/candidates?id=&q=&game_id=` · `/api/image/art/candidate?id=&key=&size=` | aperçu du remplacement de l'illustration : candidats et leurs images ; `q` cherche sous un autre nom, `game_id` choisit le jeu |
 | DELETE | `/api/image/art/alias?id=` | revenir au nom de l'image pour la recherche SteamGridDB |
 | GET | `/api/folders` · `/api/folders/analyze?id=&exe=` | dossiers à empaqueter, analyse |
-| GET | `/api/folders/art/candidates?id=&q=&game_id=` · `/api/folders/art/candidate?id=&key=&size=` · DELETE `/api/folders/art/alias?id=` | illustration d'un dossier avant empaquetage (même aperçu que pour une image) |
+| GET | `/api/folders/art/candidates?id=&q=&game_id=` · `/api/folders/art/candidate?id=&key=&size=` · DELETE `/api/folders/art/alias?id=` | illustration d'un dossier avant empaquetage (même aperçu et mêmes sources que pour une image) |
 | POST | `/api/folders/cover` | écrit le candidat `{id, key}` dans `<dossier>/.wsquashfs/cover` (intégré à l'empaquetage ; refusé pendant l'empaquetage ou une fois l'image créée) |
 | POST | `/api/folders/pack` · `/api/folders/delete` | empaquetage en batch, suppression des dossiers empaquetés |
 | GET/POST | `/api/tasks[?image=]` · `/api/tasks/{id}` · `/api/tasks/{id}/cancel` | file |

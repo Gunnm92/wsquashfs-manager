@@ -123,7 +123,7 @@ function gallery(data, selected, onSelect) {
 
 // Adresses de l'aperçu : une image de la bibliothèque, ou un dossier à empaqueter
 const previewBase = (dossier) => (dossier ? "/api/folders" : "/api/image");
-const TEXTE_DOSSIER = "Écrit l'illustration dans le dossier : elle sera intégrée à la compression.";
+const TEXTE_DOSSIER = "Écrit l'illustration dans le dossier, sans reconstruction. Une compression la reprendra.";
 
 // Dialogue d'une image ou d'un dossier. choose : renvoie { key, data } (sans rien envoyer) ;
 // sinon envoie la validation (image : tâche ; dossier : écriture dans .wsquashfs/cover).
@@ -196,7 +196,7 @@ export function openCover(item, { choose = false, data = null, selected = undefi
         rows.push(el("label", { className: "art-game-pick" }, el("span", { textContent: "Jeu trouvé" }), select));
       }
       // « Revenir au nom de l'image » : efface le nom mémorisé pour ce jeu
-      const back = d.alias ? el("button", { type: "button", className: "linklike art-back", textContent: "Revenir au nom de l'image" }) : null;
+      const back = d.alias ? el("button", { type: "button", className: "linklike art-back", textContent: `Revenir au nom ${dossier ? "du dossier" : "de l'image"}` }) : null;
       if (back) back.onclick = () => load({ q: "" });
       nameBox.replaceChildren(
         el("div", { className: "art-name-head" }, icon("search", "sm"), el("strong", { textContent: "Chercher sous un autre nom" })),
@@ -215,8 +215,7 @@ export function openCover(item, { choose = false, data = null, selected = undefi
       if (!d.sgdb_configured) {
         const link = el("button", { type: "button", className: "linklike", textContent: "Réglages › Illustrations" });
         link.onclick = () => { dlg.close(); showView("settings"); };
-        msg.append(notice("info", dossier ? "SteamGridDB n'est pas configuré : pas de proposition pour ce dossier. "
-          : "SteamGridDB n'est pas configuré : seules les propositions locales sont offertes. ", "info"));
+        msg.append(notice("info", "SteamGridDB n'est pas configuré : seules les propositions locales sont offertes. ", "info"));
         msg.lastChild.append(link);
       }
       if (d.sgdb_error) msg.append(notice("err", `SteamGridDB : ${d.sgdb_error}`, "alert"));
@@ -280,15 +279,19 @@ export function openCover(item, { choose = false, data = null, selected = undefi
 }
 
 // Dialogue en lot : une ligne par image (ou par dossier), choix proposé par ligne, validation
-// groupée. dossier : écriture dans chaque dossier (une requête par dossier). items : Map id → élément
-// (noms des dossiers) ; onApplied : après écriture.
+// groupée. Un dossier reçoit son illustration tout de suite (une requête par dossier), une image par une
+// tâche ; les dossiers de jeu (`.pc`) peuvent être mêlés aux images. dossier : que des dossiers, `.wine`
+// compris. items : Map id → élément (noms des dossiers) ; onApplied : dossiers écrits.
 export function openCoverLot(ids, { dossier = false, items = null, onApplied = null } = {}) {
   const n = ids.length;
-  // Plus de trois images : cette nuit est présélectionné (bouton .when, mémorisé comme les autres)
-  if (!dossier && n > 3) { storage.set("wsfs-when", "night"); fillWhen(); }
   const lookup = (id) => items?.get(id) || (dossier ? null : state.byId.get(id)) || { id, name: id };
   const rows = new Map(ids.map((id) => [id, { id, item: lookup(id), data: null, error: null, key: null, checked: false }]));
-  const unit = dossier ? "dossier" : "image";
+  const inFolder = (r) => dossier || r.item.kind === "folder";
+  const folders = [...rows.values()].filter(inFolder).length;
+  const unit = folders === n ? "dossier" : folders ? "jeu" : "image";
+  const plural = { dossier: "dossiers", jeu: "jeux", image: "images" };
+  // Plus de trois images : cette nuit est présélectionné (bouton .when, mémorisé comme les autres)
+  if (n - folders > 3) { storage.set("wsfs-when", "night"); fillWhen(); }
   const dlg = newDialog("art-dlg");
   const count = el("p", { className: "art-count muted" });
   const msg = el("div", { className: "art-msg" });
@@ -296,14 +299,15 @@ export function openCoverLot(ids, { dossier = false, items = null, onApplied = n
   const apply = el("button", { type: "button", className: "btn primary", disabled: true });
   const cancel = el("button", { type: "button", className: "btn secondary" }, "Annuler");
   cancel.onclick = () => dlg.close();
-  const intro = dossier
-    ? "Les illustrations sont écrites dans chaque dossier : elles seront intégrées à sa compression. Clique une proposition pour en choisir une autre."
-    : "Les images déjà illustrées sont reconstruites (ancienne gardée en .old) ; les autres reçoivent l'illustration sans reconstruction. Clique une proposition pour en choisir une autre.";
-  dlg.append(dialogHead(`Illustrations de ${n} ${unit}${n > 1 ? "s" : ""}`, dlg), msg,
+  const intro = [
+    folders < n ? "Les images déjà illustrées sont reconstruites (ancienne gardée en .old) ; les autres reçoivent l'illustration sans reconstruction." : "",
+    folders ? "Dans un dossier, l'illustration est écrite tout de suite, sans reconstruction. Une compression la reprendra." : "",
+    "Clique une proposition pour en choisir une autre."].filter(Boolean).join(" ");
+  dlg.append(dialogHead(`Illustrations de ${n} ${n > 1 ? plural[unit] : unit}`, dlg), msg,
     el("p", { className: "dlg-intro", textContent: intro }),
     count, list,
     el("div", { className: "dlg-foot" }, el("span", { className: "spacer" }), cancel,
-      dossier ? apply : el("div", { className: "split" }, apply, whenButton())));
+      folders === n ? apply : el("div", { className: "split" }, apply, whenButton())));
   dlg.showModal();
 
   const selected = () => [...rows.values()].filter((r) => r.checked);
@@ -327,7 +331,7 @@ export function openCoverLot(ids, { dossier = false, items = null, onApplied = n
     const capText = el("span", { className: "art-cap muted" });
     prop.onclick = async () => {
       if (!r.data || !r.key) return;
-      const picked = await openCover(r.item, { choose: true, data: r.data, selected: r.key, dossier });
+      const picked = await openCover(r.item, { choose: true, data: r.data, selected: r.key, dossier: inFolder(r) });
       if (!picked) return;
       r.data = picked.data;
       r.key = picked.key;
@@ -366,7 +370,7 @@ export function openCoverLot(ids, { dossier = false, items = null, onApplied = n
     while (queue.length) {
       const r = rows.get(queue.shift());
       try {
-        r.data = await api(`${previewBase(dossier)}/art/candidates?id=${enc(r.id)}`);
+        r.data = await api(`${previewBase(inFolder(r))}/art/candidates?id=${enc(r.id)}`);
         r.key = r.data.candidates.some((c) => c.key === r.data.preferred) ? r.data.preferred : null;
         const c = r.key && candidateOf(r.data, r.key);
         r.checked = Boolean(c) && !c.same_as_current;
@@ -383,36 +387,37 @@ export function openCoverLot(ids, { dossier = false, items = null, onApplied = n
     const picked = selected();
     apply.disabled = true;
     const skipped = [];
+    const written = [];
     let tasks = 0;
     try {
-      if (dossier) {
-        for (const r of picked) {
-          try {
-            await api("/api/folders/cover", { method: "POST", body: { id: r.id, key: r.key } });
-            tasks++;
-          } catch (error) {
-            skipped.push({ id: r.item.name || r.id, reason: error.message });
-          }
+      for (const r of picked.filter(inFolder)) {
+        try {
+          await api("/api/folders/cover", { method: "POST", body: { id: r.id, key: r.key } });
+          written.push(r.item);
+          r.checked = false;                  // validation partielle : pas réécrite au second essai
+          r.paint();
+        } catch (error) {
+          skipped.push({ id: r.item.name || r.id, reason: error.message });
         }
-        if (tasks) { toast(`${tasks} illustration(s) écrite(s) dans les dossiers`); onApplied?.(); }
-      } else {
-        const groups = [picked.filter((r) => r.data.current.present), picked.filter((r) => !r.data.current.present)].filter((g) => g.length);
-        for (const group of groups) {
-          const r = await api("/api/mass/cover", { method: "POST", body: {
-            ids: group.map((x) => x.id), replace: group[0].data.current.present,
-            choices: Object.fromEntries(group.map((x) => [x.id, x.key])), when: whenOf() } });
-          tasks += r.tasks.length;
-          skipped.push(...r.skipped);
-        }
-        if (tasks) queued(`${tasks} illustration(s) ajoutée(s) à la file`);
       }
+      if (written.length) { toast(`${written.length} illustration(s) écrite(s) dans les dossiers`); onApplied?.(written); }
+      const images = picked.filter((r) => !inFolder(r));
+      const groups = [images.filter((r) => r.data.current.present), images.filter((r) => !r.data.current.present)].filter((g) => g.length);
+      for (const group of groups) {
+        const r = await api("/api/mass/cover", { method: "POST", body: {
+          ids: group.map((x) => x.id), replace: group[0].data.current.present,
+          choices: Object.fromEntries(group.map((x) => [x.id, x.key])), when: whenOf() } });
+        tasks += r.tasks.length;
+        skipped.push(...r.skipped);
+      }
+      if (tasks) queued(`${tasks} illustration(s) ajoutée(s) à la file`);
     } catch (error) {
       msg.replaceChildren(notice("err", error.message));
     }
     if (skipped.length) {
       msg.replaceChildren(notice("err", skipped.map((s) => `${s.id} : ${s.reason}`).join("\n"), "alert"));
-      apply.disabled = false;
+      tally();
     } else if (!msg.childElementCount) dlg.close();
-    else apply.disabled = false;
+    else tally();
   };
 }

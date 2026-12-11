@@ -5,7 +5,8 @@ Candidats d'une cible, dans cet ordre :
 - SteamGridDB (`sgdb:<id de l'icône>`) : icônes (`/icons`, comme le choix automatique), auteurs
   préférés d'abord, puis note décroissante, 24 au plus (services/sgdb.py) ; liste gardée CANDIDATS_TTL secondes en mémoire ;
 - icône de l'exécutable (`icon`), si elle existe ; jaquette d'EmulationStation (`es`), si elle
-  existe (dans l'ordre du choix automatique d'une icône). Locaux : images seulement (un dossier n'a ni gamelist ni exécutable analysé ici).
+  existe (dans l'ordre du choix automatique d'une icône).
+  Mêmes sources pour un dossier : son exécutable est lu sur place, d'après son autorun.cmd.
 
 Nom de recherche : le titre de la cible, sauf nom alternatif mémorisé (sgdb.alias_de) : le nom
 et le jeu choisis remplacent le titre pour l'aperçu ET pour le choix automatique.
@@ -154,8 +155,6 @@ def _cmd_dir(settings: Settings, image: Path) -> tuple[str | None, str | None]:
 
 
 def _entrees_locales(settings: Settings, cible: Cible) -> list[dict]:
-    if cible.dossier:
-        return []
     image = cible.path
     entrees = []
     cmd, dir_ = _cmd_dir(settings, image)

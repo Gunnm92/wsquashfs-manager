@@ -8,6 +8,7 @@ import { forgetArt } from "./art.js";
 import { $, badge, el, folderKind, helpLink, icon, size, state } from "./core.js";
 import { renderLibrary } from "./library.js";
 import { notice, proposalItems } from "./detail/autorun.js";
+import { renderDetailHeader } from "./detail/detail.js";
 import { autorunEditor } from "./detail/kv-form.js";
 import { currentFolder, folderState, init as initFolderDetail, openFolder, refreshFolder } from "./folder-detail.js";
 import { queued } from "./tasks.js";
@@ -48,15 +49,23 @@ export function workItems() {
 // Dossiers de la sélection (`.pc` et `.wine`)
 export const selectedFolders = () => [...state.selected].map(folderOf).filter(Boolean);
 
-// Illustration d'un dossier : galerie (aperçu) ; après écriture, la vignette est relue
+// Illustrations écrites dans des dossiers : relues partout. Un `.pc` est affiché comme un jeu (« image »,
+// « poster ») dans la liste et sa fiche, comme un dossier (« folder ») ailleurs.
+export function coversWritten(list) {
+  for (const f of list) for (const source of ["image", "poster", "folder", "folder-poster"]) forgetArt(f, source);
+  if (list.some((f) => f.id === state.current?.id)) renderDetailHeader();
+  loadFolders();
+}
+
+// Illustration d'un dossier : galerie (aperçu)
 export function coverOf(f) {
-  openCover(f, { dossier: true, onApplied: () => { forgetArt(f, "folder"); forgetArt(f, "folder-poster"); loadFolders(); } });
+  openCover(f, { dossier: true, onApplied: () => coversWritten([f]) });
 }
 
 export function coverFolders(list) {
   openCoverLot(list.map((f) => f.id), {
     dossier: true, items: new Map(list.map((f) => [f.id, f])),
-    onApplied: () => { list.forEach((f) => { forgetArt(f, "folder"); forgetArt(f, "folder-poster"); }); loadFolders(); },
+    onApplied: coversWritten,
   });
 }
 

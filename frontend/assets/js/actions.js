@@ -13,7 +13,7 @@ import { connected, hostName, hostOn, stripAnsi } from "./mode.js";
 import { SYNC_TEXT, busy as savesBusy, gameOfItem, saveGameOf, saveRowsOf, syncOfItem } from "./saves.js";
 import { menuItem } from "./saves-machines.js";
 import { openSavesFor, syncGames, syncMoves } from "./saves-ops.js";
-import { deleteFolders, folderOf, openPack, toPack } from "./pack.js";
+import { coverOf, coversWritten, deleteFolders, folderOf, openPack, toPack } from "./pack.js";
 import { queued } from "./tasks.js";
 import { whenButton, whenOf } from "./when.js";
 
@@ -137,7 +137,7 @@ export function init() {
     }, { checked: s === trialPrefs.seconds })),
   ]);
   $("d-verify").onclick = () => withBusy($("d-verify"), () => verify([state.current.id]).catch((error) => alert(error.message)));
-  $("d-cover-menu").onclick = () => openCover(state.current);
+  $("d-cover-menu").onclick = () => (isDossier() ? coverOf : openCover)(state.current);
   $("d-more").onclick = () => {
     const i = state.current;
     // Un dossier de jeu n'a ni nouvelle version, ni ancienne version (.old). L'illustration se change par le badge
@@ -169,8 +169,8 @@ export function init() {
   $("s-reset").onclick = () => resetSaves([state.current.id]).catch((error) => alert(error.message));
   $("btn-verify").onclick = () => withBusy($("btn-verify"), () => verify(selectedIds()).catch((error) => alert(error.message)));
   // Illustrations de la sélection : un aperçu par image, validé ensemble (ajout ou remplacement)
-  $("btn-cover").onclick = () => openCoverLot(selectedIds());
-  $("btn-cover-replace").onclick = () => openCoverLot(selectedIds());
+  $("btn-cover").onclick = () => openCoverLot(selectedIds(), { onApplied: coversWritten });
+  $("btn-cover-replace").onclick = () => openCoverLot(selectedIds(), { onApplied: coversWritten });
   $("btn-saves-reset").onclick = () => resetSaves(selectedIds()).catch((error) => alert(error.message));
   // Info-bulle : délégation sur tout élément [data-tip], positionnée sous lui
   {
