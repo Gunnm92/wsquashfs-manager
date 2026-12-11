@@ -63,7 +63,7 @@ def archives(settings: Settings, game: str) -> list[str]:
 
 
 def new_stamp(d: Path) -> str:
-    base = datetime.now().strftime("%Y%m%d-%H%M%S")  # noqa: DTZ005 — heure locale, pour l'utilisateur
+    base = datetime.now().strftime("%Y%m%d-%H%M%S")  # heure locale, pour l'utilisateur
     name, n = base, 2
     while (d / f"{name}.tar.gz").exists() or (d / f"{name}.json").exists():
         name, n = f"{base}-{n:03d}", n + 1
@@ -283,7 +283,7 @@ def archive_versions(settings: Settings, game: str) -> list[dict]:
             meta = {}
         meta = meta if isinstance(meta, dict) else {}
         try:
-            archived_at = int(datetime.strptime(name[:15], "%Y%m%d-%H%M%S").timestamp())  # noqa: DTZ007 — heure locale (new_stamp)
+            archived_at = int(datetime.strptime(name[:15], "%Y%m%d-%H%M%S").timestamp())  # heure locale (new_stamp)
         except ValueError:
             archived_at = 0
         out.append({"name": name, "archived_at": archived_at, "newest": int(meta.get("newest") or 0),
