@@ -68,6 +68,20 @@ export function etaText(bytes, rate) {
   return `${span} (${rate ? `débit mesuré ${mo < 10 ? mo.toFixed(1).replace(".", ",") : Math.round(mo)} Mo/s` : "débit supposé 100 Mo/s"})`;
 }
 
+// Jeux du client qui ne sont pas dans la bibliothèque du manager : lignes à part quand ce client est choisi.
+// Les systèmes cachés dans Réglages › Bibliothèque (m.hidden) ne manquent pas. Champs neutres pour les
+// filtres et le tri ; removable : dans le dossier d'installation, seul endroit où le manager supprime.
+export function missingItems(m) {
+  const files = new Map();
+  for (const i of state.items) files.set(imageFile(i), [...(files.get(imageFile(i)) || []), i]);
+  const own = gamesOf(m).map((name) => ({ name, system: m.system || "", removable: isWsq({ path: name }) }));
+  return [...own, ...(m.others || [])]
+    .filter((g) => !(m.hidden || []).includes(g.system) && !(files.get(g.name) || []).some((i) => sameSystem(m, g.system, i)))
+    .map((g) => ({ id: `client:${m.id}:${g.system}/${g.name}`, kind: "missing", path: g.name, name: g.name.replace(/\.(wsquashfs|pc)$/i, ""),
+      system: g.system, client: m, removable: Boolean(g.removable), size: m.sizes?.[g.name] || 0,
+      type: "", runner: "default", hidraw: false, extras: [], override: [], version: "", cmd: "" }));
+}
+
 // Identifiants des clients joignables qui ont cette ligne, et de ceux d'où elle peut être désinstallée
 export const presentOn = (i) => inst.machines.filter((m) => m.ok && onClient(m, i)).map((m) => m.id);
 export const removableFrom = (i) => inst.machines.filter((m) => m.ok && inInstallDir(m, i)).map((m) => m.id);
@@ -144,7 +158,7 @@ export function renderInstBox() {
 // dialogue d'installation ouvert ; la vue n'est repeinte que si un client a changé. Les autres systèmes
 // des clients ne sont relus qu'au retour sur l'onglet (refresh).
 const CLIENTS_POLL_MS = 20000;
-const machinesSig = (machines) => JSON.stringify(machines.map((m) => [m.id, m.name, m.ok, m.free, m.games.length, m.parts.length, (m.folders || []).length, m.system, m.others]));
+const machinesSig = (machines) => JSON.stringify(machines.map((m) => [m.id, m.name, m.ok, m.free, m.games.length, m.parts.length, (m.folders || []).length, m.system, m.others, m.hidden]));
 
 async function pollClients(refresh = false) {
   if (!connected() || document.hidden || inst.loading || instDialog.current) return;

@@ -130,7 +130,9 @@ let tasksTimer = null;
 
 let activeBefore = new Set();
 
-let installActive = new Set();     // tâches « install » en cours (leur fin recharge l'état des clients)
+// Tâches « install » déjà vues terminées (null : première lecture). Une nouvelle recharge l'état des clients,
+// même si elle a fini avant d'avoir été vue en cours.
+let installDone = null;
 
 export async function refreshTasks() {
   clearTimeout(tasksTimer);
@@ -150,9 +152,9 @@ export async function refreshTasks() {
   $("tasks-summary").textContent = active.length ? `${active.length} active(s)` : state.tasks.length ? "aucune active" : "";
   // Une tâche vient de se terminer : l'image a changé
   const nowActive = new Set(active.map((t) => t.id));
-  const installNow = new Set(active.filter((t) => t.kind === "install").map((t) => t.id));
-  const installEnded = [...installActive].some((id) => !nowActive.has(id));
-  installActive = installNow;
+  const doneNow = new Set(state.tasks.filter((t) => t.kind === "install" && !nowActive.has(t.id)).map((t) => t.id));
+  const installEnded = installDone && [...doneNow].some((id) => !installDone.has(id));
+  installDone = doneNow;
   if (installEnded) loadInstall();
   if ([...activeBefore].some((id) => !nowActive.has(id))) {
     await loadLibrary();

@@ -477,15 +477,30 @@ def test_status_lists_games_parts_and_unreachable_machines(games_agents, tmp_pat
     assert steambox["st"]["refresh"] == ["1", ""]
     by_name = {m["name"]: m for m in data["machines"]}
     up = by_name["steambox"]
-    assert set(up) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "rate"}
+    assert set(up) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "sizes", "hidden", "rate"}
     assert up["folders"] == ["Jeu.pc"]                  # dossiers de jeu (agent 14) ; absent avant : []
     assert up["system"] == "win" and up["others"] == [{"system": "segaalls", "name": "Kasiori.wsquashfs"}]
+    assert up["sizes"] == {NAME: 3} and up["hidden"] == []
     assert up["ok"] is True and up["message"] == "" and up["set"] is False
     assert up["dir"] == "/home/arcade/jeux" and up["games"] == [NAME]
     assert up["parts"] == [{"name": "Autre.wsquashfs", "size": 3}]
     assert up["free"] == 4 * GIB - 3 - 3
     assert by_name["eteinte"]["ok"] is False and "injoignable" in by_name["eteinte"]["message"]
     assert by_name["eteinte"]["games"] == [] and by_name["eteinte"]["parts"] == [] and by_name["eteinte"]["folders"] == []
+
+
+def test_hidden_systems_are_the_ones_switched_off(tmp_path):
+    """Un jeu d'un système coupé dans les réglages n'est pas « absent du manager »."""
+    roms = tmp_path / "roms"
+    for system in ("win", "segaalls"):
+        (roms / system).mkdir(parents=True)
+    settings = make_settings(tmp_path)
+    settings.roms_roots = [str(roms)]
+    names = {"win", "segaalls", "non-steam", "", None}
+    settings.roms_dirs = [str(roms / "win")]
+    assert install._hidden_systems(settings, names) == ["segaalls"]       # non-steam : inconnu ici
+    settings.roms_dirs = [str(roms)]
+    assert install._hidden_systems(settings, names) == []
 
 
 def test_run_install_keeps_the_result_and_fails_partially(games_agents, tmp_path):
@@ -622,7 +637,7 @@ def test_api_status_shape(games_agents, api):
     data = client.get("/api/install/status").json()
     assert set(data) == {"machines"}
     machine = data["machines"][0]
-    assert set(machine) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "rate"}
+    assert set(machine) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "sizes", "hidden", "rate"}
     assert machine["games"] == [NAME] and machine["ok"] is True
     assert machine["system"] is None and machine["others"] == []      # agent d'avant la 15
 

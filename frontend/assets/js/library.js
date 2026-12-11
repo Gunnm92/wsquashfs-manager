@@ -1,12 +1,13 @@
 // library.js — Liste des images : chargement, filtres, tri, lignes et jaquettes, sélection, pastilles.
 
 import { api } from "./api.js";
-import { thumb } from "./art.js";
+import { paintInitials, thumb } from "./art.js";
 import { countLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
 import { $, bigSize, cap, dotIc, el, emptyState, icon, size, stagger, state, toast } from "./core.js";
 import { markCurrent, openDetail, renderDetailHeader } from "./detail/detail.js";
 import { chosenClient, paintRefreshAgo } from "./header.js";
-import { inst, instCell, instPins, machineOf, onClient } from "./install.js";
+import { inst, instCell, instPins, machineIcon, machineOf, missingItems, onClient } from "./install.js";
+import { uninstallMissing } from "./install-dialog.js";
 import { closeMenu, filterDropdown } from "./menu.js";
 import { applyMode } from "./mode.js";
 import { paintSelectionActions } from "./selbar.js";
@@ -33,7 +34,7 @@ export const STATES = { ok: ["Prêt", "Image saine"], in_use: ["En cours", "Jeu 
 // Le client se choisit dans l'en-tête (il filtre la liste, voir scopeOf).
 const FILTERS = [
   { key: "kind", label: "Type", all: "Images et dossiers", options: () => [["image", "cartridge", "", "images"], ["folder", "folder", "t-accent", "dossiers de jeu"],
-    ["work", "package", "t-violet", "dossiers de travail"]] },
+    ["work", "package", "t-violet", "dossiers de travail"], ["missing", "drive", "t-warn", "absents du manager"]] },
   { key: "system", label: "Système", all: "Tous les systèmes", options: () => [...new Set(state.items.map((i) => i.system).filter(Boolean))].sort().map((v) => [v, null, "", cap(v)]) },
   { key: "type", label: "Prefix", all: "Tous les prefix", options: () => [["wine", "windows", "t-accent", "wine"], ["wine_proton", "atom", "t-violet", "proton"], ["game_only", "app", "t-neutral", "aucun"]] },
   { key: "runner", label: "Runner", all: "Tous les runners", options: () => [["default", null, "", "aucun"], ["custom", "cpu", "t-accent", "custom"], ["joined", "clip", "t-accent", "intégré"]] },
@@ -45,7 +46,8 @@ const FILTERS = [
   { key: "extra", label: "Extras", all: "Tous", options: () => [["keys", "keyboard", "t-neutral", "Touches clavier"], ["fakeping", "wifi", "t-neutral", "Relais fakeping"]] },
 ];
 
-// Client choisi dans l'en-tête : la liste ne montre que les images installées sur lui.
+// Client choisi dans l'en-tête : la liste ne montre que les jeux installés sur lui, ceux qui ne sont pas
+// dans la bibliothèque compris (missingItems).
 // status : « ok » (filtre appliqué), « loading » (état pas encore lu), « error », « offline » ;
 // sauf « ok », la bibliothèque entière reste affichée (jamais 0 image par défaut).
 function scopeOf() {
@@ -54,7 +56,7 @@ function scopeOf() {
   if (!client.ok) return { client, status: "offline" };
   if (!inst.loaded) return { client, status: inst.error ? "error" : "loading" };
   const machine = machineOf(client.id);
-  return { client, status: "ok", items: state.items.filter((i) => onClient(machine, i)) };
+  return { client, status: "ok", items: [...state.items.filter((i) => onClient(machine, i)), ...missingItems(machine)] };
 }
 
 // Images de la portée courante (toute la bibliothèque sauf client filtrant). Les dossiers de travail
@@ -129,7 +131,7 @@ function kindFlag(i) {
 // Nom suivi de la pastille du type (dossier de jeu ou de travail)
 const nameRow = (i, title) => el("div", { className: "nrow" }, el("span", { className: "n", textContent: i.name, title }), kindFlag(i));
 
-const isImage = (i) => i.kind !== "folder" && i.kind !== "workdir";
+const isImage = (i) => i.kind !== "folder" && i.kind !== "workdir" && i.kind !== "missing";
 
 // Lecture longue de la bibliothèque (nouvelles images, scan complet) :
 // bandeau au-dessus de la liste, avec le temps écoulé
@@ -208,14 +210,14 @@ export function renderFilters() {
 function matches(i, key, value) {
   if (!value) return true;
   switch (key) {
-    case "kind": return value === "folder" ? i.kind === "folder" : value === "work" ? i.kind === "workdir" : isImage(i);
+    case "kind": return value === "missing" ? i.kind === "missing" : value === "folder" ? i.kind === "folder" : value === "work" ? i.kind === "workdir" : isImage(i);
     case "system": return i.system === value;
-    case "type": return value === "wine" ? ["wine_batocera", "wine_other"].includes(i.type) : i.type === value;
-    case "runner": return value === "default" ? i.runner === "default" : value === "joined" ? Boolean(i.runner_joined) : i.runner !== "default";
-    case "pad": return (value === "hidraw") === (i.hidraw === true);
+    case "type": return i.kind !== "missing" && value === "wine" ? ["wine_batocera", "wine_other"].includes(i.type) : i.type === value;
+    case "runner": return i.kind === "missing" ? false : value === "default" ? i.runner === "default" : value === "joined" ? Boolean(i.runner_joined) : i.runner !== "default";
+    case "pad": return i.kind !== "missing" && (value === "hidraw") === (i.hidraw === true);
     case "sync": { const kind = syncOfItem(i)?.sync.kind; return value === "nosave" ? !kind : value === "none" ? ["none", "absent"].includes(kind) : kind === value; }
     case "extra": return (i.extras || []).includes(value === "keys" ? ".keys" : value);
-    case "special": return value === "noversion" ? !i.version && i.kind !== "workdir" : value === "old" ? Boolean(i.has_old)
+    case "special": return i.kind === "missing" && !["conflict", "sync"].includes(value) ? false : value === "noversion" ? !i.version && i.kind !== "workdir" : value === "old" ? Boolean(i.has_old)
       : value === "inuse" ? i.state === "in_use" : value === "noautorun" ? !i.cmd : value === "override" ? (i.override || []).length > 0
       : value === "pack" ? toPack(folderOf(i.id))
       : value === "conflict" ? syncOfItem(i)?.sync.kind === "conflict"
@@ -273,9 +275,10 @@ export function renderLibrary() {
   // Images seules : les dossiers de jeu (.pc) et de travail (.wine) de la liste sont comptés à part
   const count = (list) => {
     const folders = list.filter((i) => i.kind === "folder").length, work = list.filter((i) => i.kind === "workdir").length;
-    const images = list.length - folders - work;
-    return [(images || (!folders && !work)) && plural(images, IMAGES), folders && plural(folders, ["dossier de jeu", "dossiers de jeu"]),
-      work && plural(work, ["dossier de travail", "dossiers de travail"])].filter(Boolean).join(" + ");
+    const missing = list.filter((i) => i.kind === "missing").length, images = list.length - folders - work - missing;
+    return [(images || (!folders && !work && !missing)) && plural(images, IMAGES), folders && plural(folders, ["dossier de jeu", "dossiers de jeu"]),
+      work && plural(work, ["dossier de travail", "dossiers de travail"]),
+      missing && plural(missing, ["absent du manager", "absents du manager"])].filter(Boolean).join(" + ");
   };
   // Onglet : tout ce que liste Images sur le manager (images + dossiers de jeu + dossiers de travail), détail en infobulle
   const all = [...state.items, ...workItems()];
@@ -299,6 +302,7 @@ export function renderLibrary() {
   if (grid) {
     $("grid").replaceChildren(...visible.map((i) => {
       if (i.kind === "workdir") return workCard(i);
+      if (i.kind === "missing") return missingCard(i);
       const card = el("div", { className: `gcard${state.selected.has(i.id) ? " selected" : ""}` },
         el("div", { className: "gart" }, thumb(i, "gcover", "poster"), selectBox(i), stateBadge(i), profileBadges(i), instPins(i)),
         el("div", { className: "meta" }, nameRow(i, i.name),
@@ -310,7 +314,7 @@ export function renderLibrary() {
     if (!visible.length) $("grid").append(el("div", { className: "fcard-empty" }, empty));
     $("rows").replaceChildren();
   } else {
-    const all = selectAllBox(visible.map((i) => i.id), state.selected, renderLibrary);
+    const all = selectAllBox(visible.filter((i) => i.kind !== "missing").map((i) => i.id), state.selected, renderLibrary);
     const sortBtn = sortHeader(state.sort, (sort) => { state.sort = sort; renderLibrary(); });
     // Ordre des colonnes : Jeu, Manette, les trois tailles (image ou dossier, prefix avec son type, sauvegardes), Clients,
     // Synchro, État, Réglages. Alignement : icônes seules au centre (Manette, Clients), nombres à droite, texte à gauche
@@ -322,7 +326,7 @@ export function renderLibrary() {
       sortBtn("sync", "Synchro", "c-sync", { title: "Trier par synchro des sauvegardes : conflits et retards d'abord" }), el("span", { className: "c-state hsort" }, sortBtn("state", "État"), el("span", { className: "hsep", textContent: "·" }),
         sortBtn("activity", "Activité", "", { first: -1, title: "Trier par dernière activité : en cours, puis la partie la plus récente" })),
       el("span", { className: "c-profile", textContent: "Réglages" }));
-    $("rows").replaceChildren(...stagger(visible.map((i) => (i.kind === "workdir" ? workRow(i, enter) : listRow(i, enter)))));
+    $("rows").replaceChildren(...stagger(visible.map((i) => (i.kind === "workdir" ? workRow(i, enter) : i.kind === "missing" ? missingRow(i, enter) : listRow(i, enter)))));
     if (!visible.length) $("rows").append(empty);
     $("grid").replaceChildren();
   }
@@ -404,6 +408,47 @@ function workCard(i) {
   return card;
 }
 
+// Jeu d'un client absent de la bibliothèque du manager : ni fiche ni sélection (rien à ouvrir ici), mais
+// sa synchro de sauvegardes, et sa désinstallation s'il est dans le dossier d'installation du client.
+function missingState(i) {
+  return el("span", { className: "state warn c-state", textContent: "Absent du manager",
+    title: `Installé sur ${i.client.name}, mais pas dans la bibliothèque du manager` });
+}
+
+function missingThumb(i, className) {
+  const node = el("span", { className });
+  paintInitials(node, i.name);
+  return node;
+}
+
+function missingButton(i) {
+  if (!i.removable) return null;
+  const b = el("button", { type: "button", className: "iconbtn bare sm", title: `Désinstaller de ${i.client.name}`, "aria-label": `Désinstaller ${i.name} de ${i.client.name}` }, icon("trash", "sm"));
+  b.onclick = () => uninstallMissing(i, b);
+  return b;
+}
+
+function missingRow(i, enter) {
+  return el("div", { className: `grow item missing${enter ? " enter" : ""}` },
+    el("span"),
+    el("div", { className: "iname" }, missingThumb(i, "thumb"), el("div", { className: "t" }, nameRow(i, i.path), el("span", { className: "ver none", textContent: i.system || "—" }))),
+    el("span", { className: "c-pad" }),
+    el("span", { className: "gsize", textContent: i.size ? size(i.size) : "" }),
+    el("span", { className: "c-prefix" }),
+    el("span", { className: "gsize c-saves" }),
+    el("span", { className: "c-inst" }, el("span", { className: "inst-logo", title: i.client.name }, icon(machineIcon(i.client.id), "sm"))),
+    syncCell(i),
+    missingState(i),
+    el("span", { className: "flags c-profile" }, missingButton(i)));
+}
+
+function missingCard(i) {
+  return el("div", { className: "gcard missing" },
+    el("div", { className: "gart" }, missingThumb(i, "gcover"), missingState(i)),
+    el("div", { className: "meta" }, nameRow(i, i.path),
+      el("div", { className: "sub" }, el("span", { textContent: "absent du manager", title: i.size ? size(i.size) : "" }), missingButton(i))));
+}
+
 // Manette : le logo seul (le nom en infobulle) ; DualSense ressort, Xbox (le défaut) reste discrète
 export function padCell(i) {
   const name = i.hidraw ? "DualSense" : "Xbox";
@@ -459,11 +504,11 @@ async function loadRecovery() {
 
 // Pastilles « À traiter » : seules celles dont le compteur est non nul ; un clic filtre, un deuxième le retire
 const SPECIALS = [   // [filtre, libellés (un, plusieurs), icône, ton, test]
-  ["noversion", ["sans version", "sans version"], "tag", "accent", (i) => !i.version && i.kind !== "workdir"],
+  ["noversion", ["sans version", "sans version"], "tag", "accent", (i) => !i.version && i.kind !== "workdir" && i.kind !== "missing"],
   ["override", ["surcharge à inscrire", "surcharges à inscrire"], "filepen", "warn", (i) => (i.override || []).length > 0],
   ["old", ["ancienne version à supprimer ou restaurer", "anciennes versions à supprimer ou restaurer"], "history", "accent", (i) => Boolean(i.has_old)],
   ["inuse", ["en cours", "en cours"], "play", "accent", (i) => i.state === "in_use"],
-  ["noautorun", ["sans autorun", "sans autorun"], "terminal", "accent", (i) => !i.cmd],
+  ["noautorun", ["sans autorun", "sans autorun"], "terminal", "accent", (i) => !i.cmd && i.kind !== "missing"],
   ["pack", ["dossier à compresser", "dossiers à compresser"], "package", "accent", (i) => toPack(folderOf(i.id))],
   ["conflict", ["conflit de sauvegarde", "conflits de sauvegarde"], "alert", "warn", (i) => syncOfItem(i)?.sync.kind === "conflict"],
   ["sync", ["sauvegarde à synchroniser", "sauvegardes à synchroniser"], "refresh", "accent", (i) => ["send", "get"].includes(syncOfItem(i)?.sync.kind)],

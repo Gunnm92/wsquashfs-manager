@@ -180,6 +180,20 @@ async function deleteSavesToo(images, machines) {
   }
 }
 
+// Jeu d'un client absent de la bibliothèque : le manager n'en a pas de copie, la confirmation le dit
+export async function uninstallMissing(i, button) {
+  if (!confirm(`Désinstaller « ${i.name} » de ${i.client.name} ?\n\nCe jeu n'est pas dans la bibliothèque du manager : il sera supprimé du client, sans copie. Les sauvegardes restent.`)) return;
+  button.disabled = true;
+  try {
+    const data = await api("/api/uninstall", { method: "POST", body: { names: [i.path], machines: [i.client.id] } });
+    toast(`Désinstallation lancée (${data.tasks.length} tâche)`, "trash");
+    refreshTasks();
+  } catch (error) {
+    button.disabled = false;
+    toast(error.message, "alert", true);
+  }
+}
+
 // Résultat par client d'une tâche install / uninstall (dans le détail de la tâche)
 export function installResultNode(r) {
   const items = r.results || [];

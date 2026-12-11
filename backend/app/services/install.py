@@ -333,10 +333,23 @@ def uninstall(settings: Settings, name: str, machine_ids: list[str],
 
 # ------------------------------------------------------------------ états et dossier
 
+def _hidden_systems(settings: Settings, names: set[str]) -> list[str]:
+    """Parmi ces systèmes d'un client, ceux qui existent dans un dossier de base du manager mais que
+    Réglages › Bibliothèque n'affiche pas : leurs jeux ne manquent pas, ils sont cachés par choix."""
+    chosen = [Path(d).expanduser() for d in settings.roms_dirs]
+    hidden = []
+    for name in sorted(filter(None, names)):
+        found = [Path(root).expanduser() / name for root in settings.roms_roots or settings.roms_dirs]
+        found = [d for d in found if d.is_dir()]
+        if found and not any(d == c or c in d.parents for d in found for c in chosen):
+            hidden.append(name)
+    return hidden
+
+
 def status(settings: Settings, refresh: bool = False) -> dict:
     """Jeux installés par machine : {machines:[{id, name, ok, message, dir, set, free,
     games:[noms], parts:[{name, size}], folders:[noms des dossiers *.pc, agent 14],
-    system, others:[{system, name}], rate}]} ; `system` : système du dossier d'installation (None avant
+    sizes:{nom d'image: octets}, hidden:[systèmes cachés dans les réglages], system, others:[{system, name}], rate}]} ; `system` : système du dossier d'installation (None avant
     l'agent 15) ; `others` : jeux des autres systèmes du client, relus avec `refresh` ; `rate` : dernier débit mesuré vers elle
     (octets/s, 0 si aucun envoi encore). Un client injoignable est signalé seul."""
     rows = machine_rows(settings)
@@ -345,7 +358,7 @@ def status(settings: Settings, refresh: bool = False) -> dict:
     def fetch(row: dict) -> dict:
         entry = {"id": row["id"], "name": row["name"], "ok": False, "message": "", "dir": "",
                  "set": False, "free": 0, "games": [], "parts": [], "folders": [], "system": None,
-                 "others": [], "rate": rates.get(row["id"], 0)}
+                 "others": [], "sizes": {}, "hidden": [], "rate": rates.get(row["id"], 0)}
         try:
             games = open_machine(settings, row["id"], timeout=15).games_list(timeout=15, refresh=refresh)
         except ManagerError as exc:
@@ -360,7 +373,9 @@ def status(settings: Settings, refresh: bool = False) -> dict:
             folders=[str(f.get("name")) for f in games.get("folders") or []],
             system=games.get("system"),
             others=[{"system": str(o.get("system") or ""), "name": str(o.get("name"))}
-                    for o in games.get("others") or []])
+                    for o in games.get("others") or []],
+            sizes={str(g.get("name")): int(g.get("size") or 0) for g in games.get("games") or []})
+        entry["hidden"] = _hidden_systems(settings, {entry["system"], *(o["system"] for o in entry["others"])})
         return entry
 
     with ThreadPoolExecutor(max_workers=max(1, min(8, len(rows)))) as pool:
