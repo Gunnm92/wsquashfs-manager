@@ -344,7 +344,7 @@ Variables `WSQUASHFS_MGR_*` (ou fichier `backend/.env`) :
 | `STATE_DIR` | `~/.local/state/wsquashfs-manager` | état de la file de tâches |
 | `REBUILD_MODE` | `auto` | `stream` (sans montage ni extraction, squashfs-tools 4.7+), `extract` (repli) ou `auto` |
 | `TASK_CONCURRENCY` | `1` | reconstructions simultanées |
-| `OLD_RETENTION_DAYS` | — (manuelle) | suppression automatique des `.old` |
+| `OLD_RETENTION_DAYS` | — (manuelle) | suppression automatique des `.old` plus vieux que N jours (au démarrage, puis chaque jour) |
 | `HOST`, `PORT`, `PASSWORD` | `127.0.0.1`, `8765`, — | accès (voir ci-dessous) |
 | `MACHINE_PORT` | `8790` | HTTPS où les clients envoient leurs sauvegardes (`0` : désactivé) ; certificat auto-signé dans `STATE_DIR/tls/` |
 | `MACHINE_HOST` | `0.0.0.0` | adresse d'écoute de ce port (les clients doivent l'atteindre) |

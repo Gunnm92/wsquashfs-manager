@@ -26,10 +26,11 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, BinaryIO, Literal
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -61,6 +62,17 @@ class EventBody(BaseModel):
 class StateBody(BaseModel):
     game: str = Field(max_length=200)
     fingerprint: str = Field(min_length=1, max_length=128)
+
+
+def _int_or(value: str, default: int) -> int:
+    """Entier positif d'un en-tête (taille, date en secondes), sinon `default`."""
+    return int(value) if value.isdigit() and len(value) <= 18 else default
+
+
+def _flush_sync(out: BinaryIO) -> None:
+    """Archive reçue sur le disque avant d'être rangée."""
+    out.flush()
+    os.fsync(out.fileno())
 
 
 def _check_game(game: str) -> None:
@@ -127,11 +139,6 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
             headers["X-Wsq-Profile"] = str(meta["profile"])
         return FileResponse(current, media_type="application/gzip", headers=headers)
 
-    def _header_int(request: Request, name: str, default: int) -> int:
-        """Entier positif d'un en-tête (taille, date en secondes), sinon `default`."""
-        value = request.headers.get(name, "")
-        return int(value) if value.isdigit() and len(value) <= 18 else default
-
     @router.put("/v1/saves/tar")
     async def saves_put(request: Request, machine: Machine, game: str = ""):
         settings = settings_of()
@@ -151,32 +158,27 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > MAX_ARCHIVE:
             raise HTTPException(status_code=413, detail="archive trop volumineuse")
-        folder = saves_store.reserve_dir(settings, game)
-        folder.mkdir(parents=True, exist_ok=True)
-        fd, name = tempfile.mkstemp(dir=folder, prefix="upload-", suffix=".part")
-        part = Path(name)
-        size, head = 0, b""
-        behind = False
-        try:
-            with os.fdopen(fd, "wb") as out:
-                async for chunk in request.stream():
-                    head = (head + chunk)[:2]
-                    size += len(chunk)
-                    if size > MAX_ARCHIVE:
-                        raise HTTPException(status_code=413, detail="archive trop volumineuse")
-                    out.write(chunk)
-                out.flush()
-                os.fsync(out.fileno())
-            if size == 0 or head != GZIP_MAGIC:
-                raise HTTPException(status_code=400, detail="archive refusée : pas un tar.gz")
+        # Tout ce qui attend le disque ou STORE_LOCK (écriture, fsync, décision, rangement) passe par
+        # un thread : sur la boucle d'événements, un envoi bloquerait les requêtes des autres clients.
+        files_size_header = request.headers.get("x-wsq-size", "")
+        newest_header = request.headers.get("x-wsq-newest", "")
+        dir_path = unquote(request.headers.get("x-wsq-dir", "")) or None
+        if dir_path is not None and saves_svc.clean_dir(dir_path) is None:
+            raise HTTPException(status_code=400, detail="dossier invalide (X-Wsq-Dir)")
+
+        def open_part() -> tuple[Path, BinaryIO]:
+            folder = saves_store.reserve_dir(settings, game)
+            folder.mkdir(parents=True, exist_ok=True)
+            fd, name = tempfile.mkstemp(dir=folder, prefix="upload-", suffix=".part")
+            return Path(name), os.fdopen(fd, "wb")
+
+        def store(part: Path, size: int) -> tuple[dict, dict | None]:
+            """Décision et rangement de l'archive reçue : (réponse, synchro auto à lancer ou None)."""
             # Taille des fichiers de sauvegarde et date du plus récent, envoyées par le lanceur (comme
             # les donne la liste d'un agent : elles départagent les conflits) ; à défaut, l'archive
             # et l'heure de réception.
-            files_size = _header_int(request, "x-wsq-size", size)
-            dir_path = unquote(request.headers.get("x-wsq-dir", "")) or None
-            if dir_path is not None and saves_svc.clean_dir(dir_path) is None:
-                raise HTTPException(status_code=400, detail="dossier invalide (X-Wsq-Dir)")
-            newest = _header_int(request, "x-wsq-newest", int(time.time()))
+            files_size = _int_or(files_size_header, size)
+            newest = _int_or(newest_header, int(time.time()))
             with saves_store.STORE_LOCK:      # un envoi à la fois dans la réserve (pas d'entrelacement)
                 meta = saves_store.reserve_meta(settings, game) or {}
                 current = saves_store.current_fingerprint(settings, game)
@@ -190,30 +192,45 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
                         newest=newest, size=files_size, source=machine["name"], content=content,
                         profile=profile, dir_path=dir_path)
                     return {"fingerprint": fingerprint, "archived": "", "conflict": True,
-                            "version": stored["name"]}
+                            "version": stored["name"]}, None
                 if action == "à jour":      # même contenu : rien n'est écrit, seule la base est notée
                     saves_store.record_state(settings, game, machine["id"], current)
-                    return {"fingerprint": current, "archived": "", "same": True}
+                    return {"fingerprint": current, "archived": "", "same": True}, None
                 if action == "descendre":   # copie plus ancienne que celle du manager : rien n'est remplacé
-                    behind = True
-                else:
-                    _, archived = saves_store.store_archived(settings, game, part, fingerprint=fingerprint,
-                                                           newest=newest, size=files_size, profile=profile,
-                                                           source=machine["name"], dir_path=dir_path,
-                                                           content=content)
-                    saves_store.record_state(settings, game, machine["id"], fingerprint)
+                    # ce client reçoit la version du manager (pas d'exclusion)
+                    return {"fingerprint": current, "archived": "", "behind": True}, {}
+                _, archived = saves_store.store_archived(settings, game, part, fingerprint=fingerprint,
+                                                       newest=newest, size=files_size, profile=profile,
+                                                       source=machine["name"], dir_path=dir_path,
+                                                       content=content)
+                saves_store.record_state(settings, game, machine["id"], fingerprint)
+            # Les autres clients en retard (synchro auto) reçoivent cette version
+            return {"fingerprint": fingerprint, "archived": archived}, {"exclude": {machine["id"]}}
+
+        try:
+            part, out = await run_in_threadpool(open_part)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"écriture dans le manager impossible : {exc}") from exc
+        size, head = 0, b""
+        try:
+            with out:
+                async for chunk in request.stream():
+                    head = (head + chunk)[:2]
+                    size += len(chunk)
+                    if size > MAX_ARCHIVE:
+                        raise HTTPException(status_code=413, detail="archive trop volumineuse")
+                    await run_in_threadpool(out.write, chunk)
+                await run_in_threadpool(_flush_sync, out)
+            if size == 0 or head != GZIP_MAGIC:
+                raise HTTPException(status_code=400, detail="archive refusée : pas un tar.gz")
+            response, push = await run_in_threadpool(store, part, size)
         except OSError as exc:
             raise HTTPException(status_code=500, detail=f"écriture dans le manager impossible : {exc}") from exc
         finally:
             part.unlink(missing_ok=True)
-        if behind:                  # ce client reçoit la version du manager (pas d'exclusion)
-            if settings.auto_push_interval:
-                _background(saves_sync.sync_auto, settings, [game])
-            return {"fingerprint": current, "archived": "", "behind": True}
-        # Les autres clients en retard (synchro auto) reçoivent cette version, sans retarder la réponse
-        if settings.auto_push_interval:
-            _background(saves_sync.sync_auto, settings, [game], exclude={machine["id"]})
-        return {"fingerprint": fingerprint, "archived": archived}
+        if push is not None and settings.auto_push_interval:     # sans retarder la réponse
+            _background(saves_sync.sync_auto, settings, [game], **push)
+        return response
 
     @router.post("/v1/saves/state")
     def saves_state(machine: Machine, body: StateBody):

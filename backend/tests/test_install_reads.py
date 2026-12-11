@@ -6,7 +6,6 @@ from __future__ import annotations
 import time
 from types import SimpleNamespace
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app import deps, main
@@ -16,7 +15,7 @@ from tests.test_install import BLOCK, NAME, games_agents, make_image  # noqa: F4
 from tests.test_saves import associate, machine_ids, make_settings
 
 
-def test_local_reads_stay_fast_during_a_slow_send(games_agents, tmp_path, monkeypatch):
+def test_local_reads_stay_fast_during_a_slow_send(games_agents, tmp_path, monkeypatch):  # noqa: F811 (fixture importée)
     deck = games_agents("steamdeck", slow=0.4)               # ~0,4 s par bloc de 1 Mio
     settings = make_settings(tmp_path)
     settings.roms_dirs = [str(tmp_path / "roms")]

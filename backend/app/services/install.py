@@ -22,6 +22,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from ..config import Settings
 from ..models import Task
@@ -246,7 +247,7 @@ def _install_one(settings: Settings, machine_id: str, name: str, size: int, imag
                  job: Job | None) -> dict:
     label = _label(settings, machine_id)
     out = _result(machine_id, label)
-    stats = {"sent": 0, "t0": time.monotonic(), "digest": hashlib.sha256(), "hashed": 0}
+    stats: dict[str, Any] = {"sent": 0, "t0": time.monotonic(), "digest": hashlib.sha256(), "hashed": 0}
     try:
         _install_on(settings, machine_id, name, size, image, job, label, out, stats)
     except JobCancelled:

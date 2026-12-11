@@ -73,7 +73,8 @@ def record(settings: Settings, machine: dict, event: dict) -> dict:
     global _seq
     mid, game, kind = machine["id"], event["game"], event["event"]
     now = int(time.time())
-    at = event.get("at") if isinstance(event.get("at"), int) and event["at"] > 0 else now
+    sent_at = event.get("at")
+    at: int = sent_at if isinstance(sent_at, int) and sent_at > 0 else now
     entry = {"machine": mid, "name": machine.get("name") or mid, "event": kind, "game": game, "at": at}
     with _lock:
         if kind == "start":
@@ -81,7 +82,8 @@ def record(settings: Settings, machine: dict, event: dict) -> dict:
             if event.get("controllers") is not None:
                 _controllers[mid] = clean_controllers(event.get("controllers"))
         else:
-            started = event.get("started") if isinstance(event.get("started"), int) else _live.get(mid, {}).get(game)
+            sent_start = event.get("started")
+            started: int | None = sent_start if isinstance(sent_start, int) else _live.get(mid, {}).get(game)
             _live.get(mid, {}).pop(game, None)
             code = event.get("code") if isinstance(event.get("code"), int) else None
             duration = max(0, at - started) if started else None

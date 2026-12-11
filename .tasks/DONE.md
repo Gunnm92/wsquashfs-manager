@@ -1,5 +1,28 @@
 # Done
 
+## TASK-019: Corrections de l'audit : config.json, clickjacking, purge .old, connexion, envoi des sauvegardes, lint
+**Priority:** P1
+**Updated:** 2026-12-11 23:44
+
+Points relevés par l'audit du 2026-12-12 :
+1. Écritures concurrentes de config.json (`_save_runtime` hors verrou, add/remove_machine lus hors verrou) : perte possible de `manager_token_sha256`.
+2. Pas de protection contre l'encadrement (clickjacking).
+3. Purge des .old seulement au démarrage.
+4. Limite des essais de connexion contournable en parallèle.
+5. `saves_put` async avec E/S et verrou bloquants.
+6. ruff / mypy, version incohérente, CI absente.
+
+### Plan
+
+Fait :
+- config.json : `_config_lock` (RLock) dans `_save_runtime` ; `update_saves_machines` pour add_machine, remove_machine, set_icon (test_config_lock.py, qui échoue sans le verrou).
+- `X-Frame-Options: DENY` + CSP `frame-ancestors 'none'` (middleware no_framing).
+- Purge des .old : `purge_loop` au démarrage puis toutes les 24 h, arrêtée avec le service (test_background.py).
+- Connexion : chaque essai est compté dès son arrivée, sous verrou (test en parallèle).
+- saves_put : disque, fsync et STORE_LOCK passent par run_in_threadpool (test : /v1/info répond pendant qu'un envoi attend le verrou).
+- ruff et mypy propres ; version unique `app.__version__` ; httpx2 en dépendance de dev ; CI `.github/workflows/tests.yml` (squashfs-tools 4.7.5 compilé, ruff, mypy, pytest). 900 tests verts.
+
+---
 ## TASK-018: Fiche d'un dossier de jeu : autorun enregistré tout seul, onglets Fichiers et Journal
 **Priority:** P1 | **Tags:** images
 **Updated:** 2026-12-11 14:14

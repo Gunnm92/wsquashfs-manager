@@ -29,12 +29,12 @@ from ..config import (
     Settings,
     save_game_host,
     save_saves_game_host_icon,
-    save_saves_machines,
     save_saves_order,
     saves_client_id,
     saves_machines,
     saves_order,
     set_saves_machine_field,
+    update_saves_machines,
 )
 from . import activity
 from .agent import AgentHost, agent_cert_path, fingerprint_pem, pair_agent, parse_pair_code
@@ -167,28 +167,31 @@ def add_machine(settings: Settings, code: str) -> dict:
     pair = parse_pair_code(code)
     paired = pair_agent(pair["url"], pair["secret"], pair["fingerprint"], saves_client_id(settings))
     name = paired["host"] or _host_of(paired["url"])
-    machines = saves_machines(settings)
-    matches = [i for i, m in enumerate(machines)
-               if _norm(m["url"]) == _norm(paired["url"])
-               or _fingerprint_or_empty(m["pem"]).replace(":", "") == paired["fingerprint"].replace(":", "")]
     entry = {"id": secrets.token_hex(4), "name": name, "url": paired["url"],
              "token": paired["token"], "pem": paired["pem"]}
-    if matches:
+
+    def insert(machines: list[dict]) -> bool:
+        matches = [i for i, m in enumerate(machines)
+                   if _norm(m["url"]) == _norm(paired["url"])
+                   or _fingerprint_or_empty(m["pem"]).replace(":", "") == paired["fingerprint"].replace(":", "")]
+        if not matches:
+            machines.append(entry)
+            return False
         entry["id"] = machines[matches[0]]["id"]          # le remplacement garde l'identifiant
         if _chosen_icon(machines[matches[0]].get("icon")):
             entry["icon"] = machines[matches[0]]["icon"]  # et l'icône choisie à la main
         kept = [m for i, m in enumerate(machines) if i not in matches]
         kept.insert(matches[0], entry)
-        machines = kept
-    else:
-        machines.append(entry)
-    save_saves_machines(settings, machines)
+        machines[:] = kept
+        return True
+
+    replaced = update_saves_machines(settings, insert)
     try:
         declare_manager(settings, entry["id"])
     except (ManagerError, OSError) as exc:
         log.warning("client %s associé, mais le manager n'a pas pu s'y déclarer : %s", name, exc)
     return {"id": entry["id"], "name": name, "url": paired["url"],
-            "fingerprint": paired["fingerprint"], "replaced": bool(matches)}
+            "fingerprint": paired["fingerprint"], "replaced": replaced}
 
 
 def machine_tls(settings: Settings, create: bool = True) -> tuple[Path, Path]:
@@ -304,12 +307,15 @@ def remove_machine(settings: Settings, machine_id: str) -> None:
     """
     if machine_id == GAME_HOST_ID:
         raise ValueError("client d'essai : non supprimable (choisir un autre client d'essai dans le bandeau Clients)")
-    machines = saves_machines(settings)
-    kept = [m for m in machines if m["id"] != machine_id]
-    if len(kept) == len(machines):
-        raise KeyError(machine_id)
     was_game_host = game_host_machine(settings) == machine_id
-    save_saves_machines(settings, kept)
+
+    def drop(machines: list[dict]) -> None:
+        kept = [m for m in machines if m["id"] != machine_id]
+        if len(kept) == len(machines):
+            raise KeyError(machine_id)            # rien n'est enregistré
+        machines[:] = kept
+
+    update_saves_machines(settings, drop)
     activity.forget(machine_id)
     if was_game_host:
         save_game_host(settings, {"game_host": "off", "agent_url": "", "agent_token": ""})
@@ -397,12 +403,13 @@ def set_icon(settings: Settings, machine_id: str, icon: str | None) -> dict:
     if machine_id == GAME_HOST_ID:
         save_saves_game_host_icon(settings, icon)
     else:
-        machines = saves_machines(settings)
-        for machine in machines:
-            if machine["id"] == machine_id:
-                if icon is None:
-                    machine.pop("icon", None)
-                else:
-                    machine["icon"] = icon
-        save_saves_machines(settings, machines)
+        def choose(machines: list[dict]) -> None:
+            for machine in machines:
+                if machine["id"] == machine_id:
+                    if icon is None:
+                        machine.pop("icon", None)
+                    else:
+                        machine["icon"] = icon
+
+        update_saves_machines(settings, choose)
     return {"id": machine_id, "icon": icon, "icon_set": icon is not None}

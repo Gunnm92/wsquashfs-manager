@@ -15,7 +15,7 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import auth, background, deps, machines, task_submit
+from . import __version__, auth, background, deps, machines, task_submit
 from .config import Settings
 from .routes import (
     assets,
@@ -46,7 +46,8 @@ async def lifespan(_app: FastAPI):
         raise SystemExit(f"wsquashfs-manager déjà lancé : {exc}") from exc
     deps.queue.load()
     deps.queue.start()
-    threading.Thread(target=background.purge_old_backups, daemon=True).start()
+    purge = threading.Thread(target=background.purge_loop, name="purge-old", daemon=True)
+    purge.start()
     with machines.machine_lock:
         machines.sync_machine_listener()
     auto_push = threading.Thread(target=background.auto_push_loop, name="synchro-auto-boucle", daemon=True)
@@ -57,13 +58,28 @@ async def lifespan(_app: FastAPI):
         if machines.machine_server is not None:
             machines.machine_server.should_exit = True
     auto_push.join(timeout=10)
+    purge.join(timeout=10)
     deps.queue.stop()
 
 
-app = FastAPI(title="wsquashfs-manager", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="wsquashfs-manager", version=__version__, lifespan=lifespan)
 
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+
+# Jamais affichée dans un cadre d'une autre page : sinon un site piégé pourrait faire cliquer, à
+# l'insu de l'utilisateur, sur « Revenir à l'ancienne » ou « Reconstruire » (le jeton de connexion
+# est gardé dans le navigateur, l'interface encadrée serait donc connectée).
+FRAME_HEADERS = {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'"}
+
+
+@app.middleware("http")
+async def no_framing(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in FRAME_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
 
 
 @app.middleware("http")

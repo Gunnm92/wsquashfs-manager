@@ -50,14 +50,15 @@ def login(settings: SettingsDep, req: LoginReq, request: Request):
         return {"token": ""}
     address = request.client.host if request.client else "?"
     now = time.monotonic()
+    # L'essai est compté comme un échec dès son arrivée, sous le verrou, puis effacé s'il réussit :
+    # des essais envoyés en parallèle ne passent pas tous le contrôle avant d'être comptés.
     with _login_lock:
         recent = _recent_failures(address, now)
         if len(recent) >= LOGIN_MAX_FAILURES:
             wait = int(LOGIN_WINDOW - (now - recent[0])) + 1
             raise HTTPException(status_code=429, detail=f"trop d'essais : réessayer dans {wait // 60 + 1} min")
+        _login_failures.setdefault(address, []).append(now)
     if not auth.same(req.password, settings.password):
-        with _login_lock:
-            _login_failures.setdefault(address, []).append(now)
         time.sleep(LOGIN_DELAY)
         raise HTTPException(status_code=401, detail="mot de passe invalide")
     with _login_lock:

@@ -10,15 +10,18 @@ import re
 import secrets
 import tempfile
 import threading
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TypeVar
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from .services.durable import write_atomic
+
+T = TypeVar("T")
 
 
 class Settings(BaseSettings):
@@ -179,12 +182,20 @@ def _read_runtime_roms_dirs(settings: Settings) -> list[str]:
     return [directory for directory in roms_dirs if isinstance(directory, str)]
 
 
+# Toute écriture de config.json est une lecture-modification-écriture du fichier entier : sans
+# verrou commun, deux écritures simultanées (deux routes, une déclaration lancée par la page
+# Configuration…) perdraient l'une des deux. Réentrant : une lecture-modification-écriture plus
+# large (update_saves_machines) l'englobe.
+_config_lock = threading.RLock()
+
+
 def _save_runtime(settings: Settings, **values) -> None:
     """Réglages faits dans l'interface (config.json), sans écraser ``.env``."""
-    data = _read_runtime(settings)
-    data.update(values)
-    target = settings.runtime_config_file
-    write_atomic(target, json.dumps(data, indent=2) + "\n")
+    with _config_lock:
+        data = _read_runtime(settings)
+        data.update(values)
+        target = settings.runtime_config_file
+        write_atomic(target, json.dumps(data, indent=2) + "\n")
 
 
 def save_roms_dirs(settings: Settings, roms_dirs: list[str]) -> None:
@@ -235,7 +246,6 @@ def save_game_host(settings: Settings, values: dict) -> None:
 
 SAVES_MACHINE_FIELDS = ("id", "name", "url", "token", "pem")
 ICONS = ("linux", "steamos", "steambox", "steamdeck", "batocera")     # icônes des clients de la synchronisation des sauvegardes
-_saves_lock = threading.Lock()      # lectures-écritures de config.json pour le manager de sauvegardes
 
 
 def saves_machines(settings: Settings) -> list[dict]:
@@ -249,7 +259,7 @@ def saves_machines(settings: Settings) -> list[dict]:
 
 
 def save_saves_machines(settings: Settings, machines: list[dict]) -> None:
-    with _saves_lock:
+    with _config_lock:
         _save_runtime(settings, saves_machines=machines)
 
 
@@ -259,8 +269,19 @@ def saves_order(settings: Settings) -> list[str]:
     return [i for i in raw if isinstance(i, str)] if isinstance(raw, list) else []
 
 
+def update_saves_machines(settings: Settings, change: Callable[[list[dict]], T]) -> T:
+    """Lecture-modification-écriture de la liste des clients sous le verrou de config.json :
+    `change` modifie la liste reçue (sur place) et rend son résultat ; la liste est ensuite
+    enregistrée. Une exception dans `change` n'enregistre rien. Pas d'appel réseau dans `change`."""
+    with _config_lock:
+        machines = saves_machines(settings)
+        result = change(machines)
+        _save_runtime(settings, saves_machines=machines)
+        return result
+
+
 def save_saves_order(settings: Settings, ids: list[str]) -> None:
-    with _saves_lock:
+    with _config_lock:
         _save_runtime(settings, saves_order=ids)
 
 
@@ -269,7 +290,7 @@ def save_saves_game_host_icon(settings: Settings, icon: str | None) -> None:
     ValueError si la valeur n'est pas dans ICONS."""
     if icon is not None and icon not in ICONS:
         raise ValueError(f"icône inconnue : {icon} (valeurs : {', '.join(ICONS)})")
-    with _saves_lock:
+    with _config_lock:
         _save_runtime(settings, saves_game_host_icon=icon)
     settings.saves_game_host_icon = icon
 
@@ -341,7 +362,7 @@ def save_auto_push_interval(settings: Settings, seconds: int) -> None:
 def set_saves_machine_field(settings: Settings, machine_id: str, key: str, value: str) -> None:
     """Un champ d'un client enregistré (lecture-modification-écriture sous verrou) ;
     KeyError si le client n'existe pas."""
-    with _saves_lock:
+    with _config_lock:
         machines = saves_machines(settings)
         machine = next((m for m in machines if m["id"] == machine_id), None)
         if machine is None:
@@ -353,7 +374,7 @@ def set_saves_machine_field(settings: Settings, machine_id: str, key: str, value
 def saves_client_id(settings: Settings) -> str:
     """Identifiant de ce manager auprès des agents (en-tête X-Wsq-Machine) :
     tiré une fois, puis conservé dans config.json."""
-    with _saves_lock:
+    with _config_lock:
         current = _read_runtime(settings).get("saves_client_id")
         if isinstance(current, str) and re.fullmatch(r"[0-9a-f]{32}", current):
             return current

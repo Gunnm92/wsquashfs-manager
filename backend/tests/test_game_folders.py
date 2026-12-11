@@ -9,8 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import deps, library_index, main
 from app.config import Settings
-from app.services import saves_status
-from app.services import scan
+from app.services import saves_status, scan
 from app.services.tasks import TaskQueue
 
 AUTORUN = b"REM jeu\r\nCMD=Jeu.exe\r\nDIR=bin\r\n"

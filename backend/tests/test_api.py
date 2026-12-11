@@ -69,6 +69,31 @@ def test_good_token_passes_and_is_not_the_password(client, monkeypatch):
     assert client.get("/api/config", headers={"x-wsfs-token": token}).status_code == 200
 
 
+def test_parallel_login_attempts_are_all_counted(client, monkeypatch):
+    """Des essais envoyés en même temps ne passent pas tous le contrôle avant d'être comptés :
+    au plus LOGIN_MAX_FAILURES sont comparés, les autres reçoivent 429."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.routes import assets
+    monkeypatch.setattr(deps.settings, "password", "sésame")
+    monkeypatch.setattr(assets, "LOGIN_DELAY", 0.3)
+    assets._login_failures.clear()
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        codes = list(pool.map(lambda _: client.post("/login", json={"password": "faux"}).status_code,
+                              range(12)))
+    assets._login_failures.clear()
+    assert codes.count(401) == assets.LOGIN_MAX_FAILURES
+    assert codes.count(429) == 12 - assets.LOGIN_MAX_FAILURES
+
+
+def test_ui_never_framed(client):
+    """Interface et API refusent l'affichage dans le cadre d'une autre page (clickjacking)."""
+    for path in ("/", "/api/config", "/assets/app.css"):
+        headers = client.get(path).headers
+        assert headers["x-frame-options"] == "DENY"
+        assert headers["content-security-policy"] == "frame-ancestors 'none'"
+
+
 def test_writes_without_ui_header_refused_when_no_password(client, monkeypatch):
     """Sans mot de passe, une écriture sans l'en-tête de l'interface (requête « simple » d'un
     autre site) est refusée ; les lectures et l'interface passent."""

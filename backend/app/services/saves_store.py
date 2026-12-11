@@ -345,7 +345,8 @@ def synced_times(settings: Settings, game: str) -> tuple[dict[str, int], int]:
     Celle du jeu est la plus récente des synchros des clients, ou, pour les échanges notés avant
     l'enregistrement de ces dates, la dernière réception d'une version par le manager (`fetched_at`)."""
     meta = reserve_meta(settings, game) or {}
-    raw = meta.get("synced") if isinstance(meta.get("synced"), dict) else {}
+    synced = meta.get("synced")
+    raw: dict = synced if isinstance(synced, dict) else {}
     by_machine = {str(k): int(v) for k, v in raw.items() if isinstance(v, (int, float))}
     fetched = 0
     try:

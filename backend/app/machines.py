@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from . import deps
+from . import __version__, deps
 from .config import Settings
 from .services import clients as clients_svc
 from .services import machine_api
@@ -70,7 +70,7 @@ def sync_machine_listener() -> None:
 
 # API des clients (synchro automatique) : application distincte, sur machine_port seulement,
 # sans l'interface, sans documentation, avec son propre contrôle (jeton par machine)
-machine_app = FastAPI(title="wsquashfs-manager (clients)", version="0.2.0",
+machine_app = FastAPI(title="wsquashfs-manager (clients)", version=__version__,
                       docs_url=None, redoc_url=None, openapi_url=None)
 
 

@@ -150,7 +150,9 @@ def mass_autorun(settings: SettingsDep, queue: QueueDep, body: MassAutorun):
     """Crée une tâche par image modifiée ; les autres sont listées avec la raison.
     En surcharge (target=override), écrit tout de suite les surcharges, sans tâche.
     Dossiers de jeu : `autorun.cmd` écrit tout de suite dans le dossier, quelle que soit la cible."""
-    created, skipped, folders = [], [], []
+    created: list[str] = []
+    skipped: list[dict] = []
+    folders: list[str] = []
     params, title = body.params(), body.title()
     if body.target == "override":
         written = []
@@ -386,7 +388,9 @@ def mass_override_commit(settings: SettingsDep, queue: QueueDep, body: MassIds):
     """« Inscrire dans l'image » : reconstruit chaque image avec son autorun
     effectif, puis supprime sa surcharge. Dossier de jeu : surcharge reportée tout de suite
     dans son `autorun.cmd`."""
-    created, skipped, folders = [], [], []
+    created: list[str] = []
+    skipped: list[dict] = []
+    folders: list[str] = []
     for image_id in body.ids:
         try:
             info = library_index.find_image(settings, image_id)
@@ -398,7 +402,9 @@ def mass_override_commit(settings: SettingsDep, queue: QueueDep, body: MassIds):
             skipped.append({"id": image_id, "reason": "pas de surcharge"})
             continue
         if info.kind == "folder":
-            _write_folder(settings, queue, info, effective_autorun(settings, info.path), folders, skipped)
+            wanted = effective_autorun(settings, info.path)
+            assert wanted is not None           # surcharge présente (commit_params) : autorun fusionné
+            _write_folder(settings, queue, info, wanted, folders, skipped)
             continue
         try:
             created.append(task_submit.submit(queue, info, "autorun", params, "surcharge inscrite dans l'image",

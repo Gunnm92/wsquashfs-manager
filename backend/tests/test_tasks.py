@@ -277,7 +277,6 @@ def test_transfers_to_different_clients_run_in_parallel(tmp_path: Path):
     def xfer(task, job):
         if task.params["lane"] == "client:a":
             gate.wait(5)
-        return None
 
     queue = TaskQueue(tmp_path / "tasks.json", {"xfer": xfer},
                       lanes=lambda t: frozenset({t.params["lane"]}))
@@ -305,7 +304,6 @@ def test_all_clients_lane_waits_for_every_client(tmp_path: Path):
     def xfer(task, job):
         if task.params["lane"] == "client:a":
             gate.wait(5)
-        return None
 
     queue = TaskQueue(tmp_path / "tasks.json", {"xfer": xfer},
                       lanes=lambda t: frozenset({t.params["lane"]}))
@@ -334,7 +332,6 @@ def test_disk_tasks_stay_one_at_a_time(tmp_path: Path):
         running.append(task.id)
         if task.kind == "disk":
             gate.wait(5)
-        return None
 
     queue = TaskQueue(tmp_path / "tasks.json", {"disk": work, "xfer": work}, concurrency=1,
                       lanes=lambda t: frozenset({"disque"}) if t.kind == "disk"

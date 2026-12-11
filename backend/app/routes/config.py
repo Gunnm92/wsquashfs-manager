@@ -123,7 +123,7 @@ def config_machines(settings: SettingsDep, probe: bool = True):
     if not probe:
         return {"machines": [{"id": row["id"], "name": row["name"], "kind": row["kind"]} for row in rows]}
 
-    def probe(row: dict) -> dict:
+    def probe_row(row: dict) -> dict:
         out = {"id": row["id"], "name": row["name"], "kind": row["kind"], "gpu": None, "hardware": None,
                "optiscaler": None, "error": ""}
         try:
@@ -138,7 +138,7 @@ def config_machines(settings: SettingsDep, probe: bool = True):
         return out
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        machines = list(pool.map(probe, rows))
+        machines = list(pool.map(probe_row, rows))
     return {"machines": machines}
 
 

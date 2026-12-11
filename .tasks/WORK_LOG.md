@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-019 — 2026-12-12
+**What:** Corrections de l'audit : verrou commun sur config.json, anti-encadrement, purge quotidienne des .old, limite de connexion, envoi des sauvegardes hors boucle d'événements, ruff/mypy, CI.
+**Decisions:** RLock + `update_saves_machines` plutôt qu'un verrou par fonction ; X-Frame-Options DENY (aucun encadrement voulu) ; httpx2 en dépendance de dev ; squashfs-tools 4.7.5 compilé en CI.
+**Outcome:** 900 tests verts, ruff et mypy propres ; CI à valider au premier push.
+
+---
+
 ## TASK-018 — 2026-12-11
 **What:** Fiche d'un dossier de jeu : autorun.cmd enregistré tout seul à chaque modification, onglets Fichiers et Journal affichés.
 **Decisions:** Plus de surcharge pour un dossier (route refusée) ; une surcharge existante est reportée dans l'autorun.cmd. Un autorun sans CMD n'est jamais écrit. Les actions en masse écrivent aussi dans le dossier.

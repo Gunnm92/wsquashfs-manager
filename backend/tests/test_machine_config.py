@@ -13,9 +13,9 @@ from fastapi.testclient import TestClient
 from app import deps, main
 from app.services import clients as clients_svc
 from app.services import machine_config as mc
-from app.services.autorun import KEY_HELP
 from app.services import scan
 from app.services.agent import AgentHost, ConfigConflict
+from app.services.autorun import KEY_HELP
 
 # Extrait du modèle OptiScaler.ini (forme réelle des commentaires)
 TEMPLATE = """\
@@ -602,6 +602,6 @@ def test_config_request_keeps_a_short_connect_timeout():
 
     host.client = Client()
     host.settings = None
-    host._head = lambda: {}
+    host._head = dict
     host.config(timeout=30)
     assert seen["timeout"].connect == agent_mod.CONFIG_CONNECT and seen["timeout"].read == 30

@@ -306,7 +306,7 @@ class TaskQueue:
         while not self._stopping:
             try:
                 self._start_next()
-            except Exception:  # noqa: BLE001 — le répartiteur doit survivre à tout
+            except Exception:  # le répartiteur doit survivre à tout
                 log.exception("file de tâches : erreur imprévue, reprise dans %s s", _RETRY_DELAY)
                 with self._cond:
                     self._cond.wait(timeout=_RETRY_DELAY)
@@ -335,7 +335,7 @@ class TaskQueue:
     def _run(self, task: Task, job: Job) -> None:
         try:
             self.run_one(task, job)
-        except Exception:  # noqa: BLE001 — une tâche ne doit pas tuer la file
+        except Exception:  # une tâche ne doit pas tuer la file
             log.exception("file de tâches : erreur imprévue pendant « %s »", task.title or task.kind)
 
     def run_one(self, task: Task, job: Job) -> None:

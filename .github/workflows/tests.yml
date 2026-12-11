@@ -1,0 +1,70 @@
+# Lint, typage et tests du backend à chaque push et pull request.
+# squashfs-tools 4.7.5 compilé comme dans le Dockerfile (même version, même empreinte) :
+# la 4.6.1 des dépôts plante sur unsquashfs -pf, utilisé par la reconstruction.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+env:
+  SQUASHFS_VERSION: "4.7.5"
+  SQUASHFS_SHA256: 547b7b7f4d2e44bf91b6fc554664850c69563701deab9fd9cd7e21f694c88ea6
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+
+      - name: squashfs-tools (cache)
+        id: squashfs-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/squashfs-bin
+          key: squashfs-${{ env.SQUASHFS_VERSION }}-${{ runner.os }}
+
+      - name: squashfs-tools (compilation)
+        if: steps.squashfs-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g-dev liblzma-dev liblz4-dev liblzo2-dev libzstd-dev
+          curl -fsSL -o squashfs.tar.gz \
+            "https://github.com/plougher/squashfs-tools/archive/refs/tags/${SQUASHFS_VERSION}.tar.gz"
+          echo "${SQUASHFS_SHA256}  squashfs.tar.gz" | sha256sum -c -
+          tar -xzf squashfs.tar.gz
+          make -C "squashfs-tools-${SQUASHFS_VERSION}/squashfs-tools" -j"$(nproc)"
+          mkdir -p ~/squashfs-bin
+          install -m 755 "squashfs-tools-${SQUASHFS_VERSION}/squashfs-tools/mksquashfs" \
+            "squashfs-tools-${SQUASHFS_VERSION}/squashfs-tools/unsquashfs" ~/squashfs-bin/
+
+      - name: squashfs-tools (bibliothèques et PATH)
+        run: |
+          # Bibliothèques d'exécution, nécessaires aussi quand les binaires viennent du cache
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zlib1g liblzma5 liblz4-1 liblzo2-2 libzstd1
+          echo "$HOME/squashfs-bin" >> "$GITHUB_PATH"
+
+      - name: Dépendances
+        run: pip install -c requirements.lock -e ".[dev]"
+
+      - name: ruff
+        run: ruff check app tests
+
+      - name: mypy
+        run: mypy app
+
+      - name: pytest
+        run: |
+          unsquashfs -version | head -1
+          python -m pytest -q

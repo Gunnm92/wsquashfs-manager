@@ -329,3 +329,29 @@ def test_put_keeps_the_path_of_a_declared_dir(mapi):
     assert put_tar(client, {**headers_a, "X-Wsq-Dir": ".local%2Fshare%2Fhookshot%2Fsave"}, data, game=name).status_code == 200
     listed = client.get("/v1/saves/list", headers=headers_a).json()["games"]
     assert listed[0]["dir"] == ".local/share/hookshot/save"
+
+
+def test_a_put_waiting_for_the_store_does_not_block_other_clients(mapi):
+    """Un envoi qui attend STORE_LOCK (rangement d'un autre envoi, synchro auto) ne bloque pas la
+    boucle d'événements : les autres clients reçoivent leur réponse pendant ce temps."""
+    import threading
+
+    _, settings, headers_a, headers_b = mapi
+    with TestClient(machines.machine_app) as client:        # une seule boucle d'événements
+        saves_store.STORE_LOCK.acquire()
+        put_done = threading.Event()
+        try:
+            threading.Thread(target=lambda: (put_tar(client, headers_a, gz("v1")), put_done.set()),
+                             daemon=True).start()
+            time.sleep(0.3)                                 # l'envoi attend le verrou
+            info: list[int] = []
+            reader = threading.Thread(target=lambda: info.append(
+                client.get("/v1/info", headers=headers_b).status_code), daemon=True)
+            reader.start()
+            reader.join(5)
+            assert info == [200]
+            assert not put_done.is_set()
+        finally:
+            saves_store.STORE_LOCK.release()
+        assert put_done.wait(10)
+    assert saves_store.current_fingerprint(settings, GAME) == fp(gz("v1"))
