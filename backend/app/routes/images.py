@@ -37,8 +37,7 @@ def image_detail(info: ImageDep, queue: QueueDep):
 
 @router.get("/api/image/files")
 def image_files(info: ImageDep, settings: SettingsDep, q: str = "", limit: int = 2000):
-    """Arborescence de l'image (lecture seule), avec recherche (casse ignorée)."""
-    library_index.require_image(info, "dossier : pas d'image, donc pas de fichiers d'image")
+    """Arborescence de l'image ou du dossier de jeu (lecture seule), avec recherche (casse ignorée)."""
     files = scan.list_files(settings, info.path)
     needle = q.lower()
     matches = [f for f in files if needle in f.lower()] if needle else files
@@ -226,7 +225,9 @@ def autorun_edit(info: ImageDep, settings: SettingsDep, queue: QueueDep, body: A
 def override_write(info: ImageDep, settings: SettingsDep, queue: QueueDep, body: AutorunEdit):
     """« Appliquer tout de suite » : écrit dans <jeu>.wsquashfs.autorun la
     différence avec l'autorun de l'image, lue par le lanceur au prochain
-    lancement — sans reconstruire l'image."""
+    lancement — sans reconstruire l'image. Un dossier de jeu n'en a pas besoin : son
+    `autorun.cmd` s'écrit directement (PUT /api/folders/autorun)."""
+    library_index.require_image(info, "dossier : l'autorun s'enregistre directement dans autorun.cmd")
     wanted = Autorun(lines=body.lines, eol=body.eol, trailing_eol=body.trailing_eol)
     keys = write_override(settings, info.path, wanted)
     return {"keys": keys, "image": library_index.fresh_image(settings, queue, info.id),

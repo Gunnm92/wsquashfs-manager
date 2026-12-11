@@ -1,5 +1,19 @@
 # Done
 
+## TASK-018: Fiche d'un dossier de jeu : autorun enregistré tout seul, onglets Fichiers et Journal
+**Priority:** P1 | **Tags:** images
+**Updated:** 2026-12-11 14:14
+
+Pour un dossier `.pc`, pas de surcharge : une modification de l'autorun est écrite directement dans l'`autorun.cmd` du dossier. Afficher aussi Fichiers et Journal, masqués sans raison valable.
+
+### Plan
+
+- `operations.write_folder_autorun`, partagée par `PUT /api/folders/autorun` et les actions en masse ; surcharge existante reportée puis supprimée
+- Fiche d'un dossier : enregistrement automatique, état affiché, « Rétablir » et « Terminer » à la place de la carte Surcharge
+- Onglets Fichiers et Journal pour les dossiers (essais et compressions)
+- Vérifié : suite de tests, parcours complet en navigateur sur des dossiers de test
+
+---
 ## TASK-017: Clés FPS_LIMIT, DXVK_HUD, GXVK et WAYLAND, guillemets de ENV=
 **Priority:** P2
 **Updated:** 2026-12-10 13:57

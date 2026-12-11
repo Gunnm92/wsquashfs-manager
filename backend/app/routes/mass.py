@@ -12,20 +12,27 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .. import library_index, task_submit
+from ..config import Settings
 from ..deps import QueueDep, SettingsDep
+from ..models import ImageInfo
 from ..services import art_choice, scan
 from ..services.artwork import embedded_cover
-from ..services.autorun import KEY_NAME_RE, apply_ops, decode_autorun, override_path
+from ..services.autorun import KEY_NAME_RE, Autorun, apply_ops, decode_autorun, override_path
 from ..services.diskspace import existing_parent
 from ..services.errors import ManagerError
 from ..services.operations import (
+    autorun_sha,
     commit_params,
     effective_autorun,
+    image_autorun,
+    pack_target,
     plan_autorun,
     plan_files,
+    write_folder_autorun,
     write_override,
 )
 from ..services.rebuild import validate_backup
+from ..services.tasks import TaskQueue
 
 router = APIRouter()
 logger = logging.getLogger("wsquashfs-manager")
@@ -70,6 +77,29 @@ class MassAutorun(BaseModel):
         return ", ".join(parts)
 
 
+def _folder_blocked(queue: TaskQueue, info: ImageInfo, wanted: Autorun) -> str | None:
+    """Ce qui empêche d'écrire l'autorun d'un dossier de jeu maintenant."""
+    if queue.active_for(scan.image_id(pack_target(info.path), info.system)):
+        return "compression en file ou en cours"
+    return None if wanted.get("CMD") else "autorun sans CMD"
+
+
+def _write_folder(settings: Settings, queue: TaskQueue, info: ImageInfo, wanted: Autorun,
+                  folders: list[str], skipped: list[dict]) -> None:
+    """Écrit `wanted` (surcharge éventuelle comprise) dans l'autorun.cmd du dossier."""
+    reason = _folder_blocked(queue, info, wanted)
+    if reason is None:
+        _, data, encoding = image_autorun(settings, info.path)
+        try:
+            write_folder_autorun(info.path, wanted, encoding, autorun_sha(data), drop_override=True)
+        except ManagerError as exc:
+            reason = str(exc)
+    if reason is None:
+        folders.append(info.id)
+    else:
+        skipped.append({"id": info.id, "reason": reason})
+
+
 @router.post("/api/mass/autorun/preview")
 def mass_autorun_preview(settings: SettingsDep, queue: QueueDep, body: MassAutorun):
     """Aperçu image par image, et espace disque nécessaire (chaque image
@@ -82,8 +112,9 @@ def mass_autorun_preview(settings: SettingsDep, queue: QueueDep, body: MassAutor
         except HTTPException:
             items.append({"id": image_id, "error": "image inconnue"})
             continue
-        if body.target == "override":
-            # Surcharge : comparée à l'autorun effectif, rien n'est reconstruit
+        folder = info.kind == "folder"
+        if body.target == "override" or folder:
+            # Surcharge, ou autorun.cmd d'un dossier : comparé à l'autorun effectif, rien n'est reconstruit
             current = effective_autorun(settings, info.path)
             wanted = apply_ops(current, body.params()["ops"], info.name, info.system)
             changed = current is None or wanted.render() != current.render()
@@ -91,7 +122,8 @@ def mass_autorun_preview(settings: SettingsDep, queue: QueueDep, body: MassAutor
                           "before": current.render() if current else None,
                           "after": wanted.render(), "changed": changed,
                           "issues": wanted.validate(set(scan.list_files(settings, info.path))),
-                          "blocked": None})
+                          "blocked": _folder_blocked(queue, info, wanted) if folder and changed else None,
+                          "folder": folder})
             continue
         try:
             plan = plan_autorun(settings, info.path, info.name, info.system, body.params())
@@ -116,8 +148,9 @@ def mass_autorun_preview(settings: SettingsDep, queue: QueueDep, body: MassAutor
 @router.post("/api/mass/autorun")
 def mass_autorun(settings: SettingsDep, queue: QueueDep, body: MassAutorun):
     """Crée une tâche par image modifiée ; les autres sont listées avec la raison.
-    En surcharge (target=override), écrit tout de suite les surcharges, sans tâche."""
-    created, skipped = [], []
+    En surcharge (target=override), écrit tout de suite les surcharges, sans tâche.
+    Dossiers de jeu : `autorun.cmd` écrit tout de suite dans le dossier, quelle que soit la cible."""
+    created, skipped, folders = [], [], []
     params, title = body.params(), body.title()
     if body.target == "override":
         written = []
@@ -132,13 +165,24 @@ def mass_autorun(settings: SettingsDep, queue: QueueDep, body: MassAutorun):
             if current is not None and wanted.render() == current.render():
                 skipped.append({"id": image_id, "reason": "aucun changement"})
                 continue
+            if info.kind == "folder":
+                _write_folder(settings, queue, info, wanted, folders, skipped)
+                continue
             write_override(settings, info.path, wanted)
             written.append(image_id)
         library_index.refresh_library(settings, force=False)
-        return {"tasks": [], "overrides": written, "skipped": skipped}
+        return {"tasks": [], "overrides": written, "folders": folders, "skipped": skipped}
     for image_id in body.ids:
         try:
             info = library_index.find_image(settings, image_id)
+            if info.kind == "folder":
+                current = effective_autorun(settings, info.path)
+                wanted = apply_ops(current, params["ops"], info.name, info.system)
+                if current is not None and wanted.render() == current.render():
+                    skipped.append({"id": image_id, "reason": "aucun changement"})
+                else:
+                    _write_folder(settings, queue, info, wanted, folders, skipped)
+                continue
             plan = plan_autorun(settings, info.path, info.name, info.system, params,
                                 validate=False)
         except (HTTPException, ManagerError) as exc:
@@ -154,7 +198,9 @@ def mass_autorun(settings: SettingsDep, queue: QueueDep, body: MassAutorun):
                                    night=body.when == "night").id)
         except HTTPException as exc:
             skipped.append({"id": image_id, "reason": exc.detail})
-    return {"tasks": created, "skipped": skipped}
+    if folders:
+        library_index.refresh_library(settings, force=False)
+    return {"tasks": created, "folders": folders, "skipped": skipped}
 
 
 class MassIds(BaseModel):
@@ -338,8 +384,9 @@ def mass_saves_reset(settings: SettingsDep, queue: QueueDep, body: MassIds):
 @router.post("/api/mass/override/commit")
 def mass_override_commit(settings: SettingsDep, queue: QueueDep, body: MassIds):
     """« Inscrire dans l'image » : reconstruit chaque image avec son autorun
-    effectif, puis supprime sa surcharge."""
-    created, skipped = [], []
+    effectif, puis supprime sa surcharge. Dossier de jeu : surcharge reportée tout de suite
+    dans son `autorun.cmd`."""
+    created, skipped, folders = [], [], []
     for image_id in body.ids:
         try:
             info = library_index.find_image(settings, image_id)
@@ -350,12 +397,17 @@ def mass_override_commit(settings: SettingsDep, queue: QueueDep, body: MassIds):
         if params is None:
             skipped.append({"id": image_id, "reason": "pas de surcharge"})
             continue
+        if info.kind == "folder":
+            _write_folder(settings, queue, info, effective_autorun(settings, info.path), folders, skipped)
+            continue
         try:
             created.append(task_submit.submit(queue, info, "autorun", params, "surcharge inscrite dans l'image",
                                    night=body.when == "night").id)
         except HTTPException as exc:
             skipped.append({"id": image_id, "reason": exc.detail})
-    return {"tasks": created, "skipped": skipped}
+    if folders:
+        library_index.refresh_library(settings, force=False)
+    return {"tasks": created, "folders": folders, "skipped": skipped}
 
 
 @router.post("/api/mass/old/validate")

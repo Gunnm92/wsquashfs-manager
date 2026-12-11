@@ -19,7 +19,6 @@ from ..services import art_choice, gamedb, scan, sgdb
 from ..services.analyze import FolderAnalysis, analyze_folder, report
 from ..services.artwork import ecrire_cover_dossier, folder_cover
 from ..services.autorun import KEY_NAME_RE, Autorun, decode_autorun
-from ..services.durable import write_atomic
 from ..services.errors import ManagerError
 from ..services.operations import (
     find_folders,
@@ -27,6 +26,7 @@ from ..services.operations import (
     folder_stem,
     pack_target,
     remove_tree,
+    write_folder_autorun,
 )
 from ..services.tasks import TaskConflict, TaskQueue
 from .mass import MassIds
@@ -218,19 +218,21 @@ class FolderAutorun(BaseModel):
     eol: Literal["\r\n", "\n"] = "\r\n"
     encoding: Literal["utf-8", "latin-1"] = "utf-8"
     base_sha: str | None = None          # autorun lu à l'ouverture (None : il n'y en avait pas)
+    drop_override: bool = False          # `text` contient la surcharge du dossier : la supprimer
     check: bool = False                  # contrôle seulement, rien n'est écrit
 
 
 @router.put("/api/folders/autorun")
 def folder_autorun_write(settings: SettingsDep, queue: QueueDep, id: str, body: FolderAutorun):
-    """Enregistre `autorun.cmd` dans le dossier, avant empaquetage (l'empaquetage le reprend
-    comme autorun existant). Refusé pendant l'empaquetage du dossier, ou si le fichier a
+    """Enregistre `autorun.cmd` dans le dossier : fiche d'un jeu `.pc`, ou dossier à empaqueter
+    (l'empaquetage le reprend comme autorun existant). Refusé pendant l'empaquetage du dossier, ou si le fichier a
     changé depuis sa lecture."""
     folder = _find_folder(settings, queue, id)
     root = Path(folder["path"])
     autorun = Autorun.parse(body.text.replace("\r\n", "\n"))
     autorun.eol, autorun.trailing_eol = body.eol, True
-    issues = autorun.validate(set(_analysis(folder, False).scan.files))
+    # Arborescence seule : l'analyse (exécutables lus) est périmée à chaque écriture dans le dossier
+    issues = autorun.validate(set(scan.list_files(settings, root)))
     if body.check:
         return {"written": False, "issues": issues}
     if not autorun.get("CMD"):
@@ -238,21 +240,10 @@ def folder_autorun_write(settings: SettingsDep, queue: QueueDep, id: str, body: 
     if folder["task"]:
         raise HTTPException(status_code=409, detail="empaquetage en file ou en cours : autorun non modifiable")
     try:
-        data = autorun.encode(body.encoding)
-    except UnicodeEncodeError:
-        data = autorun.encode("utf-8")
-    current = _autorun_file(root)
-    old = current.read_bytes() if current else None
-    if (hashlib.sha256(old).hexdigest() if old is not None else None) != body.base_sha:
-        raise HTTPException(status_code=409, detail="autorun.cmd modifié entre-temps : recharger le dossier")
-    if old == data:
-        return {"written": False, "issues": issues}
-    try:
-        mode = current.stat().st_mode & 0o777 if current else 0o644
-        write_atomic(current or root / "autorun.cmd", data, mode=mode)
-    except OSError as exc:
-        raise HTTPException(status_code=409, detail=f"écriture impossible : {exc}") from exc
-    return {"written": True, "issues": issues}
+        written, sha = write_folder_autorun(root, autorun, body.encoding, body.base_sha, body.drop_override)
+    except ManagerError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"written": written, "sha": sha, "issues": issues}
 
 
 class PackItem(BaseModel):

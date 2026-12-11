@@ -2,8 +2,8 @@
 
 import { reportSkipped } from "../actions.js";
 import { api } from "../api.js";
-import { $, el, icon, state } from "../core.js";
-import { KEY_LABELS, leaveEdit, markDirty, showTab } from "./detail.js";
+import { $, el, icon, state, toast } from "../core.js";
+import { KEY_LABELS, isDossier, leaveEdit, markDirty, showTab } from "./detail.js";
 import { loadLibrary } from "../library.js";
 import { queued } from "../tasks.js";
 import { whenOf } from "../when.js";
@@ -37,16 +37,77 @@ function afterSync(lines, inFile) {
     el("span", {}, el("span", { textContent: KEY_LABELS[key] || key }), el("small", { textContent: key })),
     el("span", { className: "v mono", textContent: getKey(lines, key) ?? "" })));
   $("a-read").replaceChildren(...(readRows.length ? readRows : [el("div", { className: "frow" },
-    el("span", { className: "k", textContent: "Autorun" }), el("span", { className: "v", textContent: "Aucune clé : l'image n'a pas d'autorun." }))]));
+    el("span", { className: "k", textContent: "Autorun" }), el("span", { className: "v", textContent: `Aucune clé : ${isDossier() ? "le dossier" : "l'image"} n'a pas d'autorun.` }))]));
   markDirty();
   const unknown = inFile.filter((k) => !keyInfo(k));
   $("a-note").textContent = unknown.length
     ? `Clés non reconnues (conservées, ignorées par Batocera) : ${unknown.join(", ")}`
-    : !state.autorun ? "" : state.autorun.found ? `${inFile.length} clé(s) définie(s)` : "Pas d'autorun dans l'image : il sera créé.";
+    : !state.autorun ? "" : state.autorun.found ? `${inFile.length} clé(s) définie(s)` : `Pas d'autorun dans ${isDossier() ? "le dossier" : "l'image"} : il sera créé.`;
+  if (unsaved()) scheduleSave();
+  else if (isDossier() && state.autorunEdit) paintAutoSave();      // revenu à l'autorun enregistré
+}
+
+// Dossier de jeu : pas d'image à reconstruire, donc pas de surcharge. Chaque modification est
+// écrite dans l'autorun.cmd du dossier. Un champ du formulaire compte une fois quitté (ou Entrée) ;
+// le texte brut, après une pause de frappe.
+let saveTimer = null;
+let saving = Promise.resolve();      // écritures l'une après l'autre : chacune part de l'empreinte de la précédente
+
+const saveState = (text, kind = "", iconName = "check") =>
+  $("a-auto").replaceChildren(icon(iconName, "sm"), el("span", { className: kind, textContent: text }));
+
+const unsaved = () => isDossier() && state.autorunEdit && state.autorun && $("a-editor").value !== state.baseline;
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveState("Modification en cours…", "", "clock");
+  saveTimer = setTimeout(() => { if (unsaved()) saveFolder(); }, document.activeElement === $("a-editor") ? 1500 : 200);
+}
+
+export function saveFolder() {
+  clearTimeout(saveTimer);
+  const shot = { id: state.current.id, name: state.current.name, data: state.autorun, text: $("a-editor").value,
+    eol: $("a-eol").value === "crlf" ? "\r\n" : "\n" };
+  if (!shot.data) return saving;     // autorun illisible : rien à écrire par-dessus
+  saving = saving.then(() => writeFolder(shot));
+  return saving;
+}
+
+async function writeFolder({ id, name, data, text, eol }) {
+  const shown = () => state.current?.id === id && state.autorun === data;
+  try {
+    const r = await api(`/api/folders/autorun?id=${encodeURIComponent(id)}`, { method: "PUT",
+      body: { text, eol, encoding: data.encoding, base_sha: data.sha ?? null, drop_override: Boolean(data.override) } });
+    Object.assign(data, { sha: r.sha, found: true, override: null });
+    if (shown()) {
+      state.baseline = text;
+      renderOverrideBox(data);
+      showIssues(r.issues);
+      syncForm();                    // point « non enregistré » et note ; relance si le texte a encore changé
+      if ($("a-editor").value === text) saveState("Enregistré dans l'autorun.cmd du dossier : effet au prochain lancement.", "ok");
+    }
+    loadLibrary();                   // version, exécutable, manette… de l'en-tête et de la liste
+  } catch (error) {
+    if (shown()) saveState(`Non enregistré : ${error.message}`, "err", "alert");
+    if (!shown() || !state.autorunEdit) toast(`${name} : autorun non enregistré (${error.message})`, "alert", true);
+  }
+}
+
+// Fiche d'un dossier : l'état de l'enregistrement remplace le choix Surcharge / Reconstruire
+export function paintAutoSave() {
+  const dossier = isDossier();
+  $("a-choose").hidden = dossier;
+  $("a-auto-row").hidden = !dossier;
+  const undo = dossier ? "Rétablir l'autorun d'avant la modification" : "Annuler les modifications et quitter la modification";
+  $("a-cancel").title = undo;
+  $("a-cancel").setAttribute("aria-label", undo);
+  if (dossier) saveState("Chaque modification est enregistrée dans l'autorun.cmd du dossier.", "", "info");
 }
 
 export async function loadAutorun() {
   const id = state.current.id;
+  await saving;                      // dossier rouvert aussitôt : relire après l'écriture en cours
+  if (state.current?.id !== id) return;
   $("a-issues").replaceChildren();
   $("a-result").replaceChildren();
   $("a-proposal").replaceChildren();
@@ -97,40 +158,45 @@ function renderOverrideBox(data) {
   const box = $("a-override-box");
   box.replaceChildren();
   if (!data?.override) return;
-  const commit = el("button", { className: "btn primary sm" }, icon("hammer", "sm"), "Inscrire dans l'image");
+  // Dossier de jeu : surcharge d'avant l'enregistrement direct, à reporter dans l'autorun.cmd
+  const dossier = isDossier();
+  const commit = el("button", { className: "btn primary sm" }, icon(dossier ? "check" : "hammer", "sm"), dossier ? "Reporter dans l'autorun" : "Inscrire dans l'image");
   const drop = el("button", { className: "btn secondary sm" }, icon("trash", "sm"), "Supprimer la surcharge");
-  commit.onclick = () => commitOverrides([state.current.id]);
+  commit.onclick = dossier ? saveFolder : () => commitOverrides([state.current.id]);
   drop.onclick = async () => {
-    if (!confirm("Supprimer la surcharge ? Le jeu reprendra l'autorun de l'image.")) return;
+    if (!confirm(`Supprimer la surcharge ? Le jeu reprendra l'autorun ${dossier ? "du dossier" : "de l'image"}.`)) return;
     try {
       await api(`/api/image/override?id=${encodeURIComponent(state.current.id)}`, { method: "DELETE" });
       await loadLibrary();
       await loadAutorun();
     } catch (error) { alert(error.message); }
   };
-  // Dossier de jeu : pas d'image à reconstruire, la surcharge reste celle du dossier
-  const dossier = state.current?.kind === "folder";
-  const note = dossier ? `Surcharge active (${data.override.keys.join(", ")}) : appliquée par le lanceur au prochain lancement.`
+  const note = dossier ? `Surcharge active (${data.override.keys.join(", ")}) : réglages gardés à côté du dossier, reportés dans son autorun.cmd à la prochaine modification.`
     : `Surcharge active (${data.override.keys.join(", ")}) : appliquée par le lanceur, mais pas par Batocera tant qu'elle n'est pas inscrite dans l'image.`;
   box.append(el("div", { className: "fbanner tall" }, icon("filepen"), el("div", { className: "body" },
     el("span", { textContent: note }),
     el("pre", { className: "bat", textContent: data.override.text }),
-    el("div", { className: "row" }, ...(dossier ? [] : [commit]), drop))));
+    el("div", { className: "row" }, commit, drop))));
 }
 
 export async function commitOverrides(ids) {
   const withOverride = ids.filter((id) => (state.byId.get(id)?.override || []).length);
   if (!withOverride.length) { alert("Aucune image sélectionnée n'a de surcharge."); return; }
-  if (!confirm(`Inscrire la surcharge dans ${withOverride.length} image(s) ? Chaque image est reconstruite (original gardé en .old), puis sa surcharge supprimée.`)) return;
+  const folders = withOverride.filter((id) => isDossier(state.byId.get(id))).length, images = withOverride.length - folders;
+  if (!confirm([images ? `Inscrire la surcharge dans ${images} image(s) ? Chaque image est reconstruite (original gardé en .old), puis sa surcharge supprimée.` : "",
+    folders ? `${folders} dossier(s) de jeu : surcharge reportée tout de suite dans l'autorun.cmd.` : ""].filter(Boolean).join("\n"))) return;
   try {
     const data = await api("/api/mass/override/commit", { method: "POST", body: { ids: withOverride, when: whenOf() } });
     reportSkipped(data.skipped);
-    queued();
+    if (data.folders?.length) await loadLibrary();
+    if (data.tasks.length) queued();
   } catch (error) { alert(error.message); }
 }
 
 export function init() {
   form = kvForm({ textarea: $("a-editor"), form: $("a-form"), missing: $("a-missing"), pending: state.pendingKeys, onSync: afterSync });
+  $("a-eol").onchange = () => { if (isDossier()) saveFolder(); };
+  $("a-done").onclick = () => leaveEdit();
   $("a-pick").onclick = () => { $("a-missing").hidden = !$("a-missing").hidden; };
   $("a-tabs").onclick = (event) => {
     const tab = event.target.closest("button[data-atab]")?.dataset.atab;
@@ -229,7 +295,7 @@ export function init() {
       await loadAutorun();          // recharge l'autorun effectif
       showTab("autorun");
       $("ar-result").replaceChildren(notice("ok", data.keys.length
-        ? `Surcharge écrite (${data.keys.join(", ")}) : effet au prochain lancement, sans reconstruction.${state.current?.kind === "folder" ? "" : " Une fois validée, « Inscrire dans l'image »."}`
+        ? `Surcharge écrite (${data.keys.join(", ")}) : effet au prochain lancement, sans reconstruction. Une fois validée, « Inscrire dans l'image ».`
         : "Identique à l'image : surcharge supprimée.", "zap"),
         ...(data.issues.length ? [el("ul", { className: "issues" }, ...data.issues.map((x) => el("li", { className: x.level, textContent: x.message })))] : []));
     } catch (error) {

@@ -213,7 +213,8 @@ def _tree_listing(root: Path) -> list[str]:
         rel = Path(cur).relative_to(root)
         prefix = "" if rel == Path(".") else rel.as_posix() + "/"
         out.extend(prefix + name for name in [*dirnames, *filenames])
-    return sorted(out)
+    # Ordre de l'arborescence : le contenu d'un dossier suit le dossier (« a », « a/x », « a b »)
+    return sorted(out, key=lambda p: p.split("/"))
 
 
 def detect_type(files: list[str]) -> ImageType:

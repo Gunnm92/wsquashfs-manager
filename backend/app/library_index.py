@@ -53,7 +53,7 @@ def find_image(settings: Settings, image_id: str) -> ImageInfo:
 
 def require_image(info: ImageInfo, detail: str = DOSSIER_RECONSTRUCTION) -> ImageInfo:
     """L'entrée est une image `.wsquashfs` : 409 pour un dossier de jeu, qui n'a rien à
-    reconstruire (son autorun se règle par la surcharge)."""
+    reconstruire (son autorun.cmd s'écrit directement)."""
     if info.kind == "folder":
         raise HTTPException(status_code=409, detail=detail)
     return info

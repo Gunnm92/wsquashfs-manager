@@ -255,6 +255,10 @@
             <button type="button" data-atab="raw" title="Texte brut" aria-label="Texte brut"><svg class="ico sm"><use href="#i-code"/></svg></button>
           </div>
         </div>
+        <div class="autosave" id="a-auto-row" hidden>
+          <p id="a-auto" role="status"></p>
+          <button type="button" class="btn secondary sm" id="a-done">Terminer</button>
+        </div>
         <div data-apane="form">
           <div class="kv-list" id="a-form"></div>
           <button type="button" class="addkey" id="a-pick"><svg class="ico sm"><use href="#i-plus"/></svg><span>Ajouter une clé</span></button>
@@ -273,7 +277,7 @@
           <button type="button" class="roundbtn" id="a-cancel" title="Annuler les modifications et quitter la modification" aria-label="Annuler les modifications et quitter la modification"><svg class="ico"><use href="#i-undo"/></svg></button>
           <button type="button" class="roundbtn" id="a-kb" title="Mémoriser ces réglages pour ce jeu : appliqués aux prochaines propositions" aria-label="Mémoriser pour ce jeu"><svg class="ico"><use href="#i-bookmark"/></svg></button>
         </div>
-        <div class="choose">
+        <div class="choose" id="a-choose">
           <div class="choose-head"><p>Comment appliquer la modification ?</p><button type="button" class="when" id="a-when"></button></div>
           <button type="button" class="choice" id="a-override" title="Appliquer tout de suite : écrit &lt;jeu&gt;.wsquashfs.autorun à côté de l'image, effet au prochain lancement (ignoré par Batocera)">
             <svg class="ico" style="color:var(--warn)"><use href="#i-zap"/></svg>

@@ -116,6 +116,13 @@ aside.panel { position: sticky; top: calc(var(--top-h) + 19px); z-index: 25; max
 /* Lancement : modification, choix Surcharge ou Reconstruire */
 .edit-tools { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
 .choose { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 14px; border-radius: var(--radius-lg); background: var(--s2); animation: expand var(--dur-base) var(--ease-out); }
+.choose[hidden], .autosave[hidden] { display: none; }
+/* Dossier de jeu : enregistrement automatique, état au lieu du choix */
+.autosave { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--s2); }
+.autosave p { flex: 1; display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; color: var(--muted); }
+.autosave p .ico { flex: none; }
+.autosave p:has(.ok) { color: var(--accent2-400); }
+.autosave p:has(.err) { color: var(--err); }
 .choose-head { display: flex; align-items: center; gap: 8px; }
 .choose-head p { flex: 1; margin: 0; font-size: 12.5px; color: var(--muted); }
 .choice { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; text-align: left; border: 1.5px solid var(--line2);

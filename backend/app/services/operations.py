@@ -161,6 +161,33 @@ def write_override(settings: Settings, image: Path, wanted: Autorun) -> list[str
     return [line.split("=", 1)[0] for line in over.lines]
 
 
+def write_folder_autorun(folder: Path, wanted: Autorun, encoding: str, base_sha: str | None,
+                         drop_override: bool = False) -> tuple[bool, str]:
+    """Écrit `autorun.cmd` dans un dossier de jeu (`*.pc`) ou de travail (`*.wine`) :
+    (écrit, empreinte du contenu). Refusé sans CMD, ou si le fichier n'est plus celui de
+    `base_sha` (None : il n'y en avait pas). `drop_override` : `wanted` contient déjà la
+    surcharge posée à côté du dossier, supprimée une fois l'autorun écrit."""
+    if not wanted.get("CMD"):
+        raise ManagerError("autorun sans CMD")
+    try:
+        data = wanted.encode(encoding)
+    except UnicodeEncodeError:
+        data = wanted.encode("utf-8")
+    current = scan.folder_autorun_path(folder)
+    try:
+        old = current.read_bytes() if current else None
+        if autorun_sha(old) != base_sha:
+            raise ManagerError("autorun.cmd modifié entre-temps : recharger le dossier")
+        if old != data:
+            mode = current.stat().st_mode & 0o777 if current else 0o644
+            write_atomic(current or folder / "autorun.cmd", data, mode=mode)
+        if drop_override:
+            override_path(folder).unlink(missing_ok=True)
+    except OSError as exc:
+        raise ManagerError(f"écriture impossible : {exc}") from exc
+    return old != data, hashlib.sha256(data).hexdigest()
+
+
 def commit_params(settings: Settings, image: Path) -> dict | None:
     """Paramètres d'une tâche « autorun » qui inscrit la surcharge dans
     l'image puis la supprime ; None s'il n'y a pas de surcharge."""

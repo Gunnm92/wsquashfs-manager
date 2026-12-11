@@ -11,6 +11,7 @@ from app import deps, library_index, main
 from app.config import Settings
 from app.services import saves_status
 from app.services import scan
+from app.services.tasks import TaskQueue
 
 AUTORUN = b"REM jeu\r\nCMD=Jeu.exe\r\nDIR=bin\r\n"
 
@@ -74,22 +75,65 @@ def test_wine_folder_is_not_a_game(client):
     assert all(not game_id.endswith(".wine") for game_id in library)
 
 
-def test_override_written_next_to_folder(client, roms):
-    body = _edit(["CMD=Jeu.exe", "DIR=bin", "HIDRAW=1"])
-    response = client.put("/api/image/override", params={"id": "win/Jeu.pc"}, json=body)
-    assert response.status_code == 200, response.text
-    assert (roms / "Jeu.pc.autorun").read_bytes() == b"HIDRAW=1\r\n"
-    assert response.json()["image"]["kind"] == "folder"
-    assert response.json()["image"]["override"] == ["HIDRAW"]
-    assert _by_id(client)["win/Jeu.pc"]["hidraw"] is True
+def _save(client, text, **extra):
+    sha = client.get("/api/image/autorun", params={"id": "win/Jeu.pc"}).json()["sha"]
+    return client.put("/api/folders/autorun", params={"id": "win/Jeu.pc"},
+                      json={"text": text, "base_sha": sha, **extra})
 
 
-def test_override_changes_effective_command(client, roms):
-    client.put("/api/image/override", params={"id": "win/Jeu.pc"},
-               json=_edit(["CMD=Autre.exe", "DIR=bin"]))
-    assert (roms / "Jeu.pc.autorun").read_bytes() == b"CMD=Autre.exe\r\n"
-    assert _by_id(client)["win/Jeu.pc"]["cmd"] == "Autre.exe"
-    assert not (roms / "Jeu.pc" / "Jeu.pc.autorun").exists()
+def test_autorun_saved_in_the_folder_without_override(client, roms):
+    r = _save(client, "REM jeu\nCMD=Autre.exe\nDIR=bin\nHIDRAW=1\n")
+    assert r.status_code == 200, r.text
+    assert (roms / "Jeu.pc" / "autorun.cmd").read_bytes() == b"REM jeu\r\nCMD=Autre.exe\r\nDIR=bin\r\nHIDRAW=1\r\n"
+    assert not (roms / "Jeu.pc.autorun").exists()
+    game = _by_id(client)["win/Jeu.pc"]
+    assert (game["cmd"], game["hidraw"], game["override"]) == ("Autre.exe", True, [])
+
+
+def test_autorun_saves_chain_with_the_returned_sha(client, roms):
+    sha = _save(client, "CMD=Jeu.exe\n").json()["sha"]
+    r = client.put("/api/folders/autorun", params={"id": "win/Jeu.pc"},
+                   json={"text": "CMD=Jeu.exe\nLANG=fr_FR\n", "base_sha": sha})
+    assert r.status_code == 200 and r.json()["sha"] != sha
+
+
+def test_existing_override_is_absorbed(client, roms):
+    (roms / "Jeu.pc.autorun").write_bytes(b"HIDRAW=1\r\n")
+    assert _by_id(client)["win/Jeu.pc"]["override"] == ["HIDRAW"]
+    # Refus (sans CMD) : la surcharge reste
+    assert _save(client, "DIR=bin\n", drop_override=True).status_code == 422
+    assert (roms / "Jeu.pc.autorun").exists()
+    text = client.get("/api/image/autorun", params={"id": "win/Jeu.pc"}).json()["effective"]
+    assert _save(client, text, drop_override=True).status_code == 200
+    assert not (roms / "Jeu.pc.autorun").exists()
+    assert (roms / "Jeu.pc" / "autorun.cmd").read_bytes() == AUTORUN + b"HIDRAW=1\r\n"
+
+
+def test_override_route_refused_for_a_folder(client, roms):
+    r = client.put("/api/image/override", params={"id": "win/Jeu.pc"}, json=_edit(["CMD=x.exe"]))
+    assert r.status_code == 409
+    assert not (roms / "Jeu.pc.autorun").exists()
+
+
+@pytest.mark.parametrize("target", ["image", "override"])
+def test_mass_autorun_writes_in_the_folder(client, roms, target):
+    (roms / "Jeu.pc.autorun").write_bytes(b"LANG=fr_FR\r\n")
+    body = {"ids": ["win/Jeu.pc", "win/Autre.pc"], "target": target,
+            "ops": [{"op": "set", "key": "HIDRAW", "value": "1"}]}
+    preview = client.post("/api/mass/autorun/preview", json=body).json()
+    assert preview["ready"] == 1 and preview["space"] == []
+    r = client.post("/api/mass/autorun", json=body).json()
+    assert r["folders"] == ["win/Jeu.pc"] and r["tasks"] == []
+    assert r["skipped"] == [{"id": "win/Autre.pc", "reason": "autorun sans CMD"}]
+    assert (roms / "Jeu.pc" / "autorun.cmd").read_bytes() == AUTORUN + b"LANG=fr_FR\r\nHIDRAW=1\r\n"
+    assert not (roms / "Jeu.pc.autorun").exists()
+
+
+def test_mass_commit_writes_the_override_in_the_folder(client, roms):
+    (roms / "Jeu.pc.autorun").write_bytes(b"HIDRAW=1\r\n")
+    r = client.post("/api/mass/override/commit", json={"ids": ["win/Jeu.pc"]}).json()
+    assert r == {"tasks": [], "folders": ["win/Jeu.pc"], "skipped": []}
+    assert b"HIDRAW=1" in (roms / "Jeu.pc" / "autorun.cmd").read_bytes()
 
 
 def test_autorun_read_comes_from_folder(client):
@@ -112,8 +156,22 @@ def test_folder_rebuild_routes_refused_with_409(client):
     assert client.post("/api/image/relink", params={"id": "win/Jeu.pc"}, json={}).json()["detail"] == detail
 
 
-def test_folder_files_route_refused(client):
-    assert client.get("/api/image/files", params={"id": "win/Jeu.pc"}).status_code == 409
+def test_folder_files_listed(client, roms):
+    (roms / "Jeu.pc" / "bin data").mkdir()
+    r = client.get("/api/image/files", params={"id": "win/Jeu.pc"}).json()
+    assert r["files"] == ["autorun.cmd", "bin", "bin/Jeu.exe", "bin data"]
+    r = client.get("/api/image/files", params={"id": "win/Jeu.pc", "q": "jeu.EXE"}).json()
+    assert r["files"] == ["bin/Jeu.exe"] and r["total"] == 4
+
+
+def test_folder_journal_has_its_trials_and_packs(client, monkeypatch, tmp_path):
+    queue = TaskQueue(tmp_path / "state" / "tasks.json", deps.queue.handlers)
+    monkeypatch.setattr(deps, "queue", queue)
+    queue.submit("trial", "win/Jeu.pc", None, {})
+    queue.submit("pack", "win/Jeu", None, {})
+    queue.submit("verify", "win/Avec", None, {})
+    kinds = {t["kind"] for t in client.get("/api/tasks", params={"image": "win/Jeu.pc"}).json()}
+    assert kinds == {"trial", "pack"}
 
 
 def test_saves_route_accepts_folder(client, monkeypatch):

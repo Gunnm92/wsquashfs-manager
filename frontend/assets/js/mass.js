@@ -111,18 +111,20 @@ export function init() {
         if (item.error) head.append(badge(item.error, "err"));
         else if (!item.changed) head.append(badge("inchangé"));
         else if (item.blocked) head.append(badge(item.blocked, "warn"));
-        else head.append(badge($("m-target").value === "override" ? "surcharge" : "à reconstruire", "ok"));
+        else head.append(badge(item.folder ? "autorun.cmd du dossier" : $("m-target").value === "override" ? "surcharge" : "à reconstruire", "ok"));
         const node = el("div", { className: "preview-item" }, head);
         if (item.changed) node.append(lineDiff(item.before, item.after));
         if (item.issues?.length) node.append(el("ul", { className: "issues" }, ...item.issues.map((x) => el("li", { textContent: x.message }))));
         return node;
       });
       const overrideMode = $("m-target").value === "override";
+      const folders = data.items.filter((i) => i.folder && i.changed && !i.blocked && !i.error).length, images = data.ready - folders;
       $("m-result").replaceChildren(el("h3", { textContent: overrideMode
-        ? `${data.ready} surcharge(s) à écrire — effet au prochain lancement, sans reconstruction`
-        : `${data.ready} image(s) à reconstruire` }), ...spaceNotices(data.space), ...items);
+        ? `${images} surcharge(s) à écrire — effet au prochain lancement, sans reconstruction`
+        : `${images} image(s) à reconstruire` }),
+        ...(folders ? [el("p", { className: "muted", textContent: `${folders} dossier(s) de jeu : autorun.cmd modifié tout de suite, sans surcharge ni reconstruction.` })] : []), ...spaceNotices(data.space), ...items);
       $("m-run").disabled = data.ready === 0;
-      $("m-run").textContent = `Lancer ${data.ready} ${overrideMode ? "surcharge(s)" : "reconstruction(s)"}`;
+      $("m-run").textContent = folders ? `Appliquer à ${data.ready} jeu(x)` : `Lancer ${data.ready} ${overrideMode ? "surcharge(s)" : "reconstruction(s)"}`;
     } catch (error) {
       $("m-result").replaceChildren(notice("err", error.message));
     }
@@ -131,11 +133,12 @@ export function init() {
     try {
       const data = await api("/api/mass/autorun", { method: "POST", body: massBody() });
       const skipped = data.skipped.map((s) => el("li", { textContent: `${s.id} : ${s.reason}` }));
+      const inFolders = data.folders?.length ? ` ${data.folders.length} autorun.cmd de dossier modifié(s).` : "";
       const done = data.overrides ? `${data.overrides.length} surcharge(s) écrite(s) : effet au prochain lancement.` : `${data.tasks.length} tâche(s) créée(s).`;
-      if (data.overrides) loadLibrary();
-      $("m-result").replaceChildren(notice("ok", done, "check"), ...(skipped.length ? [el("ul", { className: "issues" }, ...skipped)] : []));
+      if (data.overrides || inFolders) loadLibrary();
+      $("m-result").replaceChildren(notice("ok", done + inFolders, "check"), ...(skipped.length ? [el("ul", { className: "issues" }, ...skipped)] : []));
       $("m-run").disabled = true;
-      if (!data.overrides) queued();
+      if (data.tasks.length) queued();
     } catch (error) {
       $("m-result").replaceChildren(notice("err", error.message));
     }

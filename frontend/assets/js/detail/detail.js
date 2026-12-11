@@ -5,7 +5,7 @@ import { api } from "../api.js";
 import { showArt } from "../art.js";
 import { detailPanel, markCurrent as markCurrentRow } from "../collection.js";
 import { $, cap, el, icon, setUnavailable, size, state, storage, toast, when } from "../core.js";
-import { loadAutorun, syncForm } from "./autorun.js";
+import { loadAutorun, paintAutoSave, saveFolder, syncForm } from "./autorun.js";
 import { loadFiles, renderHistory } from "./files.js";
 import { loadUpdateDefaults } from "./version.js";
 import { placeInd } from "../header.js";
@@ -42,6 +42,7 @@ export async function openDetail(id) {
   if (!dropFolder()) return;                  // un seul panneau à la fois : le dossier ouvert se ferme
   state.tab = null;
   state.autorunEdit = false;
+  state.autorun = null;                       // celui de la fiche précédente : jamais enregistré dans celle-ci
   state.current = state.byId.get(id);
   delete $("u-anchor").dataset.edited;
   $("u-source").value = ""; $("u-version").value = "";
@@ -94,25 +95,23 @@ export function renderDetailHeader() {
   if (state.tab === "saves") paintSaves();
 }
 
-// Dossier de jeu (`*.pc`) : pas d'image. Ni fichiers, ni journal, ni nouvelle version, ni
-// vérification, ni reconstruction, ni analyse des runners : seuls restent l'aperçu, l'illustration
-// (écrite dans le dossier), les sauvegardes, la surcharge de l'autorun et l'essai.
+// Dossier de jeu (`*.pc`) : pas d'image, donc ni nouvelle version, ni vérification, ni reconstruction,
+// ni analyse des runners. L'illustration et l'autorun sont écrits directement dans le dossier.
 export const isDossier = (i = state.current) => i?.kind === "folder";
 
 function paintKind(i) {
   const dossier = isDossier(i);
-  for (const tab of ["files", "journal"]) $("d-tabs").querySelector(`[data-tab="${tab}"]`).hidden = dossier;
   $("d-verify").hidden = dossier;
   // Refusé par le serveur pendant la compression (routes/folders.py) : la raison est dite avant le clic
   setUnavailable($("d-cover-menu"), dossier && folderOf(i.id)?.task
     ? "Compression en file ou en cours : changer l'illustration la ferait échouer" : "");
   $("d-links").closest(".box").hidden = dossier;
-  for (const id of ["a-save", "a-check", "a-propose"]) $(id).hidden = dossier;
+  for (const id of ["a-check", "a-propose"]) $(id).hidden = dossier;
 }
 
 // En-tête : une ligne d'état (Prêt · Prefix · version · taille) au lieu de pastilles
 function paintStatusLine(i) {
-  const [label, cls] = (i.override || []).length && i.state === "ok" ? ["Surcharge à inscrire", "st warn"]
+  const [label, cls] = (i.override || []).length && i.state === "ok" ? [isDossier(i) ? "Surcharge à reporter" : "Surcharge à inscrire", "st warn"]
     : LINE_STATE[i.state] || [STATES[i.state]?.[0] || i.state, "st idle"];
   const sep = () => el("span", { className: "sep", textContent: "·" });
   $("d-status").replaceChildren(
@@ -186,8 +185,8 @@ function paintApercu() {
   else hiddenFields.push("Extras");
   if (i.attach) launchRows.push(row("Commande pendant le jeu", i.attach, { mono: true }));
   else hiddenFields.push("Commande pendant le jeu");
-  if (override.length) launchRows.push(row("Surcharge", `${override.join(", ")} (à inscrire)`, { action: link("Lancement", () => showTab("autorun")) }));
-  else hiddenFields.push("Surcharge");
+  if (override.length) launchRows.push(row("Surcharge", `${override.join(", ")} (à ${isDossier(i) ? "reporter" : "inscrire"})`, { action: link("Lancement", () => showTab("autorun")) }));
+  else if (!isDossier(i)) hiddenFields.push("Surcharge");
 
   const versionText = i.version ? i.version.replace(/^v/i, "") : "sans version";
   const dossier = isDossier(i);
@@ -264,8 +263,11 @@ function enterEdit(kind) {
   markDirty();
 }
 
+let editStart = "";       // autorun à l'ouverture de la modification (dossier : « Rétablir »)
+
 // Mode modification du lancement : l'éditeur remplace la lecture
 export function setAutorunEdit(on) {
+  if (on) { editStart = $("a-editor").value; paintAutoSave(); }
   state.autorunEdit = on;
   $("a-edit").hidden = on;
   $("a-edit-box").hidden = !on;
@@ -291,6 +293,8 @@ export function markDirty() { $("tab-dirty").hidden = !isDirty(); }
 // force : après une écriture réussie, rien à confirmer ni à restaurer.
 export function leaveEdit(force = false) {
   if (!EDIT_TABS.has(state.tab)) return true;
+  // Dossier de jeu : rien à abandonner, la dernière modification est écrite en partant (sauf sans CMD : refusée)
+  if (!force && state.tab === "autorun" && isDossier() && isDirty() && /^CMD=./m.test($("a-editor").value)) { saveFolder(); force = true; }
   if (!force && isDirty() && !confirm("Abandonner les modifications non enregistrées ?")) return false;
   if (state.tab === "autorun" && state.autorunEdit) {
     if (!force) { $("a-editor").value = state.baseline; state.pendingKeys.clear(); }
@@ -318,6 +322,12 @@ export function init() {
   });
   $("a-edit").onclick = () => setAutorunEdit(true);
   $("a-cancel").onclick = () => {
+    if (isDossier()) {
+      if ($("a-editor").value === editStart) return;
+      $("a-editor").value = editStart; state.pendingKeys.clear();
+      syncForm();
+      return;
+    }
     if (isDirty() && !confirm("Abandonner les modifications non enregistrées ?")) return;
     $("a-editor").value = state.baseline; state.pendingKeys.clear();
     $("a-issues").replaceChildren(); $("a-result").replaceChildren(); $("a-proposal").replaceChildren();

@@ -414,7 +414,10 @@ PAC-MAN, `-Shipping` de Horizon Chase), pour la future base de connaissances.
 Un dossier `<jeu>.pc` est un jeu à part entière, lancé en direct (overlay en
 lecture seule), sans image. Il apparaît dans la vue Images (badge « dossier »,
 filtre Type) avec sa fiche, ses sauvegardes sous la clé `<jeu>` (comme l'image) et
-sa surcharge d'autorun dans `<jeu>.pc.autorun`, à côté du dossier. Reconstruction,
+son `autorun.cmd`, modifié directement dans le dossier (enregistrement automatique
+depuis la fiche, `PUT /api/folders/autorun`). Il n'a pas de surcharge : un
+`<jeu>.pc.autorun` déjà présent est reporté dans l'`autorun.cmd` à la première
+modification, puis supprimé. Reconstruction,
 mise à jour de version, ancienne version (.old) et installation sur un client
 ne s'appliquent qu'aux images : elles répondent 409. Les dossiers `*.wine` (prefix
 intégré) restent dans la vue Dossiers, atelier d'empaquetage, et ne sont pas des jeux.

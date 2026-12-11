@@ -5,6 +5,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-018 — 2026-12-11
+**What:** Fiche d'un dossier de jeu : autorun.cmd enregistré tout seul à chaque modification, onglets Fichiers et Journal affichés.
+**Decisions:** Plus de surcharge pour un dossier (route refusée) ; une surcharge existante est reportée dans l'autorun.cmd. Un autorun sans CMD n'est jamais écrit. Les actions en masse écrivent aussi dans le dossier.
+
+---
+
 ## TASK-017 — 2026-12-10
 **What:** Clés FPS_LIMIT, DXVK_HUD, GXVK et WAYLAND dans les formulaires et l'aide ; ENV= découpé hors guillemets, comme le lanceur.
 **Outcome:** Contrat de l'agent recopié du lanceur (oublié au lot précédent).
