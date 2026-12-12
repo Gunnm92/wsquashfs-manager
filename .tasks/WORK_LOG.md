@@ -7,7 +7,7 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ```markdown
 ## TASK-021 — 2026-12-12
 **What:** Finitions des archives : échéances retirées quand les sauvegardes ont disparu, règle de nom du lanceur partout (serveur et interface via `image`), version gardée dans le dialogue, suppression d'archive par un dialogue du manager, tests de course réels.
-**Decisions:** Plus de rapprochement approximatif pour décider d'un archivage (seulement pour ranger par plateforme) ; une image `Jeu.pc.wsquashfs` compte pour `Jeu`.
+**Decisions:** Rapprochement des noms gardé pour l'archivage (une image renommée garde le fil ; le lanceur, lui, suit le nom exact) ; le serveur seul décide (`image`), l'interface le reprend ; une image `Jeu.pc.wsquashfs` compte pour `Jeu`.
 **Outcome:** 957 tests verts.
 
 ---

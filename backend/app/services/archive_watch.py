@@ -112,18 +112,22 @@ def roms_readable(settings: Settings) -> bool:
 
 def observe(settings: Settings, images: list) -> None:
     """Relecture de la bibliothèque : échéances posées, annulées, archives restaurées."""
-    from .saves_status import _systems_scan  # import ici : saves_status importe ce module
+    from .saves_status import (  # import ici : saves_status importe ce module
+        _loose_name,
+        _systems_scan,
+    )
 
     with _lock:
         if not _ctx or settings.mode != "connecte" or not roms_readable(settings):
             return
         # Images de la bibliothèque, plus ce que voit has_image (jeux PC de tous les dossiers roms),
-        # selon la règle de nom du lanceur : elle décide de l'échéance, de l'archivage et de la
-        # restauration
+        # par nom exact ou rapproché, comme has_image : la même règle décide de l'échéance, de
+        # l'archivage et de la restauration
         names = {game_name(Path(info.path).name) for info in images} | _systems_scan(settings, ttl=0)["pc"]
+        loose = {_loose_name(n) for n in names}
 
         def present(game: str) -> bool:
-            return game in names
+            return game in names or _loose_name(game) in loose
 
         data = _load(settings)
         before = dict(data)

@@ -108,7 +108,7 @@ def label_of(game: str, listings: list[dict | None]) -> str:
 
 
 _SYSTEM_EXTS = (".wsquashfs", ".squashfs")
-_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set()}
+_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set(), "pc_loose": set()}
 _systems_lock = threading.Lock()
 
 
@@ -136,10 +136,12 @@ def system_of(settings: Settings, game: str) -> str:
 
 
 def has_image(settings: Settings, game: str, ttl: float = 0) -> bool:
-    """Le jeu PC a une image `.wsquashfs` ou un dossier `.pc` dans la bibliothèque, selon la règle de
-    nom du lanceur (saves.game_name : nom exact, suffixe sans casse) ; un `.squashfs` est une image
-    Batocera (arcade), pas un jeu du lanceur. Par défaut relu sur le disque : décide d'un archivage."""
-    return game in _systems_scan(settings, ttl=ttl)["pc"]
+    """Le jeu PC a une image `.wsquashfs` ou un dossier `.pc` dans la bibliothèque (nom tiré par
+    saves.game_name), par nom exact ou rapproché (_loose_name : une image renommée garde le fil de
+    ses sauvegardes) ; un `.squashfs` est une image Batocera (arcade), pas un jeu du lanceur. Par
+    défaut relu sur le disque : décide d'un archivage, prudemment (au moindre doute, pas d'archive)."""
+    found = _systems_scan(settings, ttl=ttl)
+    return game in found["pc"] or _loose_name(game) in found["pc_loose"]
 
 
 def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
@@ -176,7 +178,8 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
                 continue
             for system_dir in systems:
                 scan_dir(system_dir.path, system_dir.name)
-        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose, pc=pc)
+        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose,
+                     pc=pc, pc_loose={_loose_name(n) for n in pc})
         return cache
 
 

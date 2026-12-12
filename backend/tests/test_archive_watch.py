@@ -309,19 +309,17 @@ def test_due_drops_the_deadline_of_a_game_gone_from_the_reserve(settings, watch,
     assert deadlines(settings) == {} and watch == []
 
 
-def test_image_name_follows_the_launcher_rule(settings):
+def test_image_with_a_close_name_counts(settings):
     win = Path(settings.roms_dirs[0]) / "win"
-    (win / f"{GAME} (2025).wsquashfs").write_bytes(b"img")      # autre nom : autres sauvegardes
     assert not saves_status.has_image(settings, GAME)
-    (win / f"{GAME}.WSQUASHFS").write_bytes(b"img")              # suffixe sans casse, comme game_name
+    (win / f"{GAME} (2025).wsquashfs").write_bytes(b"img")      # nom rapproché : image renommée
     assert saves_status.has_image(settings, GAME)
 
 
-def test_observe_follows_the_launcher_rule(settings, watch):
+def test_observe_keeps_a_game_whose_image_has_a_close_name(settings, watch):
     put_version(settings, GAME, gz("v1"))
-    (Path(settings.roms_dirs[0]) / "win" / f"{GAME} (2025).wsquashfs").write_bytes(b"img")
-    archive_watch.observe(settings, [])
-    assert GAME in deadlines(settings)
+    archive_watch.observe(settings, [image(f"{GAME} [PAL]")])
+    assert deadlines(settings) == {}
 
 
 def test_library_image_named_like_a_pc_folder_counts(settings, watch):

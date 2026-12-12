@@ -148,9 +148,10 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
   avant chaque remplacement, l'ancienne version devient
   `AAAAMMJJ-HHMMSS.tar.gz` (3 gardées). Écritures atomiques (durable.py).
 - **Archives** (`services/saves_archive.py`, `services/archive_watch.py`) : un
-  jeu PC dont l'image (ou le dossier `.pc`) a quitté la bibliothèque — selon la
-  règle de nom du lanceur (`game_name` : nom exact, un `.squashfs` Batocera ne
-  compte pas ; `image` dans l'état des sauvegardes) — garde une
+  jeu PC dont l'image (ou le dossier `.pc`) a quitté la bibliothèque — nom
+  exact ou rapproché (sans casse, ponctuation ni parenthèses : une image
+  renommée retient l'archivage), un `.squashfs` Batocera ne compte pas ;
+  `image` dans l'état des sauvegardes, repris par l'interface — garde une
   seule copie dans `<réserve>/.archives/<jeu>/` (`archive.tar.gz`,
   `archive.json` : date, origine `automatique`/`manuel`, clients où
   l'effacement reste à faire). Tout le reste est effacé : copies des clients
