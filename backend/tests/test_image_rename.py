@@ -597,6 +597,8 @@ def rsetup(settings, tmp_path, monkeypatch, host=None, replies=(None,), version:
     info = img(tmp_path, folder=folder)
     calls: list = []
     quiet(monkeypatch)
+    monkeypatch.setattr(scan, "library_scanned", lambda s: True)       # changement de contexte : analyse faite
+    monkeypatch.setattr(scan, "library_keys", lambda s: set())
     monkeypatch.setattr(library_index, "find_image", lambda s, image_id: info)
     monkeypatch.setattr(library_index, "refresh_library", lambda s, force: calls.append("refresh") or [])
     real_files, real_context = image_rename.rename_files, image_rename.move_context
@@ -620,7 +622,7 @@ def test_run_rename_order(settings, tmp_path, monkeypatch):
     assert image_rename.pending_for(settings, "m3") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
     out = task.params["result"]
     assert out["files"] == [{"from": f"{GAME}.wsquashfs", "to": "Jeu Nouveau.wsquashfs"}]
-    assert out["moved"] is False
+    assert out["moved"] is True                              # nom différent : contexte « jeunouveau »
     assert [r["id"] for r in out["results"]] == ["m1", "m3"] and all(r["ok"] for r in out["results"])
     assert "Jeu Nouveau" in result
 
@@ -698,5 +700,70 @@ def test_run_rename_autonome_renames_without_clients(settings, tmp_path, monkeyp
     task = rtask(info, installed=("m1",), offline=("m3",))
     image_rename.run_rename(settings, task, None)
     assert (tmp_path / "roms" / "win" / "Jeu Nouveau.wsquashfs").is_file()
-    assert host.calls == [] and image_rename.pending_for(settings, "m3") == []
-    assert task.params["result"]["results"] == []
+    assert host.calls == []                                   # mode autonome : aucun client joint
+    assert image_rename.pending_for(settings, "m1") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
+    assert image_rename.pending_for(settings, "m3") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
+    rows = task.params["result"]["results"]
+    assert [r["id"] for r in rows] == ["m1", "m3"] and all("à son retour" in r["message"] for r in rows)
+
+
+def test_run_rename_refresh_failure_still_notifies_clients(settings, tmp_path, monkeypatch, caplog):
+    from app import library_index
+    info, _calls, host = rsetup(settings, tmp_path, monkeypatch)
+
+    def broken(s, force):
+        raise RuntimeError("relecture en échec")
+    monkeypatch.setattr(library_index, "refresh_library", broken)
+    task = rtask(info, installed=("m1",), offline=("m3",))
+    with caplog.at_level(logging.ERROR):
+        image_rename.run_rename(settings, task, None)          # la tâche ne lève pas
+    assert host.calls == [(GAME, "Jeu Nouveau", False)]        # clients prévenus malgré la relecture
+    assert image_rename.pending_for(settings, "m3") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
+    assert "relecture en échec" in caplog.text
+
+
+def test_run_rename_uses_runtime_keys_and_kind(settings, tmp_path, monkeypatch):
+    """Clés et nature (dossier) relues au lancement : les paramètres de la demande peuvent être périmés."""
+    info, _calls, host = rsetup(settings, tmp_path, monkeypatch, folder=True)
+    seen = []
+    real_context = image_rename.move_context
+    monkeypatch.setattr(image_rename, "move_context",
+                        lambda s, fk, tk, old, new: seen.append((fk, tk)) or real_context(s, fk, tk, old, new))
+    task = rtask(info, installed=("m1",), offline=())
+    task.params.update(from_key="PERIMEE", to_key="PERIMEE", folder=False)
+    image_rename.run_rename(settings, task, None)
+    assert seen == [(KEY, "jeunouveau")]                       # clés relues, pas celles de la demande
+    assert host.calls == [(GAME, "Jeu Nouveau", True)]         # dossier .pc relu
+    assert task.params["result"]["moved"] is True
+
+
+def test_run_rename_result_carries_new_id(settings, tmp_path, monkeypatch):
+    info, _calls, _host = rsetup(settings, tmp_path, monkeypatch)
+    task = rtask(info, installed=(), offline=())
+    image_rename.run_rename(settings, task, None)
+    assert task.params["result"]["id"] == "win/Jeu Nouveau"
+    info2, _, _ = rsetup(settings, tmp_path / "f", monkeypatch, folder=True)
+    task2 = rtask(info2, installed=(), offline=())
+    image_rename.run_rename(settings, task2, None)
+    assert task2.params["result"]["id"] == "win/Jeu Nouveau.pc"
+
+
+def test_run_rename_context_error_and_stuck_files_are_reported(settings, tmp_path, monkeypatch):
+    from app.services.errors import ManagerError
+    info, _calls, host = rsetup(settings, tmp_path, monkeypatch)
+    real_move = image_rename._move
+    seen: list = []
+
+    def move_once(src, dst):                                   # l'aller passe, le retour échoue
+        seen.append(src)
+        if len(seen) > 1:
+            raise OSError("disque")
+        real_move(src, dst)
+    monkeypatch.setattr(image_rename, "_move", move_once)
+
+    def failing_context(*args):
+        raise ManagerError("déplacement du contexte impossible")
+    monkeypatch.setattr(image_rename, "move_context", failing_context)
+    with pytest.raises(ManagerError, match="fichiers non remis en place"):
+        image_rename.run_rename(settings, rtask(info), None)
+    assert host.calls == []

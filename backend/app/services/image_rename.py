@@ -448,45 +448,58 @@ def _rename_client(settings: Settings, machine_id: str, name: str, new_name: str
 
 def run_rename(settings: Settings, task, job) -> str:
     """Tâche « rename » : params {name, new_name, folder, from_key, to_key, installed (clients où le jeu
-    est installé), offline (clients hors ligne)}. Refus revérifié sans interroger les clients, puis
-    fichiers renommés, contexte déplacé (les fichiers reviennent si cela échoue), bibliothèque relue,
-    renommage sur les clients (injoignable : à son retour). En mode autonome, pas de client.
-    Résultat dans params.result."""
+    est installé), offline (clients hors ligne)}. Refus et clés relus au lancement, sans interroger les
+    clients ; puis fichiers renommés, contexte déplacé (les fichiers reviennent si cela échoue),
+    bibliothèque relue (une erreur n'arrête pas la suite), renommage sur les clients (injoignable, ou
+    mode autonome : à leur retour). Résultat dans params.result, avec le nouvel identifiant de l'image."""
     from .. import library_index
+    from . import scan
 
     p = task.params
-    name, new_name = str(p.get("name") or ""), str(p.get("new_name") or "")
-    from_key, to_key = str(p.get("from_key") or ""), str(p.get("to_key") or "")
-    folder = bool(p.get("folder"))
+    new_name = str(p.get("new_name") or "")
     info = library_index.find_image(settings, task.image)
-    reason = plan(settings, info, new_name, {"machines": []})["refusal"]
-    if reason:
-        raise ManagerError(reason)
+    current = plan(settings, info, new_name, {"machines": []})       # clés et nature relues maintenant
+    if current["refusal"]:
+        raise ManagerError(current["refusal"])
+    name, from_key, to_key, folder = info.name, current["from_key"], current["to_key"], current["folder"]
     pairs = rename_files(info, new_name)
     try:
         move_context(settings, from_key, to_key, name, new_name)
-    except ManagerError:
+    except ManagerError as exc:
+        stuck = []
         for src, dst in reversed(pairs):                  # le contexte n'a pas bougé : on remet les fichiers
             try:
                 _move(dst, src)
             except OSError:
                 log.error("renommage annulé : %s non remis en place", src)
+                stuck.append(src)
+        if stuck:
+            raise ManagerError(f"{exc} : fichiers non remis en place") from exc
         raise
-    library_index.refresh_library(settings, force=False)
+    try:
+        library_index.refresh_library(settings, force=False)
+    except Exception:                                     # le renommage est fait : les clients restent à prévenir
+        log.exception("bibliothèque non relue après le renommage de %s", name)
     installed = [str(i) for i in p.get("installed") or []]
     offline = [str(i) for i in p.get("offline") or []]
-    if settings.mode == "autonome":                       # pas de client à joindre
-        installed, offline = [], []
     rows: list[dict] = []
-    for machine_id in installed:
-        row = _rename_client(settings, machine_id, name, new_name, folder)
-        rows.append(row)
-        if job is not None:
-            job.log(f"{row['name']} : {row['message']}")
-    for machine_id in offline:
-        add_pending(settings, machine_id, name, new_name, folder)
-        label = _label(settings, machine_id)
-        rows.append({"id": machine_id, "name": label, "ok": True, "message": f"{label} : renommage à son retour"})
-    p["result"] = {"files": [{"from": src.name, "to": dst.name} for src, dst in pairs],
+    if settings.mode == "autonome":                       # pas de client à joindre : à leur retour
+        for machine_id in installed + offline:
+            add_pending(settings, machine_id, name, new_name, folder)
+            label = _label(settings, machine_id)
+            rows.append({"id": machine_id, "name": label, "ok": True, "message": f"{label} : renommage à son retour"})
+    else:
+        for machine_id in installed:
+            row = _rename_client(settings, machine_id, name, new_name, folder)
+            rows.append(row)
+            if job is not None:
+                job.log(f"{row['name']} : {row['message']}")
+        for machine_id in offline:
+            add_pending(settings, machine_id, name, new_name, folder)
+            label = _label(settings, machine_id)
+            rows.append({"id": machine_id, "name": label, "ok": True, "message": f"{label} : renommage à son retour"})
+    target = _target(info, new_name)
+    new_id = scan.folder_id(target, info.system) if folder else scan.image_id(target, info.system)
+    p["result"] = {"id": new_id, "files": [{"from": src.name, "to": dst.name} for src, dst in pairs],
                    "moved": from_key != to_key, "results": rows}
     return f"{name} renommé en {new_name} ({len(pairs)} fichier(s))"
