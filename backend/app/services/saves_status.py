@@ -20,7 +20,7 @@ from ..config import ICONS, Settings
 from . import activity, archive_watch, saves_archive
 from .clients import ensure_declared, machine_rows, manager_fingerprint, open_machine
 from .errors import ManagerError
-from .saves import DIR_PREFIX, SWITCH_PREFIX, dedupe, valid_game
+from .saves import DIR_PREFIX, SWITCH_PREFIX, dedupe, game_name, valid_game
 from .saves_store import (
     CURRENT,
     archives,
@@ -108,7 +108,7 @@ def label_of(game: str, listings: list[dict | None]) -> str:
 
 
 _SYSTEM_EXTS = (".wsquashfs", ".squashfs")
-_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set(), "pc_loose": set()}
+_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set()}
 _systems_lock = threading.Lock()
 
 
@@ -135,12 +135,11 @@ def system_of(settings: Settings, game: str) -> str:
     return next(iter(systems)) if len(systems) == 1 else ""
 
 
-def has_image(settings: Settings, game: str) -> bool:
-    """Le jeu PC a une image `.wsquashfs` ou un dossier `.pc` dans la bibliothèque, par nom exact ou
-    rapproché (un `.squashfs` est une image Batocera, arcade : pas un jeu du lanceur). Relu sur le
-    disque, sans cache : décide d'un archivage."""
-    found = _systems_scan(settings, ttl=0)
-    return game in found["pc"] or _loose_name(game) in found["pc_loose"]
+def has_image(settings: Settings, game: str, ttl: float = 0) -> bool:
+    """Le jeu PC a une image `.wsquashfs` ou un dossier `.pc` dans la bibliothèque, selon la règle de
+    nom du lanceur (saves.game_name : nom exact, suffixe sans casse) ; un `.squashfs` est une image
+    Batocera (arcade), pas un jeu du lanceur. Par défaut relu sur le disque : décide d'un archivage."""
+    return game in _systems_scan(settings, ttl=ttl)["pc"]
 
 
 def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
@@ -162,8 +161,9 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
                 names = [entry.name[: -len(ext)] for ext in _SYSTEM_EXTS if entry.name.endswith(ext)]
                 if entry.name.lower().endswith(".pc") and entry.is_dir(follow_symlinks=False):
                     names.append(entry.name[:-len(".pc")])      # dossier de jeu : même nom de jeu
-                if not entry.name.endswith(".squashfs"):
-                    pc.update(names)
+                if entry.name.lower().endswith(".wsquashfs") or (
+                        entry.name.lower().endswith(".pc") and entry.is_dir(follow_symlinks=False)):
+                    pc.add(game_name(entry.name))           # règle du lanceur, comme la vue Images
                 for name in names:
                     if name not in found or (system == "win" and found[name] != "win"):
                         found[name] = system
@@ -176,11 +176,11 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
                 continue
             for system_dir in systems:
                 scan_dir(system_dir.path, system_dir.name)
-        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose,
-                     pc=pc, pc_loose={_loose_name(n) for n in pc})
+        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose, pc=pc)
         return cache
 
 
+IMAGE_TTL = 15                      # secondes : présence des images pour l'état (l'archivage relit toujours)
 UNREACHABLE_TTL = 30                # secondes pendant lesquelles un client injoignable est sauté par status()
 _unreachable: dict[str, tuple[float, str]] = {}      # identifiant du client → (instant, message)
 _unreachable_lock = threading.Lock()
@@ -289,6 +289,8 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
         kind = kind_of(game)
         out.append({"game": game, "synced_at": synced_at, "label": label_of(game, [listing for listing, _, _, _ in fetched]),
                     "kind": kind, "system": system_of(settings, game) if kind == "jeu" else "",
+                    # image du jeu dans la bibliothèque (règle du lanceur) : l'interface s'en sert
+                    "image": kind == "jeu" and has_image(settings, game, ttl=IMAGE_TTL),
                     "reserve": _reserve_summary(settings, game), "machines": states,
                     "check": verdict["check"], "check_by": verdict["check_by"],
                     "conflict": any(state["conflict"] for state in states),

@@ -104,12 +104,13 @@ export const busy = () => Boolean(sv.op);
 const BUSY = "Une opération est déjà en cours";
 const NO_IMAGE = "Pas d'image dans la bibliothèque";
 
-// Archiver : seulement un jeu PC sans image, avec une copie sur le manager et sans conflit. Le serveur revérifie
+// Archiver : seulement un jeu PC sans image (g.image, du serveur), avec une copie sur le manager à jour et sans
+// conflit. Le serveur revérifie
 // tout, et refuse en plus un jeu installé sur un client (la raison s'affiche dans le résultat).
 export function archiveReason(g) {
   if (busy()) return BUSY;
   if (g.kind === "switch" || g.kind === "dossier") return "Seuls les jeux PC s'archivent";
-  if (imageIds().has(g.game)) return "Image présente dans la bibliothèque";
+  if (g.image) return "Image présente dans la bibliothèque";      // règle de nom du lanceur, vue par le serveur
   if (!g.reserve) return "Pas de copie sur le manager : l'y envoyer d'abord";
   if (g.conflicts?.length || g.machines.some((s) => s.action === "conflit")) return "En conflit : choisis la version à garder avec « Départager… »";
   const ahead = g.machines.find((s) => s.action === "remonter");

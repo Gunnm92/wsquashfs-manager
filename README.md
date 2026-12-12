@@ -148,7 +148,9 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
   avant chaque remplacement, l'ancienne version devient
   `AAAAMMJJ-HHMMSS.tar.gz` (3 gardées). Écritures atomiques (durable.py).
 - **Archives** (`services/saves_archive.py`, `services/archive_watch.py`) : un
-  jeu PC dont l'image (ou le dossier `.pc`) a quitté la bibliothèque garde une
+  jeu PC dont l'image (ou le dossier `.pc`) a quitté la bibliothèque — selon la
+  règle de nom du lanceur (`game_name` : nom exact, un `.squashfs` Batocera ne
+  compte pas ; `image` dans l'état des sauvegardes) — garde une
   seule copie dans `<réserve>/.archives/<jeu>/` (`archive.tar.gz`,
   `archive.json` : date, origine `automatique`/`manuel`, clients où
   l'effacement reste à faire). Tout le reste est effacé : copies des clients
@@ -161,7 +163,8 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
   Un client injoignable n'est effacé à son retour que si sa copie n'a pas
   changé depuis son dernier échange (sinon elle reste, « à faire »). **Automatique** 24 h après la disparition
   constatée par une lecture de la bibliothèque (délai mémorisé dans
-  `state_dir/archive-watch.json`, aucune boucle de surveillance ; jamais si le
+  `state_dir/archive-watch.json`, retiré si les sauvegardes du jeu ont été
+  supprimées entre-temps ; aucune boucle de surveillance ; jamais si le
   dossier roms est illisible ou vide, ni tant qu'un client ne répond pas ; le
   retour d'un client est vu par la synchro automatique et par l'onglet
   Sauvegardes). Pendant un archivage, la synchro automatique attend.
@@ -258,7 +261,7 @@ Routes (toutes sous `/api/saves/`) :
 | PUT | `machines/order` | `{"ids":[…]}` : tous les clients, une fois chacun, dans l'ordre du bandeau → `{ids}` ; 400 ordre incomplet ou doublon |
 | PATCH | `machines/{id}` | `{"icon":"linux"\|"steamos"\|"steambox"\|"batocera"\|null}` → `{id,icon,icon_set}` ; 400 icône ; 404 inconnue |
 | DELETE | `machines/{id}` | `{"removed":id}` ; 404 inconnue ; 422 `game-host` |
-| GET | `status[?id=<image>]` | `{machines:[{…,os,icon,icon_set}], games:[{game, reserve, check, check_by, machines:[{id,name,state,fingerprint,newest,size,message}]}]}` |
+| GET | `status[?id=<image>]` | `{machines:[{…,os,icon,icon_set}], games:[{game, image, reserve, check, check_by, machines:[{id,name,state,fingerprint,newest,size,message}]}]}` |
 | POST | `pull` | `{"source":id, "games":[…]}` ou `{"source":id, "all":true}` → `{"task":id}` |
 | POST | `push` | `{"source"?:id, "targets":[id…], "games":[…]}` ou `"all":true` → `{"task":id}` ; sans source : depuis le manager |
 | POST | `delete` | `{"games":[…], "machines":[id…], "manager":bool}` → `{"task":id}` ; 422 : jeu invalide ou en double, client en double, ni client ni manager ; 404 client inconnu |

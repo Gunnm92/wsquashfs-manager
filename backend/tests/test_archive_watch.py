@@ -289,3 +289,44 @@ def test_background_sync_reports_clients_to_the_watch(agents, settings, monkeypa
     monkeypatch.setattr(saves_sync, "open_machine", down)
     saves_sync.sync_auto(settings)
     assert calls[-1] == ("lost", deck_id)
+
+
+def test_deadline_of_a_game_gone_from_the_reserve_is_dropped(settings, watch):
+    put_version(settings, GAME, gz("v1"))
+    archive_watch.observe(settings, [])
+    assert GAME in deadlines(settings)
+    saves_archive.drop_reserve(settings, GAME)                 # sauvegardes supprimées à la main
+    archive_watch.observe(settings, [])
+    assert deadlines(settings) == {} and live() == []
+
+
+def test_due_drops_the_deadline_of_a_game_gone_from_the_reserve(settings, watch, clock):
+    put_version(settings, GAME, gz("v1"))
+    archive_watch.observe(settings, [])
+    saves_archive.drop_reserve(settings, GAME)
+    clock[0] += archive_watch.ARCHIVE_DELAY
+    live()[0].fire()
+    assert deadlines(settings) == {} and watch == []
+
+
+def test_image_name_follows_the_launcher_rule(settings):
+    win = Path(settings.roms_dirs[0]) / "win"
+    (win / f"{GAME} (2025).wsquashfs").write_bytes(b"img")      # autre nom : autres sauvegardes
+    assert not saves_status.has_image(settings, GAME)
+    (win / f"{GAME}.WSQUASHFS").write_bytes(b"img")              # suffixe sans casse, comme game_name
+    assert saves_status.has_image(settings, GAME)
+
+
+def test_observe_follows_the_launcher_rule(settings, watch):
+    put_version(settings, GAME, gz("v1"))
+    (Path(settings.roms_dirs[0]) / "win" / f"{GAME} (2025).wsquashfs").write_bytes(b"img")
+    archive_watch.observe(settings, [])
+    assert GAME in deadlines(settings)
+
+
+def test_library_image_named_like_a_pc_folder_counts(settings, watch):
+    put_version(settings, GAME, gz("v1"))
+    (Path(settings.roms_dirs[0]) / "win" / "Autre.wsquashfs").unlink()
+    (Path(settings.roms_dirs[0]) / "win" / "Vide.txt").write_bytes(b"")     # partage toujours monté
+    archive_watch.observe(settings, [ImageInfo(path=Path(f"/ailleurs/win/{GAME}.pc.wsquashfs"), name=f"{GAME}.pc", system="win")])
+    assert deadlines(settings) == {}

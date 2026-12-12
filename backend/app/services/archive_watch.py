@@ -28,7 +28,7 @@ from ..config import Settings
 from . import saves_archive
 from .durable import write_atomic
 from .errors import ManagerError
-from .saves import DIR_PREFIX, SWITCH_PREFIX
+from .saves import DIR_PREFIX, SWITCH_PREFIX, game_name
 from .saves_store import reserve_games
 
 log = logging.getLogger("wsquashfs-manager")
@@ -112,31 +112,29 @@ def roms_readable(settings: Settings) -> bool:
 
 def observe(settings: Settings, images: list) -> None:
     """Relecture de la bibliothèque : échéances posées, annulées, archives restaurées."""
-    from .saves_status import (  # import ici : saves_status importe ce module
-        _loose_name,
-        _systems_scan,
-    )
+    from .saves_status import _systems_scan  # import ici : saves_status importe ce module
 
     with _lock:
         if not _ctx or settings.mode != "connecte" or not roms_readable(settings):
             return
-        # Images de la bibliothèque, plus ce que voit has_image (jeux PC de tous les dossiers roms) :
-        # la même définition décide de l'échéance, de l'archivage et de la restauration
-        found = _systems_scan(settings, ttl=0)
-        names = {info.name for info in images} | found["pc"]
-        loose = {_loose_name(n) for n in names}
+        # Images de la bibliothèque, plus ce que voit has_image (jeux PC de tous les dossiers roms),
+        # selon la règle de nom du lanceur : elle décide de l'échéance, de l'archivage et de la
+        # restauration
+        names = {game_name(Path(info.path).name) for info in images} | _systems_scan(settings, ttl=0)["pc"]
 
         def present(game: str) -> bool:
-            return game in names or _loose_name(game) in loose
+            return game in names
 
         data = _load(settings)
         before = dict(data)
-        for game in reserve_games(settings):
+        reserve = set(reserve_games(settings))
+        for game in reserve:
             if _watched(game) and not present(game) and game not in data:
                 data[game] = _ctx["now"]() + ARCHIVE_DELAY
                 _arm(game, data[game])
         for game in list(data):
-            if present(game) or saves_archive.is_archived(settings, game):
+            # image revenue, déjà archivé, ou sauvegardes supprimées entre-temps : plus d'échéance
+            if present(game) or game not in reserve or saves_archive.is_archived(settings, game):
                 del data[game]
                 _cancel(game)
         for entry in saves_archive.archived_games(settings):
@@ -160,7 +158,7 @@ def _due(game: str) -> None:
         settings, submit = _ctx["settings_of"](), _ctx["submit"]
     if settings.mode != "connecte":
         return
-    if saves_archive.is_archived(settings, game):
+    if saves_archive.is_archived(settings, game) or game not in reserve_games(settings):
         with _lock:
             data = _load(settings)
             if data.pop(game, None) is not None:

@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-021 — 2026-12-12
+**What:** Finitions des archives : échéances retirées quand les sauvegardes ont disparu, règle de nom du lanceur partout (serveur et interface via `image`), version gardée dans le dialogue, suppression d'archive par un dialogue du manager, tests de course réels.
+**Decisions:** Plus de rapprochement approximatif pour décider d'un archivage (seulement pour ranger par plateforme) ; une image `Jeu.pc.wsquashfs` compte pour `Jeu`.
+**Outcome:** 957 tests verts.
+
+---
+
 ## TASK-020 — 2026-12-12
 **What:** Archives des sauvegardes : un jeu sans image garde une seule copie sur le manager (auto 24 h ou manuel), tout le reste est effacé ; restauration quand l'image revient ; suppression d'archive.
 **Decisions:** Archivage par événements (lecture de la bibliothèque, retour d'un client), sans boucle ni inotify ; effacement client définitif (agent 16) ; dossiers déclarés et Switch exclus.

@@ -381,3 +381,69 @@ def test_put_checks_archived_under_the_store_lock(mapi, monkeypatch):  # noqa: F
     monkeypatch.setattr(saves_archive, "is_archived", lambda s, g: seen.append(saves_store.STORE_LOCK.locked()) or real(s, g))
     put_tar(client, headers_a, gz("v"), game=GAME)
     assert seen and all(seen)
+
+
+def test_status_tells_whether_the_game_has_an_image(agents, settings, roms):  # noqa: F811
+    deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    put_version(settings, "Crazy Taxi 3", gz("ct"))
+    (roms / "win" / "Crazy Taxi 3.wsquashfs").write_bytes(b"img")
+    image = {g["game"]: g["image"] for g in saves_status.status(settings)["games"]}
+    assert image == {GAME: False, "Crazy Taxi 3": True}
+
+
+# ------------------------------------------------------------------ courses réelles (deux fils à la fois)
+
+def test_background_sync_skips_while_a_game_is_archived(agents, settings, roms, monkeypatch):  # noqa: F811
+    import threading
+
+    _deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    inside, release = threading.Event(), threading.Event()
+    real = saves_sync._archive_delete
+
+    def slow_delete(settings, game, machine_id):
+        inside.set()
+        release.wait(10)
+        return real(settings, game, machine_id)
+
+    monkeypatch.setattr(saves_sync, "_archive_delete", slow_delete)
+    worker = threading.Thread(target=saves_sync.archive, args=(settings, [GAME], "manuel"))
+    worker.start()
+    assert inside.wait(10)
+    assert saves_sync.sync_auto(settings) == []               # passage sauté : l'archivage est en cours
+    release.set()
+    worker.join(10)
+    assert saves_archive.is_archived(settings, GAME) and saves_store.reserve_games(settings) == []
+
+
+def test_client_upload_during_the_copy_waits_then_is_ignored(mapi, monkeypatch):  # noqa: F811
+    import threading
+
+    client, settings, headers_a, _ = mapi
+    put_version(settings, GAME, gz("v1"))
+    copying, release = threading.Event(), threading.Event()
+    real_copy = saves_archive.shutil.copyfile
+
+    def slow_copy(src, dst):
+        copying.set()
+        release.wait(10)
+        return real_copy(src, dst)
+
+    monkeypatch.setattr(saves_archive.shutil, "copyfile", slow_copy)
+    archiver = threading.Thread(target=saves_archive.store_archive, args=(settings, GAME, "manuel"))
+    archiver.start()
+    assert copying.wait(10)
+    replies = []
+    uploader = threading.Thread(target=lambda: replies.append(put_tar(client, headers_a, gz("v2"), game=GAME)))
+    uploader.start()
+    uploader.join(0.5)
+    assert uploader.is_alive()                                 # l'envoi attend la fin de la copie
+    release.set()
+    archiver.join(10)
+    uploader.join(10)
+    assert replies[0].json()["same"] is True                   # puis il est ignoré : jeu archivé
+    archive = saves_archive.archive_root(settings) / GAME / saves_archive.ARCHIVE
+    assert archive.read_bytes() == gz("v1")
+    assert (saves_store.reserve_dir(settings, GAME) / saves_store.CURRENT).read_bytes() == gz("v1")

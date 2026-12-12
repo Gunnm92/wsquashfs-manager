@@ -1,7 +1,7 @@
 // saves-ops.js — Sauvegardes : appairage, suppression, synchronisation et copies.
 
 import { api } from "./api.js";
-import { $, cap, el, icon, toast } from "./core.js";
+import { $, cap, el, icon, size, toast, when } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { showView } from "./header.js";
 import { AUTO, PRESENT_STATES, RESERVE, archiveReason, busy, gameLabel, lateIn, loadSaves, machineName, names, osIcon, paintSavesView, paintStatus, pushTargets, reachableIds, stateOf, suggestedOf, sv } from "./saves.js";
@@ -151,6 +151,11 @@ export function openSaveArchive(games) {
   const count = (n) => n === total ? (total > 1 ? "tous les jeux" : "") : `${n} jeu${n > 1 ? "x" : ""} sur ${total}`;
   const line = (iconNode, label, detail) => el("li", {}, iconNode, el("span", {}, el("b", { textContent: label }), detail ? el("small", { textContent: ` — ${detail}` }) : ""));
   const osOf = (id) => sv.machines.find((m) => m.id === id)?.icon;
+  // Gardé : la copie du manager de chaque jeu (date de la partie, client qui l'a envoyée)
+  $("sa-keep").replaceChildren(...saGames.slice(0, 6).map((g) => line(icon("archive", "sm"), gameLabel(g),
+    [g.reserve?.newest ? `partie du ${when(g.reserve.newest)}` : "", g.reserve?.source ? `envoyée par ${g.reserve.source}` : "",
+      g.reserve?.size ? size(g.reserve.size) : ""].filter(Boolean).join(", "))),
+    ...(saGames.length > 6 ? [el("li", { className: "more", textContent: `… et ${saGames.length - 6} autre(s)` })] : []));
   $("sa-erase").replaceChildren(
     ...[...holders].map(([id, n]) => line(osIcon(osOf(id), "sm"), `La copie de ${machineName(id)}`, [count(n), "sans copie de secours sur le client"].filter(Boolean).join(", "))),
     line(icon("server", "sm"), "La copie du manager", "et ses versions précédentes, remplacées par l'archive"));
@@ -158,9 +163,18 @@ export function openSaveArchive(games) {
   $("dlg-save-archive").showModal();
 }
 
-// Suppression définitive d'une archive (section « Archives »)
-export async function deleteArchive(game) {
-  if (!confirm(`Supprimer définitivement l'archive de ${game} ? Ses sauvegardes seront perdues.`)) return;
+// Suppression définitive d'une archive (section « Archives ») : dialogue #dlg-archive-delete
+let adGame = "";
+
+export function deleteArchive(game) {
+  adGame = game;
+  $("ad-text").textContent = `Supprimer définitivement l'archive de ${game} ? Ses sauvegardes seront perdues.`;
+  $("dlg-archive-delete").showModal();
+}
+
+async function runDeleteArchive() {
+  const game = adGame;
+  $("dlg-archive-delete").close();
   try {
     await api("/api/saves/archives/delete", { method: "POST", body: { game } });
     toast(`Archive supprimée : ${game}`);
@@ -278,6 +292,7 @@ export function init() {
     }
   };
   $("pair-code").addEventListener("keydown", (event) => { if (event.key === "Enter") $("pair-save").click(); });
+  $("ad-run").onclick = runDeleteArchive;
   $("sa-run").onclick = () => {
     if (!saGames.length) return;
     $("dlg-save-archive").close();

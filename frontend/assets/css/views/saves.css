@@ -67,3 +67,4 @@
 .sv-archive-row .btn.bare.sv-danger { color: var(--warn); }
 .sv-archive-row .btn.bare.sv-danger:hover { background: var(--s3); color: var(--warn); }
 .sv-archives-title .lib-size { margin-left: 4px; font-size: 13px; }
+.sa-erase li.more { background: none; color: var(--muted); font-size: 12px; padding: 0 12px; }

@@ -731,12 +731,23 @@
   <div class="dlg-head"><h2>Archiver des sauvegardes</h2>
     <button class="iconbtn" data-close title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>
   <p class="dlg-intro" id="sa-games"></p>
+  <p class="dlg-intro">Sera gardé :</p>
+  <ul class="sa-erase sa-keep" id="sa-keep"></ul>
   <p class="dlg-intro">Sera effacé :</p>
   <ul class="sa-erase" id="sa-erase"></ul>
   <p class="dlg-intro sd-note">Le manager garde une copie ; elle revient toute seule si l'image revient dans la bibliothèque.</p>
   <div class="dlg-foot"><span class="spacer"></span>
     <button class="btn secondary" data-close>Annuler</button>
     <button class="btn primary" id="sa-run"><svg class="ico sm"><use href="#i-archive"/></svg>Archiver</button></div>
+</dialog>
+
+<dialog id="dlg-archive-delete" class="small">
+  <div class="dlg-head"><h2>Supprimer l'archive</h2>
+    <button class="iconbtn" data-close title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  <p class="dlg-intro" id="ad-text"></p>
+  <div class="dlg-foot"><span class="spacer"></span>
+    <button class="btn secondary" data-close>Annuler</button>
+    <button class="btn danger" id="ad-run"><svg class="ico sm"><use href="#i-trash"/></svg>Supprimer définitivement</button></div>
 </dialog>
 
 <dialog id="dlg-resolve">
