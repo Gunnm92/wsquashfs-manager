@@ -147,6 +147,9 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
   `meta.json` (empreinte, newest, taille, profil, source, date de réception) ;
   avant chaque remplacement, l'ancienne version devient
   `AAAAMMJJ-HHMMSS.tar.gz` (3 gardées). Écritures atomiques (durable.py).
+- **Règle de nommage** : tout contexte d'un jeu (sauvegardes des clients, copie du manager `<réserve>/<clé>/`, archives, état de synchro) est rangé sous une **clé**, le nom technique de l'image ou du dossier `.pc` : lettres minuscules et chiffres seulement, accents, ponctuation, `(...)` et `[...]` retirés, système préfixé hors Windows (`tech_name`, `services/saves.py`). Retoucher la casse, les tirets, les accents ou une mention entre crochets ne change donc pas la clé ; l'interface affiche toujours le nom de l'image, jamais la clé. Le numéro Steam d'un jeu (`appid`) lie d'abord un jeu renommé à son contexte, et les alias connus ne réunissent jamais deux jeux différents.
+- **Migration au démarrage** : le manager renomme seul les anciens dossiers de la réserve et des archives vers leur clé (tâche `saves`, opération `migrate`, une ligne par renommage au journal des tâches : `Ride 6 → ride6`, `versions de RIDE 6 rangées dans ride6`). Rien n'est supprimé ; un doublon est laissé en place et signalé une seule fois au journal. Le lanceur fait la même chose au lancement d'un jeu.
+- **Agent 17** : `GET /v1/saves/list` donne `name` (la clé), `label` (nom d'affichage) et `appid` (facultatif) ; les routes de sauvegardes acceptent la clé ou un nom d'affichage.
 - **Archives** (`services/saves_archive.py`, `services/archive_watch.py`) : un
   jeu PC dont l'image (ou le dossier `.pc`) a quitté la bibliothèque — nom
   exact ou rapproché (sans casse, ponctuation ni parenthèses : une image
