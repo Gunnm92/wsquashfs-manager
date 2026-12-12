@@ -120,10 +120,10 @@ def observe(settings: Settings, images: list) -> None:
     with _lock:
         if not _ctx or settings.mode != "connecte" or not roms_readable(settings):
             return
-        # Images de la bibliothèque, plus ce que voit has_image (images .squashfs, tous les dossiers
-        # roms) : la même définition décide de l'échéance, de l'archivage et de la restauration
+        # Images de la bibliothèque, plus ce que voit has_image (jeux PC de tous les dossiers roms) :
+        # la même définition décide de l'échéance, de l'archivage et de la restauration
         found = _systems_scan(settings, ttl=0)
-        names = {info.name for info in images} | set(found["map"])
+        names = {info.name for info in images} | found["pc"]
         loose = {_loose_name(n) for n in names}
 
         def present(game: str) -> bool:

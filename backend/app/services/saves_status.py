@@ -108,7 +108,7 @@ def label_of(game: str, listings: list[dict | None]) -> str:
 
 
 _SYSTEM_EXTS = (".wsquashfs", ".squashfs")
-_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}}
+_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set(), "pc_loose": set()}
 _systems_lock = threading.Lock()
 
 
@@ -136,10 +136,11 @@ def system_of(settings: Settings, game: str) -> str:
 
 
 def has_image(settings: Settings, game: str) -> bool:
-    """Le jeu a une image (`.wsquashfs`, `.squashfs`) ou un dossier `.pc` dans la bibliothèque, par
-    nom exact ou rapproché. Relu sur le disque, sans cache : décide d'un archivage."""
+    """Le jeu PC a une image `.wsquashfs` ou un dossier `.pc` dans la bibliothèque, par nom exact ou
+    rapproché (un `.squashfs` est une image Batocera, arcade : pas un jeu du lanceur). Relu sur le
+    disque, sans cache : décide d'un archivage."""
     found = _systems_scan(settings, ttl=0)
-    return game in found["map"] or _loose_name(game) in found["loose"]
+    return game in found["pc"] or _loose_name(game) in found["pc_loose"]
 
 
 def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
@@ -150,6 +151,7 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
             return cache
         found: dict[str, str] = {}
         loose: dict[str, set[str]] = {}
+        pc: set[str] = set()            # jeux du lanceur seuls (.wsquashfs, dossier .pc) : archivage
 
         def scan_dir(path: str, system: str) -> None:
             try:
@@ -160,6 +162,8 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
                 names = [entry.name[: -len(ext)] for ext in _SYSTEM_EXTS if entry.name.endswith(ext)]
                 if entry.name.lower().endswith(".pc") and entry.is_dir(follow_symlinks=False):
                     names.append(entry.name[:-len(".pc")])      # dossier de jeu : même nom de jeu
+                if not entry.name.endswith(".squashfs"):
+                    pc.update(names)
                 for name in names:
                     if name not in found or (system == "win" and found[name] != "win"):
                         found[name] = system
@@ -172,7 +176,8 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
                 continue
             for system_dir in systems:
                 scan_dir(system_dir.path, system_dir.name)
-        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose)
+        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose,
+                     pc=pc, pc_loose={_loose_name(n) for n in pc})
         return cache
 
 

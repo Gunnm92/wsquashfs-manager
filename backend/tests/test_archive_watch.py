@@ -11,7 +11,7 @@ from typing import ClassVar
 import pytest
 
 from app.models import ImageInfo
-from app.services import archive_watch, saves_archive, saves_store, saves_sync
+from app.services import archive_watch, saves_archive, saves_status, saves_store, saves_sync
 from app.services.errors import ManagerError
 from tests.test_saves import agents, associate, machine_ids, make_settings  # noqa: F401 (fixture)
 from tests.test_saves_archive import GAME, gz, put_version
@@ -258,11 +258,19 @@ def test_saves_status_reports_clients_to_the_watch(agents, settings, monkeypatch
     assert lost == [deck_id]
 
 
-def test_squashfs_image_counts_as_present(settings, watch):
+def test_pc_folder_outside_the_images_counts_as_present(settings, watch):
     put_version(settings, GAME, gz("v1"))
-    (Path(settings.roms_dirs[0]) / "win" / f"{GAME}.squashfs").write_bytes(b"img")
+    (Path(settings.roms_dirs[0]) / "win" / f"{GAME}.pc").mkdir()
     archive_watch.observe(settings, [])
     assert deadlines(settings) == {}
+
+
+def test_arcade_squashfs_of_the_same_name_does_not_count(settings, watch):
+    put_version(settings, GAME, gz("v1"))
+    (Path(settings.roms_dirs[0]) / "win" / f"{GAME}.squashfs").write_bytes(b"img")   # image Batocera, pas un jeu PC
+    archive_watch.observe(settings, [])
+    assert GAME in deadlines(settings)
+    assert not saves_status.has_image(settings, GAME)
 
 
 def test_background_sync_reports_clients_to_the_watch(agents, settings, monkeypatch):  # noqa: F811
