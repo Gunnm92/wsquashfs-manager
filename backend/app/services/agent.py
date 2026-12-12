@@ -74,6 +74,7 @@ def agent_cert_path(settings: Settings) -> Path:
 # Hôte : nom ou IPv4, ou adresse IPv6 entre crochets ([fe80::1], comme l'écrit le lanceur)
 PAIR_CODE_RE = re.compile(r"^wsq://([A-Za-z0-9_-]+)@(\[[\w:.%-]+\]|[^\s/:@#\[\]]+):(\d+)#([0-9A-Fa-f]{64})$")
 DISCARD_VERSION = 16            # premier agent qui sait supprimer sans archive de sécurité (discard=1)
+RENAME_VERSION = 18             # premier agent qui renomme une image installée et le contexte du jeu
 PAIR_VERSION = 7                # premier agent qui échange le secret du code contre un jeton durable
 PAIR_EXPIRED = ("code d'association expiré ou déjà utilisé : relancer « wsquashfs-launcher --pair » "
                 "sur le client, puis coller le nouveau code")
@@ -523,6 +524,14 @@ class AgentHost:
         return self._games("DELETE", "/v1/games/file", timeout=timeout,
                            conflict="jeu monté ou en cours : suppression refusée",
                            params={"name": name}).json()
+
+    def games_rename(self, src: str, dst: str, folder: bool, timeout: float = 120) -> dict:
+        """Renomme le jeu installé (image, ou dossier `.pc`) et son contexte →
+        {renamed, moved, from_key, to_key}. 400 : nom refusé ; 409 : le détail de l'agent est gardé
+        (« jeu monté ou en cours », « envoi en cours », « cible déjà présente », « contexte déjà présent
+        sous la nouvelle clé ») ; 500 : copie illisible."""
+        return self._games("POST", "/v1/games/rename", timeout=timeout,
+                           json={"from": src, "to": dst, "folder": folder}).json()
 
     # ---------------------------------------------------------- réglages communs
     # Routes /v1/config* (services/machine_config.py) : fichiers ~/.config/wsquashfs/ du client.

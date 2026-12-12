@@ -39,7 +39,7 @@ def test_contract_is_complete_and_well_formed():
     assert doc["jsonSchemaDialect"] == "https://json-schema.org/draft/2020-12/schema"
     assert doc["info"]["version"].isdigit()
     listed = cc.routes()
-    assert len(listed) == 27
+    assert len(listed) == 28
     for method, path, op in listed:
         label = f"{method} {path}"
         assert isinstance(op["x-since-agent"], int) and 1 <= op["x-since-agent"] <= int(doc["info"]["version"]), label
@@ -77,6 +77,7 @@ def test_manager_minimum_versions_follow_the_contract():
                          ("PUT", "/v1/games/file"), ("POST", "/v1/games/commit"), ("DELETE", "/v1/games/file")):
         assert since(method, path) == 6, f"{method} {path}"
     assert since("POST", "/v1/update") == 11 and since("POST", "/v1/events") == 11
+    assert agent_mod.RENAME_VERSION == since("POST", "/v1/games/rename") == 18
 
 
 def test_the_contract_version_is_the_highest_version_the_manager_knows():
@@ -212,6 +213,7 @@ CANNED: dict[tuple[str, str], tuple[int, object, dict]] = {
     ("PUT", "/v1/games/file"): (200, {"part_size": 3}, {}),
     ("POST", "/v1/games/commit"): (200, {"name": "Jeu.wsquashfs", "size": 3}, {}),
     ("DELETE", "/v1/games/file"): (200, {"removed": True}, {}),
+    ("POST", "/v1/games/rename"): (200, {"renamed": True, "moved": False, "from_key": "a", "to_key": "b"}, {}),
     ("GET", "/v1/config"): (200, {"gpu": {"nvidia": False, "amd": True},
                                   "defaults": {"path": "/h/.config/wsquashfs/defaults.autorun",
                                                "text": "FSR4=1\n", "sha": FP},
@@ -298,6 +300,7 @@ def test_agent_host_requests_follow_the_contract(pinned_host, tmp_path):
     host.games_put("Jeu.wsquashfs", 0, [b"abc"], 3, 3)
     host.games_commit("Jeu.wsquashfs", 3, FP)
     host.games_delete("Jeu.wsquashfs")
+    host.games_rename("Jeu", "Autre", False)
     assert host.config()["gpu"]["amd"] is True
     host.config_defaults_put("FSR4=1\n", FP)
     host.config_optiscaler_put("", None)
