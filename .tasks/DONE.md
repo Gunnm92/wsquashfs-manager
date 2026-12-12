@@ -2,7 +2,7 @@
 
 ## TASK-021: Archives : finitions après relecture (échéances orphelines, règle de nom, dialogue, tests de course)
 **Priority:** P2
-**Updated:** 2026-12-12 03:17
+**Updated:** 2026-12-12 03:22
 
 Reliquats de la relecture de TASK-020 : échéances de jeux sortis de la réserve jamais nettoyées ; interface et serveur qui ne reconnaissent pas les images de la même façon (appliquer la règle de nom du lanceur partout) ; dialogue sans la version gardée et suppression d'archive par confirm() ; tests de course réels.
 
@@ -10,7 +10,7 @@ Reliquats de la relecture de TASK-020 : échéances de jeux sortis de la réserv
 
 Fait :
 - Échéances retirées quand le jeu a quitté la réserve sans être archivé (observe et _due).
-- Règle de nom du lanceur (game_name) pour has_image et la surveillance ; `.squashfs` exclu ; `Jeu.pc.wsquashfs` compte pour `Jeu` ; `image` exposé dans /api/saves/status et utilisé par l'interface.
+- Présence d'image : nom tiré par game_name, exact ou rapproché (une image renommée retient l'archivage), `.squashfs` exclu ; `image` exposé dans /api/saves/status et repris par l'interface (le serveur seul décide).
 - Dialogue d'archivage : « Sera gardé » (date, client, taille) ; suppression d'archive par #dlg-archive-delete.
 - Tests de course à deux fils (synchro auto pendant un archivage, envoi d'un client pendant la copie) : passent avec les verrous de la relecture.
 
