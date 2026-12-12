@@ -93,7 +93,7 @@ def test_catch_up_uninstalls_before_archive_discard(settings, watch, monkeypatch
     monkeypatch.setattr(saves_sync, "_archive_delete", fake_delete)
     monkeypatch.setattr(saves_sync, "catch_up_refusal", lambda s, game, machine_id: "")
     archive_watch.client_seen(settings, "m3")
-    assert calls == [("uninstall", GAME, ["m3"]), ("discard", KEY, "m3")]
+    assert calls == [("uninstall", GAME + ".wsquashfs", ["m3"]), ("discard", KEY, "m3")]
     assert image_delete.pending_for(settings, "m3") == []
 
 
@@ -131,7 +131,7 @@ def test_run_delete_order(settings, tmp_path, monkeypatch):
     task = _task(info)
     image_delete.run_delete(settings, task, None)
     assert not info.path.exists() and not old.exists()
-    assert calls == [("refresh", False), ("uninstall", GAME, ["m1"]), ("archive", [KEY], "suppression")]
+    assert calls == [("refresh", False), ("uninstall", GAME + ".wsquashfs", ["m1"]), ("archive", [KEY], "suppression")]
     assert image_delete.pending_for(settings, "m3") == [GAME]
     assert [f["name"] for f in task.params["result"]["files"]] == [old.name, info.path.name]
 

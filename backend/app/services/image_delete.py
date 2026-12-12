@@ -165,7 +165,7 @@ def catch_up(settings: Settings, machine_id: str) -> None:
         if name in back:                           # l'image est revenue : le jeu reste installé
             drop_pending(settings, name, machine_id)
             continue
-        result = install.uninstall(settings, name, [machine_id])
+        result = install.uninstall(settings, name + install.EXT, [machine_id])   # le nom du fichier installé
         if all(r.get("ok") for r in result.get("results", [])):
             drop_pending(settings, name, machine_id)
 
@@ -210,7 +210,7 @@ def run_delete(settings: Settings, task, job) -> str:
     library_index.refresh_library(settings, force=False)
     results: list[dict] = []
     if machines:
-        done = install.uninstall(settings, name, machines, job)
+        done = install.uninstall(settings, name + install.EXT, machines, job)   # le nom du fichier installé
         for row in done.get("results", []):
             if not row.get("ok") and row.get("unreachable"):       # hors ligne : à son retour
                 add_pending(settings, name, [str(row.get("machine_id"))])
