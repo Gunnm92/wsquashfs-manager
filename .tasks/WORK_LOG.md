@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-002 — 2026-12-12
+**What:** Renommer une image ou un dossier .pc depuis l'onglet Images ; contexte de sauvegardes déplacé, copies installées renommées (agent 18), renommages en attente rejoués au retour des clients.
+**Decisions:** Lanceur < 18, client occupé ou hors ligne : renommage en attente (jamais un échec) ; refus si les sauvegardes sont partagées avec une autre copie ; seuls les clients ayant la copie sous ce nom exact sont renommés.
+**Outcome:** Fusionné (manager b21305c, lanceur 28c5f00) ; publication du lanceur et image du manager à faire.
+
+---
+
 ## TASK-### — YYYY-MM-DD
 **What:** One-line summary of what was delivered.
 **Decisions:** Key choices made and why (skip if none).

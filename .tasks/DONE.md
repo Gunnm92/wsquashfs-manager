@@ -1,5 +1,25 @@
 # Done
 
+## TASK-002: Renommer une image ou un dossier de jeu (onglet Images)
+**Priority:** P2 | **Tags:** images
+**Updated:** 2026-12-12 19:13
+
+Concerne les images **et** les dossiers .pc (précision de l'utilisateur, 2026-12-12).
+
+À décider : le nom du jeu est la clé des sauvegardes (`saves/<jeu>`) et le nom de la copie installée sur les clients ; l'agent des clients ne sait pas renommer. Depuis la règle de nommage (TASK-023), un changement de forme qui garde le nom technique retrouve sa réserve.
+
+N'interroger que les clients concernés (où le jeu est installé) : la plupart des jeux ne sont ni sur aibox ni sur le Steam Deck.
+
+### Plan
+
+Fait (2026-12-12) — plan docs/superpowers/plans/2026-12-12-renommage.md, spec docs/superpowers/specs/2026-12-12-renommage-design.md.
+- Lanceur (main 28c5f00, non publié) : Syncer.RenameContext (saves, identité, états de synchro, archives --erase ; collisions vérifiées avant tout, retour arrière) ; route POST /v1/games/rename, agent 18, contrat.
+- Manager (main b21305c) : AgentHost.games_rename ; renommages en attente par client rejoués au retour (avant les désinstallations reportées) ; service image_rename (aperçu, refus dont jeu en cours et sauvegardes partagées, déplacement réserve/archive/échéance, alias) ; tâche « rename » ; fenêtre « Renommer… » ; aide et README.
+- Lanceur < 18 ou client occupé/injoignable : renommage en attente. Seuls les clients ayant la copie sous ce nom exact sont renommés.
+- Vérifié : manager 1110 tests, ruff, mypy ; lanceur go test ./... ; essai navigateur headless sur une copie.
+- Reportés : réserve fantôme si un client revient avant toute réserve ; pas de reprise après redémarrage en plein renommage ; petites retouches de la fenêtre.
+
+---
 ## TASK-001: Supprimer une image (onglet Images)
 **Priority:** P2 | **Tags:** images
 **Updated:** 2026-12-12 17:22
