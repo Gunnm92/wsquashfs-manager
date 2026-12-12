@@ -1,5 +1,35 @@
 # Done
 
+## TASK-024: Retirer la migration de la réserve vers les noms techniques (tous les clients migrés)
+**Priority:** P3 | **Tags:** nettoyage, sauvegardes
+**Updated:** 2026-12-12 16:00
+
+Le manager a migré sa réserve au démarrage (tâche « sauvegardes : passage aux noms techniques », 120 lignes au journal). Les 3 clients (SteamBox, aibox, Steam Deck) ont été migrés à la main le 2026-12-12 avec un script ponctuel. Depuis le manager, il ne reste plus aucun ancien nom chez les clients, et les 103 jeux ont tous leur réserve. Le passage d'un ancien nom à la clé n'a donc plus d'utilité.
+
+À faire **après la fin des tests de migration**.
+
+Code à retirer ou à simplifier :
+- `backend/app/services/saves_migrate.py` et son appel au démarrage dans `main.py`, avant la file et les clients ;
+- `_fold` (versions datées rangées, meta mise de côté en meta-<src>.json) s'il ne sert qu'à la migration ;
+- `archive_watch.rename`, s'il ne sert qu'à elle ;
+- dans `saves_keys.py`, les replis qui retrouvent une réserve sous un ancien nom, à vérifier un par un ;
+- les tests et la doc liés.
+
+Attention : **garder la règle de nommage** elle-même (`tech_name`, `save_key` de la bibliothèque, regroupement par numéro Steam puis par clé, `client_name`).
+- Le changement de nom d'une image doit continuer de retrouver sa réserve.
+- Les entrées `switch:`/`dossier:` restent hors règle des clés.
+
+Le lanceur a sa propre tâche pour la même raison (gamekey.go).
+
+### Plan
+
+Fait (branche chore/retrait-migration, 3816730, image non reconstruite) :
+- Code retiré : saves_migrate.py et son test, l'opération « migrate » (saves_actions, task_lanes, deps), background.run_migrate et submit_migrate, la reprise à la relecture de la bibliothèque, TaskQueue.run_inline et archive_watch.rename.
+- saves_keys.py est gardé tel quel : ses alias servent au regroupement par numéro Steam et aux agents de moins de 17, pas à la migration de la réserve.
+- Tests : test_no_migration.py (démarrage sans renommage, op « migrate » refusée) d'abord rouge, puis vert. 1021 tests, ruff et mypy propres.
+- README et contrat de l'agent mis à jour.
+
+---
 ## TASK-023: Règle de nommage : réserve et archives au nom technique, migration au démarrage
 **Priority:** P1
 **Updated:** 2026-12-12 14:03

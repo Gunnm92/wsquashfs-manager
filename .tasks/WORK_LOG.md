@@ -5,6 +5,21 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-### — YYYY-MM-DD
+**What:** One-line summary of what was delivered.
+**Decisions:** Key choices made and why (skip if none).
+**Outcome:** Result or follow-ups (skip if obvious from What).
+
+---
+```
+
+## TASK-024 — 2026-12-12
+**What:** Retrait de la migration de la réserve (saves_migrate, op migrate, run_migrate, run_inline, archive_watch.rename).
+**Decisions:** saves_keys gardé : ses alias servent au numéro Steam et aux agents < 17, pas à la migration.
+**Outcome:** Branche chore/retrait-migration, image non reconstruite.
+
+---
+
 ## TASK-023 — 2026-12-12
 **What:** Règle de nommage côté manager : réserve, archives et état au nom technique (`tech_name`, contrat commun), migration au démarrage (avant la file, reportée si la bibliothèque est illisible) listée au journal, regroupement des clients par numéro Steam puis par clé, chaque client appelé par son propre nom.
 **Decisions:** Rien n'est effacé (doublons laissés et signalés, versions rangées) ; alias seulement depuis un numéro Steam porté par un seul contexte ; arcade et PC jamais confondus ; l'interface montre toujours le nom de l'image.
@@ -80,14 +95,6 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Decisions:** .wine affichés seulement avec « Tous » (sur aucun client) ; actions d'images limitées aux ids de la bibliothèque ; un seul panneau ouvert à la fois.
 
 ---
-
-## TASK-### — YYYY-MM-DD
-**What:** One-line summary of what was delivered.
-**Decisions:** Key choices made and why (skip if none).
-**Outcome:** Result or follow-ups (skip if obvious from What).
-
----
-```
 
 ## TASK-011 — 2026-12-08
 **What:** Configuration d'un client hors ligne : échec en 4 s au lieu de 30, message clair (« est hors ligne », clients autonomes) et bouton Réessayer.
