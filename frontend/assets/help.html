@@ -272,9 +272,9 @@
 
     <h2 id="h-archives">Archiver les sauvegardes d'un jeu terminé</h2>
     <ul data-f>
-      <li><b>Automatique</b> : quand l'image d'un jeu (ou son dossier <code>.pc</code>) quitte la bibliothèque depuis <b>24 h</b>, ses sauvegardes sont archivées. Rien n'est vérifié en boucle : le délai part de la lecture de la bibliothèque qui constate la disparition. Il attend que tous les clients répondent et qu'aucun n'ait le jeu installé.</li>
+      <li><b>Automatique</b> : quand l'image d'un jeu (ou son dossier <code>.pc</code>) quitte la bibliothèque depuis <b>24 h</b>, ses sauvegardes sont archivées. Rien n'est vérifié en boucle : le délai part de la lecture de la bibliothèque qui constate la disparition. Il n'a lieu que si aucun client joignable n'a le jeu installé. Un client hors ligne n'est pas attendu : sa copie est effacée à son retour, sauf si le jeu y est installé ou si sa copie a changé depuis.</li>
       <li><b>Manuel</b> : <b>⋯</b> de la ligne → <b>Archiver…</b>, ou <b>Archiver…</b> dans la barre de sélection. Seulement pour un jeu PC sans image, avec une copie sur le manager à jour (aucun client en avance) et sans conflit ; un jeu installé sur un client est refusé, le résultat le dit.</li>
-      <li>Archiver garde <b>une seule copie</b> sur le manager, puis efface tout le reste : la copie de chaque client (sans copie de secours sur le client) et, sur le manager, la copie courante et ses versions précédentes. Un client injoignable est effacé à son retour (« Effacement à faire sur … »).</li>
+      <li>Archiver garde <b>une seule copie</b> sur le manager, puis efface tout le reste : la copie de chaque client (sans copie de secours sur le client) et, sur le manager, la copie courante et ses versions précédentes. Un client hors ligne est effacé à son retour (« Effacement à faire sur … ») : ce n'est pas un échec.</li>
       <li><b>Restauration</b> : si l'image revient dans la bibliothèque, l'archive redevient la copie du manager, et la synchro reprend comme avant.</li>
       <li>La section <b>Archives</b>, sous la liste, montre chaque jeu archivé (date, taille, automatique ou manuel) ; <b>Supprimer l'archive</b> efface définitivement ses sauvegardes.</li>
     </ul>

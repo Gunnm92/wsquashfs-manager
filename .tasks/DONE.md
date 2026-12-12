@@ -1,5 +1,19 @@
 # Done
 
+## TASK-022: Archives : un client hors ligne n'est ni un échec ni attendu
+**Priority:** P1
+**Updated:** 2026-12-12 03:35
+
+Le Steam Deck ne se connecte presque jamais : l'archivage de Split Fiction a fini « en échec » parce qu'il était injoignable, et l'archivage automatique attendait que tous les clients répondent (il ne se serait jamais déclenché).
+
+### Plan
+
+Fait :
+- _archive_delete : client hors ligne ou jeu en cours → `ok` et `deferred` vrais (« steamdeck hors ligne : suppression à son retour »), la tâche n'échoue plus.
+- archive_refusal : l'automatique n'attend plus les clients hors ligne ; leur copie est revérifiée à leur retour (installé ou modifiée → gardée).
+- Interface : ligne reportée marquée ↻, bilan « dont N reportée(s) au retour du client ». Aide et README à jour.
+
+---
 ## TASK-021: Archives : finitions après relecture (échéances orphelines, règle de nom, dialogue, tests de course)
 **Priority:** P2
 **Updated:** 2026-12-12 03:22

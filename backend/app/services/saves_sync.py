@@ -509,8 +509,8 @@ def _installed_name(entry: str) -> str:
 
 
 def archive_refusal(settings: Settings, game: str, auto: bool) -> str:
-    """"" si le jeu peut être archivé, sinon la raison affichée. `auto` (archivage automatique) :
-    tous les clients associés doivent répondre (un client éteint a peut-être le jeu installé)."""
+    """"" si le jeu peut être archivé, sinon la raison affichée. `auto` (archivage automatique) : un
+    client joignable dont la liste des sauvegardes ne répond pas retient l'archivage."""
     from . import install, saves_status  # import ici : saves_status importe ce module
 
     # Dossier déclaré ou jeu Switch : pas d'image, mais ses sauvegardes vivent hors des jeux PC
@@ -529,8 +529,8 @@ def archive_refusal(settings: Settings, game: str, auto: bool) -> str:
                  *(o.get("name", "") for o in machine.get("others", []))]
         if game in {_installed_name(n) for n in names}:
             return f"installé sur {machine['name']}"
-        if auto and not machine.get("ok"):
-            return f"client injoignable : {machine['name']}"
+        # Client hors ligne (le Steam Deck, presque toujours) : on n'attend pas ; sa suppression est
+        # reportée à son retour et revérifiée (catch_up_refusal : installé ou copie modifiée → gardée)
         if machine.get("ok"):
             ahead = _client_ahead(settings, game, machine, auto)
             if ahead:
@@ -585,22 +585,25 @@ def catch_up_refusal(settings: Settings, game: str, machine_id: str) -> str:
 
 def _archive_delete(settings: Settings, game: str, machine_id: str) -> dict:
     """Suppression d'un jeu archivé sur un client : définitive (agent ≥ DISCARD_VERSION), sinon
-    normale. Client injoignable : résultat en échec, `pending` vrai."""
+    normale. Client hors ligne ou jeu en cours : reportée (`ok` et `deferred` vrais, `pending` vrai),
+    faite à son retour par archive_watch."""
     from .agent import DISCARD_VERSION
 
     label = machine_label(settings, machine_id)
     result = {"game": game, "machine": label, "machine_id": machine_id, "ok": False, "message": "",
-              "archived": None, "pending": False}
+              "archived": None, "pending": False, "deferred": False}
     try:
         host = open_machine(settings, machine_id, timeout=15)
         version = str((host.info() or {}).get("version") or "")
         discard = version.isdigit() and int(version) >= DISCARD_VERSION
         reply = host.saves_delete(game, discard=discard)
     except SavesBusy:
-        result.update(message=f"jeu en cours sur {label} : suppression reportée", pending=True)
+        result.update(ok=True, deferred=True, message=f"jeu en cours sur {label} : suppression à la fin de la partie",
+                      pending=True)
         return result
-    except ManagerError as exc:
-        result.update(message=f"{exc} : suppression reportée", pending=True)
+    except ManagerError:
+        # Client hors ligne : le cas normal (le Steam Deck ne se connecte presque jamais), pas un échec
+        result.update(ok=True, deferred=True, message=f"{label} hors ligne : suppression à son retour", pending=True)
         return result
     removed = int(reply.get("removed") or 0)
     result.update(ok=True, message=f"supprimée sur {label}" if removed else f"rien à supprimer sur {label}")

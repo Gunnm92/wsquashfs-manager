@@ -201,14 +201,17 @@ def test_archive_refused_for_declared_folders_and_switch(settings):
         assert saves_sync.archive_refusal(settings, game, auto=False) == "seuls les jeux PC s'archivent"
 
 
-def test_auto_archive_waits_for_unreachable_clients(agents, settings, roms, monkeypatch):  # noqa: F811
-    deck, deck_id = deck_with_game(agents, settings)
+def test_auto_archive_does_not_wait_for_offline_clients(agents, settings, roms, monkeypatch):  # noqa: F811
+    # Le Steam Deck ne se connecte presque jamais : l'automatique n'attend pas ; sa copie est
+    # supprimée à son retour, seulement si le jeu n'y est pas installé et que sa copie n'a pas changé
+    _deck, deck_id = deck_with_game(agents, settings)
     put_version(settings, GAME, gz("v1"))
+    set_saves_machine_field(settings, deck_id, "url", "https://127.0.0.1:9")    # éteint
     installed(monkeypatch, [(deck_id, "steamdeck", False, [])])
-    assert saves_sync.archive_refusal(settings, GAME, auto=True) == "client injoignable : steamdeck"
-    [result] = saves_sync.archive(settings, [GAME], "auto")["results"]
-    assert not result["ok"] and not saves_archive.is_archived(settings, GAME)
-    assert GAME in deck["st"]["games"]
+    assert saves_sync.archive_refusal(settings, GAME, auto=True) == ""
+    saves_sync.archive(settings, [GAME], "auto")
+    assert saves_archive.is_archived(settings, GAME)
+    assert saves_archive.archived_games(settings)[0]["pending"] == [deck_id]
 
 
 def test_manual_archive_marks_unreachable_clients_pending(agents, settings, roms, monkeypatch):  # noqa: F811
@@ -217,9 +220,12 @@ def test_manual_archive_marks_unreachable_clients_pending(agents, settings, roms
     set_saves_machine_field(settings, deck_id, "url", "https://127.0.0.1:9")    # éteint
     installed(monkeypatch, [(deck_id, "steamdeck", False, [])])
     assert saves_sync.archive_refusal(settings, GAME, auto=False) == ""
-    saves_sync.archive(settings, [GAME], "manuel")
+    results = saves_sync.archive(settings, [GAME], "manuel")["results"]
     assert saves_archive.is_archived(settings, GAME)
     assert saves_archive.archived_games(settings)[0]["pending"] == [deck_id]
+    # Client hors ligne : cas normal (le Deck ne se connecte presque jamais), pas un échec
+    [deck] = [r for r in results if r["machine_id"] == deck_id]
+    assert deck["ok"] and deck["deferred"] and deck["message"] == "steamdeck hors ligne : suppression à son retour"
     assert not saves_store.reserve_dir(settings, GAME).exists()
 
 

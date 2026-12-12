@@ -5,6 +5,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-022 — 2026-12-12
+**What:** Archivage : un client hors ligne (le Steam Deck, presque toujours) n'est plus un échec ni attendu par l'automatique ; suppression reportée à son retour.
+**Decisions:** Sûr grâce au rattrapage revérifié (jeu installé ou copie modifiée → gardée).
+
+---
+
 ## TASK-021 — 2026-12-12
 **What:** Finitions des archives : échéances retirées quand les sauvegardes ont disparu, règle de nom du lanceur partout (serveur et interface via `image`), version gardée dans le dialogue, suppression d'archive par un dialogue du manager, tests de course réels.
 **Decisions:** Rapprochement des noms gardé pour l'archivage (une image renommée garde le fil ; le lanceur, lui, suit le nom exact) ; le serveur seul décide (`image`), l'interface le reprend ; une image `Jeu.pc.wsquashfs` compte pour `Jeu`.

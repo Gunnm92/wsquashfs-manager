@@ -166,9 +166,10 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
   constatée par une lecture de la bibliothèque (délai mémorisé dans
   `state_dir/archive-watch.json`, retiré si les sauvegardes du jeu ont été
   supprimées entre-temps ; aucune boucle de surveillance ; jamais si le
-  dossier roms est illisible ou vide, ni tant qu'un client ne répond pas ; le
-  retour d'un client est vu par la synchro automatique et par l'onglet
-  Sauvegardes). Pendant un archivage, la synchro automatique attend.
+  dossier roms est illisible ou vide ; un client hors ligne — le cas normal,
+  le Steam Deck se connecte rarement — n'est pas attendu : sa suppression est
+  reportée, sans compter comme un échec, et faite à son retour, vu par la
+  synchro automatique et par l'onglet Sauvegardes). Pendant un archivage, la synchro automatique attend.
   **Restauration** automatique quand l'image revient. Un client qui renvoie un
   jeu archivé est ignoré (réponse `same`). Un client injoignable est effacé à
   son retour.

@@ -90,6 +90,7 @@ export function syncResultNode(task, failuresOnly = false) {
   if (items === null) return notice("err", task?.error || `Tâche ${TASK_STATES[task?.status]?.[1] || "sans résultat"}.`);
   if (!items.length) return notice("info", "Rien à faire.");
   const failed = syncFailed(items);
+  const deferred = items.filter((item) => item.deferred).length;
   const shown = failuresOnly ? failed : items;
   // Suppression : le message dit déjà où (« supprimée sur <client> ») et si c'est archivé
   const removal = task?.params?.op === "delete";
@@ -98,12 +99,15 @@ export function syncResultNode(task, failuresOnly = false) {
     const message = item.machine && !removal ? item.message.replace(` vers ${item.machine}`, "") : item.message;
     const where = item.machine && !removal ? ` → ${item.machine}` : "";
     const archived = item.archived && !removal ? " · version précédente archivée" : "";
-    return el("li", { className: item.ok ? "ok" : "err",
-      textContent: `${item.ok ? "✓" : "✗"} ${item.game}${where} : ${message}${archived}` });
+    // Reportée (client hors ligne, jeu en cours) : faite à son retour, ni réussite ni échec
+    const mark = item.deferred ? "↻" : item.ok ? "✓" : "✗";
+    return el("li", { className: item.deferred ? "muted" : item.ok ? "ok" : "err",
+      textContent: `${mark} ${item.game}${where} : ${message}${archived}` });
   });
   if (shown.length > 40) rows.push(el("li", { className: "muted", textContent: `… ${shown.length - 40} de plus` }));
   return el("div", { className: `sync-res${failed.length ? " err" : ""}` },
-    el("strong", { textContent: failed.length ? `${failed.length} échec(s) sur ${items.length}` : `${items.length} opération(s) réussie(s)` }),
+    el("strong", { textContent: failed.length ? `${failed.length} échec(s) sur ${items.length}`
+      : `${items.length} opération(s) réussie(s)${deferred ? `, dont ${deferred} reportée(s) au retour du client` : ""}` }),
     shown.length ? el("ul", { className: "sync-list" }, ...rows) : el("p", { className: "muted", textContent: "Aucun échec." }));
 }
 
