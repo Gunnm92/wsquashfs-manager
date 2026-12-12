@@ -35,7 +35,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ..config import Settings, saves_machines
-from . import activity, saves_store, saves_sync
+from . import activity, saves_archive, saves_store, saves_sync
 from . import saves as saves_svc
 
 MAX_ARCHIVE = 2 << 30               # 2 Gio, comme les envois vers l'agent
@@ -174,6 +174,10 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
 
         def store(part: Path, size: int) -> tuple[dict, dict | None]:
             """Décision et rangement de l'archive reçue : (réponse, synchro auto à lancer ou None)."""
+            if saves_archive.is_archived(settings, game):
+                # Jeu archivé : la copie d'un client en retard est ignorée sans erreur, rien n'est
+                # recréé dans la réserve (sa suppression lui sera redemandée)
+                return {"fingerprint": fingerprint, "archived": "", "same": True}, None
             # Taille des fichiers de sauvegarde et date du plus récent, envoyées par le lanceur (comme
             # les donne la liste d'un agent : elles départagent les conflits) ; à défaut, l'archive
             # et l'heure de réception.

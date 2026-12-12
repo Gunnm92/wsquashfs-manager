@@ -21,6 +21,7 @@ import time
 
 from ..config import Settings
 from ..models import Task, TaskStatus
+from . import saves_archive
 from .agent import AgentHost, SavesBusy
 from .clients import machine_label, machine_rows, open_machine
 from .durable import append_line
@@ -383,6 +384,7 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
         names = [g for g in dedupe(games) if valid_game(g)]
     else:
         names = sorted({*reserve_games(settings), *(n for _, _, listing in clients for n in listing if valid_game(n))})
+    names = [g for g in names if not saves_archive.is_archived(settings, g)]     # jamais remonté
     for game in names:                                  # 1) remontées, états, conflits
         for row, host, listing in clients:
             entry = listing.get(game)
@@ -553,8 +555,6 @@ def archive(settings: Settings, games: list[str], origin: str, job: Job | None =
     """Archive les jeux : copie unique sur le manager, puis suppression sur chaque client associé
     et du dossier du jeu dans la réserve. Un refus (archive_refusal) ou un échec de copie laisse
     tout en place. Par (jeu, cible) : {game, machine, machine_id, ok, message, archived}."""
-    from . import saves_archive
-
     wanted = dedupe(games)
     bad = [g for g in wanted if not valid_game(g)]
     if bad:

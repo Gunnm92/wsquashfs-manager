@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ..config import ICONS, Settings
-from . import activity
+from . import activity, saves_archive
 from .clients import ensure_declared, machine_rows, manager_fingerprint, open_machine
 from .errors import ManagerError
 from .saves import DIR_PREFIX, SWITCH_PREFIX, dedupe, valid_game
@@ -234,6 +234,8 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
         wanted = sorted(names)
     else:
         wanted = dedupe(g for g in games if valid_game(g))
+    # Jeu archivé : hors du suivi (une copie restée sur un client éteint n'en fait pas un jeu actif)
+    wanted = [g for g in wanted if not saves_archive.is_archived(settings, g)]
     machines = []
     for row, (listing, error, system, info) in zip(rows, fetched):
         if listing is not None:

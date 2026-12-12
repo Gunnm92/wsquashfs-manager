@@ -9,8 +9,9 @@ import json
 import pytest
 
 from app.config import set_saves_machine_field
-from app.services import install, saves_archive, saves_store, saves_sync
+from app.services import install, saves_archive, saves_status, saves_store, saves_sync
 from app.services.errors import ManagerError
+from tests.test_machine_api import mapi, put_tar  # noqa: F401 (fixture)
 from tests.test_saves import agents, api, associate, machine_ids, make_settings  # noqa: F401 (fixtures)
 
 GAME = "Split Fiction"
@@ -257,3 +258,45 @@ def test_archive_routes(api, monkeypatch):  # noqa: F811
     assert client.post("/api/saves/archives/delete", json={"game": GAME}).json() == {"ok": True}
     assert client.get("/api/saves/archives").json()["archives"] == []
     assert client.post("/api/saves/archives/delete", json={"game": GAME}).status_code == 404
+
+
+# ------------------------------------------------------------------ jeu archivé : hors du suivi
+
+def archived(settings, game: str = GAME) -> None:
+    put_version(settings, game, gz("v1"))
+    saves_archive.store_archive(settings, game, "manuel")
+    saves_archive.drop_reserve(settings, game)
+
+
+def test_archived_game_absent_from_v1_list(mapi):  # noqa: F811
+    client, settings, headers_a, _ = mapi
+    archived(settings)
+    put_version(settings, "Autre", gz("x"))
+    names = [g["name"] for g in client.get("/v1/saves/list", headers=headers_a).json()["games"]]
+    assert names == ["Autre"]
+
+
+def test_put_of_an_archived_game_is_ignored(mapi):  # noqa: F811
+    client, settings, headers_a, _ = mapi
+    archived(settings)
+    data = gz("copie en retard")
+    response = put_tar(client, headers_a, data, game=GAME)
+    assert response.status_code == 200
+    assert response.json() == {"fingerprint": hashlib.sha256(data).hexdigest(), "archived": "", "same": True}
+    assert saves_store.reserve_games(settings) == [] and saves_archive.is_archived(settings, GAME)
+
+
+def test_status_skips_archived_games(agents, settings):  # noqa: F811
+    deck_with_game(agents, settings)              # le client a encore sa copie (suppression en attente)
+    archived(settings)
+    assert GAME not in [g["game"] for g in saves_status.status(settings)["games"]]
+    assert saves_status.status(settings, [GAME])["games"] == []
+
+
+def test_sync_auto_does_not_pull_an_archived_game(agents, settings):  # noqa: F811
+    deck = agents("steamdeck", games={GAME: (gz("deck"), None, 5)}, version="16", auto=True)
+    associate(settings, deck)
+    archived(settings)
+    saves_sync.sync_auto(settings)
+    assert saves_store.reserve_games(settings) == []
+    assert [e for e in deck["st"]["log"] if e["method"] == "GET" and e["path"] == "/v1/saves/tar"] == []
