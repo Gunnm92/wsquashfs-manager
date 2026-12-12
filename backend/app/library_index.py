@@ -4,14 +4,17 @@ L'état « en cours » est revérifié par la file avant d'agir."""
 
 from __future__ import annotations
 
+import logging
 import threading
 
 from fastapi import HTTPException
 
 from .config import Settings
 from .models import ImageInfo, ImageState
-from .services import scan
+from .services import archive_watch, scan
 from .services.tasks import TaskQueue
+
+log = logging.getLogger("wsquashfs-manager")
 
 library: dict[str, ImageInfo] = {}
 
@@ -23,11 +26,17 @@ DOSSIER_RECONSTRUCTION = "dossier : pas d'image à reconstruire"
 
 
 def refresh_library(settings: Settings, force: bool) -> list[ImageInfo]:
-    """Rescanne les dossiers roms/ et remplace l'index."""
+    """Rescanne les dossiers roms/ et remplace l'index. Chaque relecture alimente l'archivage
+    automatique des sauvegardes (image disparue ou revenue) ; une erreur de ce côté ne fait jamais
+    échouer la relecture."""
     images = scan.scan_all(settings, force=force)
     with library_lock:
         library.clear()
         library.update({info.id: info for info in images})
+    try:
+        archive_watch.observe(settings, images)
+    except Exception:  # un archivage impossible ne bloque pas la bibliothèque
+        log.exception("archives : relecture de la bibliothèque non prise en compte")
     return images
 
 

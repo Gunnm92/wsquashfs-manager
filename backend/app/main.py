@@ -33,6 +33,7 @@ from .routes import config as config_routes
 from .routes import (
     settings as settings_routes,
 )
+from .services import archive_watch
 from .services.tasks import QueueLocked
 
 logger = logging.getLogger("wsquashfs-manager")
@@ -52,7 +53,9 @@ async def lifespan(_app: FastAPI):
         machines.sync_machine_listener()
     auto_push = threading.Thread(target=background.auto_push_loop, name="synchro-auto-boucle", daemon=True)
     auto_push.start()
+    archive_watch.start(lambda: deps.settings, background.submit_archive)
     yield
+    archive_watch.stop()
     background.background_stop.set()
     with machines.machine_lock:
         if machines.machine_server is not None:

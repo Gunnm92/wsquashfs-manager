@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ..config import ICONS, Settings
-from . import activity, saves_archive
+from . import activity, archive_watch, saves_archive
 from .clients import ensure_declared, machine_rows, manager_fingerprint, open_machine
 from .errors import ManagerError
 from .saves import DIR_PREFIX, SWITCH_PREFIX, dedupe, valid_game
@@ -213,9 +213,11 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
         except ManagerError as exc:
             with _unreachable_lock:
                 _unreachable[key] = (time.monotonic(), str(exc))
+            archive_watch.client_lost(key)
             return None, str(exc), "", {}
         with _unreachable_lock:
             _unreachable.pop(key, None)
+        archive_watch.client_seen(settings, key)        # retour d'un client : archives en attente
         try:
             info = host.info()
         except ManagerError:

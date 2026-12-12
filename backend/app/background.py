@@ -53,3 +53,12 @@ def purge_loop() -> None:
     purge_old_backups()
     while not background_stop.wait(PURGE_INTERVAL):
         purge_old_backups()
+
+
+def submit_archive(games: list[str], origin: str) -> None:
+    """Archivage automatique (services/archive_watch.py) : une tâche « saves » op archive."""
+    try:
+        deps.queue.submit("saves", None, None, {"op": "archive", "games": games, "origin": origin},
+                          f"sauvegardes : archivage automatique de {', '.join(games)}")
+    except Exception:  # tâche de fond : la prochaine échéance ou le retour d'un client réessaiera
+        logger.exception("archivage automatique impossible à soumettre")
