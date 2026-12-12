@@ -250,12 +250,18 @@ class SavesAgent(BaseHTTPRequestHandler):
             return self._send(self.st["old_status"], b"route inconnue\n", ctype="text/plain; charset=utf-8")
         if game in self.st["busy"]:
             return self._send(409, b'{"detail":"jeu en cours"}')
+        # discard=1 (agent 16) : suppression définitive, pas d'archive de sécurité, `dropped` rendu.
+        # Un agent plus ancien ignore le paramètre (pas de `dropped`).
+        discard = parse_qs(url.query).get("discard", [""])[0] == "1" and int(self.st["version"]) >= 16
+        if discard:
+            self.st["log"][-1]["discard"] = True
+        dropped = {"dropped": self.st.get("drop", 0)} if discard else {}
         if game not in self.st["games"]:
-            return self._send(200, json.dumps({"archived": "", "removed": 0}).encode())
+            return self._send(200, json.dumps({"archived": "", "removed": 0, **dropped}).encode())
         del self.st["games"][game]
         self.st["deleted"].append(game)
-        archived = f"/saves/archive/{game}"
-        self._send(200, json.dumps({"archived": archived, "removed": 1}).encode())
+        archived = "" if discard else f"/saves/archive/{game}"
+        self._send(200, json.dumps({"archived": archived, "removed": 1, **dropped}).encode())
 
     def do_POST(self):
         url = urlsplit(self.path)
@@ -857,6 +863,20 @@ def test_status_reports_reserve_and_single_game(agents, tmp_path):
 def delete_machine_ids(settings, *names):
     ids = machine_ids(settings)
     return [ids[name] for name in names]
+
+
+def test_saves_delete_discard_sends_the_parameter(agents, tmp_path):
+    """Suppression définitive (agent 16) : `discard=1` envoyé, aucune archive de sécurité ; sans
+    discard, la requête reste celle d'avant (pas de paramètre)."""
+    deck = agents("steamdeck", games={"Jeu": (gz("a"), None, 5), "Autre": (gz("b"), None, 6)}, version="16")
+    settings = make_settings(tmp_path)
+    associate(settings, deck)
+    host = clients.open_machine(settings, machine_ids(settings)["steamdeck"], timeout=10)
+    reply = host.saves_delete("Jeu", discard=True)
+    assert reply["archived"] == "" and reply["dropped"] == 0
+    host.saves_delete("Autre")
+    deletes = [e for e in deck["st"]["log"] if e["method"] == "DELETE"]
+    assert [(e["game"], e.get("discard", False)) for e in deletes] == [("Jeu", True), ("Autre", False)]
 
 
 def test_delete_on_a_machine_archives_and_removes_it(agents, tmp_path):

@@ -73,6 +73,7 @@ def agent_cert_path(settings: Settings) -> Path:
 
 # Hôte : nom ou IPv4, ou adresse IPv6 entre crochets ([fe80::1], comme l'écrit le lanceur)
 PAIR_CODE_RE = re.compile(r"^wsq://([A-Za-z0-9_-]+)@(\[[\w:.%-]+\]|[^\s/:@#\[\]]+):(\d+)#([0-9A-Fa-f]{64})$")
+DISCARD_VERSION = 16            # premier agent qui sait supprimer sans archive de sécurité (discard=1)
 PAIR_VERSION = 7                # premier agent qui échange le secret du code contre un jeton durable
 PAIR_EXPIRED = ("code d'association expiré ou déjà utilisé : relancer « wsquashfs-launcher --pair » "
                 "sur le client, puis coller le nouveau code")
@@ -404,11 +405,14 @@ class AgentHost:
                                            params={"game": game}, content=body)
         return response.json()
 
-    def saves_delete(self, game: str, timeout: float = 120) -> dict:
+    def saves_delete(self, game: str, timeout: float = 120, discard: bool = False) -> dict:
         """Archive puis efface le jeu sur le client (DELETE /v1/saves/tar) → {archived, removed}.
+        `discard` (agent DISCARD_VERSION) : suppression définitive, sans archive de sécurité, et les
+        archives d'effacement du jeu supprimées (→ `dropped`) ; un agent plus ancien l'ignore.
         Un agent plus ancien ne connaît pas la route (404/405) : sa mise à jour est demandée."""
+        params = {"game": game, **({"discard": "1"} if discard else {})}
         try:
-            response = self.client.request("DELETE", "/v1/saves/tar", params={"game": game},
+            response = self.client.request("DELETE", "/v1/saves/tar", params=params,
                                            headers={"X-Wsq-Machine": self.client_id}, timeout=timeout)
         except httpx.HTTPError as exc:
             raise self._unreachable(exc) from exc
