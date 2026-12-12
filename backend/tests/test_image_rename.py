@@ -9,12 +9,25 @@ import json
 import logging
 
 import httpx
+import pytest
 
-from app.services import archive_watch, clients, image_delete, image_rename
+from app.services import (
+    archive_watch,
+    clients,
+    image_delete,
+    image_rename,
+    saves,
+    saves_archive,
+    saves_store,
+    saves_sync,
+    scan,
+)
 from app.services.agent import AgentHost, AgentRejected, AgentUnreachable, RenameConflict
 from app.services.errors import ManagerError
 from tests import test_archive_watch as _aw
 from tests.test_agent import make_cert
+from tests.test_archive_watch import KEY
+from tests.test_saves_archive import GAME, gz, put_version
 
 clock, settings, watch = _aw.clock, _aw.settings, _aw.watch      # fixtures partagées
 
@@ -300,3 +313,167 @@ def test_failing_rename_catch_up_does_not_stop_uninstall(settings, monkeypatch):
     monkeypatch.setattr(image_delete, "catch_up", lambda s, machine_id: calls.append(machine_id))
     archive_watch._catch_up(settings, "m3", [])
     assert calls == ["m3"]
+
+
+# ------------------------------------------------------------------ aperçu, fichiers, déplacements (M2)
+
+M_OK = {"id": "m1", "name": "SteamBox", "ok": True, "version": 18, "games": [f"{GAME}.wsquashfs"],
+        "folders": [], "others": []}
+M_AIBOX = {"id": "m2", "name": "aibox", "ok": True, "version": 18, "games": ["Autre.wsquashfs"],
+           "folders": [], "others": []}
+M_OFF = {"id": "m3", "name": "steamdeck", "ok": False, "games": [], "folders": [], "others": []}
+M_OLD = {"id": "m4", "name": "ancien", "ok": True, "version": 17, "games": [f"{GAME}.wsquashfs"],
+         "folders": [], "others": []}
+
+
+def img(tmp_path, name: str = GAME, folder: bool = False, appid: str | None = None, key: str = KEY):
+    from app.models import ImageInfo
+    base = tmp_path / "roms" / "win"
+    if folder:
+        path = base / f"{name}.pc"
+        path.mkdir(parents=True, exist_ok=True)
+    else:
+        path = base / f"{name}.wsquashfs"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * 10)
+    return ImageInfo(path=path, name=name, system="win", save_key=key, steam_appid=appid,
+                     kind="folder" if folder else "image")
+
+
+def quiet(monkeypatch, in_use: bool = False, conflicts: list | None = None) -> None:
+    monkeypatch.setattr(scan, "image_in_use", lambda image, key="": in_use)
+    monkeypatch.setattr(saves_sync, "conflict_versions", lambda s, game: list(conflicts or []))
+
+
+def test_plan_cases(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    forme = image_rename.plan(settings, img(tmp_path), f"{GAME} (v2)", {"machines": []})
+    assert forme["case"] == "forme" and forme["to_key"] == KEY and forme["refusal"] == ""
+    assert forme["files"] == [{"from": f"{GAME}.wsquashfs", "to": f"{GAME} (v2).wsquashfs"}]
+    steam = image_rename.plan(settings, img(tmp_path, appid="1234"), "Autre Titre", {"machines": []})
+    assert steam["case"] == "steam" and steam["to_key"] == KEY and steam["refusal"] == ""
+    ctx = image_rename.plan(settings, img(tmp_path), "Jeu Nouveau", {"machines": []})
+    assert ctx["case"] == "contexte" and ctx["to_key"] == saves.tech_name("Jeu Nouveau", "win")
+    assert ctx["from_key"] == KEY and ctx["refusal"] == ""
+
+
+def test_plan_refuses_invalid_identical_and_taken_names(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    info = img(tmp_path)
+    assert image_rename.plan(settings, info, "dossier:Truc", {"machines": []})["refusal"].startswith("nom invalide")
+    assert image_rename.plan(settings, info, "a/b", {"machines": []})["refusal"].startswith("nom invalide")
+    assert image_rename.plan(settings, info, GAME, {"machines": []})["refusal"] == "nom identique"
+    put_version(settings, "jeunouveau", gz("v1"))                 # réserve déjà sous la clé cible
+    refusal = image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"]
+    assert refusal.startswith("contexte déjà présent")
+    assert image_rename.plan(settings, info, f"{GAME} (v2)", {"machines": []})["refusal"] == ""   # forme : libre
+    monkeypatch.setattr(scan, "library_keys", lambda s: {"jeunouveau"})
+    assert image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"].startswith(
+        "contexte déjà utilisé")
+
+
+def test_plan_refuses_target_on_disk_running_old_and_conflict(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    info = img(tmp_path)
+    img(tmp_path, name="Jeu Nouveau")                              # cible présente sur le disque
+    assert image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"].startswith("cible")
+    (tmp_path / "roms" / "win" / "Jeu Nouveau.wsquashfs").unlink()
+    quiet(monkeypatch, in_use=True)
+    assert image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"].startswith("jeu en cours")
+    quiet(monkeypatch)
+    old = info.path.with_name(info.path.name + ".old")
+    old.write_bytes(b"o")
+    assert "à valider" in image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"]
+    old.unlink()
+    quiet(monkeypatch, conflicts=[{"name": "c"}])
+    assert "conflit" in image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"]
+
+
+def test_plan_targets_only_installed_clients(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    status = {"machines": [M_OK, M_AIBOX, M_OFF, M_OLD]}
+    plan = image_rename.plan(settings, img(tmp_path), "Jeu Nouveau", status)
+    assert plan["installed"] == [{"id": "m1", "name": "SteamBox", "version": 18},
+                                 {"id": "m4", "name": "ancien", "version": 17}]
+    assert plan["offline"] == [{"id": "m3", "name": "steamdeck"}]
+    assert plan["old_agents"] == [{"id": "m4", "name": "ancien"}]
+
+
+def test_rename_files_with_neighbours(settings, tmp_path):
+    info = img(tmp_path)
+    old = info.path.with_name(info.path.name + ".old")
+    autorun = info.path.with_name(info.path.name + ".autorun")
+    old.write_bytes(b"o")
+    autorun.write_text("CMD=x\n", encoding="utf-8")
+    new = info.path.with_name("Jeu Nouveau.wsquashfs")
+    pairs = image_rename.rename_files(info, "Jeu Nouveau")
+    assert pairs == [(info.path, new), (old, new.with_name(new.name + ".old")),
+                     (autorun, new.with_name(new.name + ".autorun"))]
+    assert new.read_bytes() == b"x" * 10 and new.with_name(new.name + ".old").read_bytes() == b"o"
+    assert not info.path.exists() and not old.exists() and not autorun.exists()
+    assert new.with_name(new.name + ".autorun").read_text(encoding="utf-8") == "CMD=x\n"
+
+
+def test_rename_folder_keeps_its_content(settings, tmp_path):
+    info = img(tmp_path, folder=True)
+    (info.path / "save.txt").write_text("s", encoding="utf-8")
+    image_rename.rename_files(info, "Jeu Nouveau")
+    new = info.path.with_name("Jeu Nouveau.pc")
+    assert (new / "save.txt").read_text(encoding="utf-8") == "s"
+    assert not info.path.exists()
+
+
+def test_rename_files_rolls_back_on_error(settings, tmp_path, monkeypatch):
+    info = img(tmp_path)
+    old = info.path.with_name(info.path.name + ".old")
+    autorun = info.path.with_name(info.path.name + ".autorun")
+    old.write_bytes(b"o")
+    autorun.write_text("CMD=x\n", encoding="utf-8")
+    real_move = image_rename._move
+
+    def failing(src, dst):
+        if src.name.endswith(".autorun"):
+            raise OSError("disque en lecture seule")
+        real_move(src, dst)
+
+    monkeypatch.setattr(image_rename, "_move", failing)
+    with pytest.raises(ManagerError, match="remis en place"):
+        image_rename.rename_files(info, "Jeu Nouveau")
+    assert info.path.exists() and old.exists() and autorun.exists()
+    assert not info.path.with_name("Jeu Nouveau.wsquashfs").exists()
+
+
+def test_move_context_moves_reserve_archive_and_alias(settings, watch, tmp_path):
+    put_version(settings, KEY, gz("v1"))                          # identité : nom GAME
+    saves_archive.store_archive(settings, KEY, "suppression")
+    image_delete.add_pending(settings, GAME, ["m3"])
+    archive_watch._save(settings, {KEY: 5.0})
+    image_rename.move_context(settings, KEY, "jeunouveau", GAME, "Jeu Nouveau")
+    assert not saves_store.reserve_dir(settings, KEY).exists()
+    assert (saves_store.reserve_dir(settings, "jeunouveau") / saves_store.CURRENT).is_file()
+    meta = saves_store.reserve_meta(settings, "jeunouveau")
+    assert meta["name"] == "Jeu Nouveau" and meta["aliases"] == [GAME]
+    assert saves_archive.archive_info(settings, "jeunouveau")["name"] == "Jeu Nouveau"
+    assert saves_archive.is_archived(settings, "jeunouveau") and not saves_archive.is_archived(settings, KEY)
+    assert archive_watch._load(settings) == {"jeunouveau": 5.0}
+    assert "jeunouveau" in archive_watch._timers
+    assert image_delete._load(settings) == {"Jeu Nouveau": ["m3"]}
+
+
+def test_move_context_refuses_existing_target_before_moving(settings, tmp_path):
+    put_version(settings, KEY, gz("v1"))
+    put_version(settings, "jeunouveau", gz("v2"))
+    with pytest.raises(ManagerError):
+        image_rename.move_context(settings, KEY, "jeunouveau", GAME, "Jeu Nouveau")
+    assert saves_store.reserve_dir(settings, KEY).is_dir()
+
+
+def test_same_key_moves_nothing(settings):
+    put_version(settings, KEY, gz("v1"))
+    image_delete.add_pending(settings, GAME, ["m3"])
+    archive_watch._save(settings, {KEY: 5.0})
+    image_rename.move_context(settings, KEY, KEY, GAME, "Autre Nom")
+    meta = saves_store.reserve_meta(settings, KEY)
+    assert meta["name"] == GAME and "aliases" not in meta
+    assert image_delete._load(settings) == {GAME: ["m3"]}
+    assert archive_watch._load(settings) == {KEY: 5.0}
