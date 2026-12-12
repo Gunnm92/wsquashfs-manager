@@ -18,7 +18,7 @@ from ..config import Settings
 from .agent import AgentHost
 from .errors import ManagerError
 from .saves import DIR_PREFIX, SWITCH_PREFIX, tech_name, valid_game
-from .saves_store import context_identities, context_key, reserve_meta
+from .saves_store import add_aliases, context_identities, context_key, context_names, reserve_meta
 
 KEY_VERSION = 17                    # premier agent qui liste ses jeux par clé (name, label, appid)
 
@@ -29,6 +29,12 @@ def agent_version(machine: dict | None) -> int:
     client_name)."""
     value = str((machine or {}).get("version") or (machine or {}).get("agent") or "")
     return int(value) if value.isdigit() else 0
+
+
+def steam_id(value: object) -> str:
+    """Numéro Steam d'une liste de client : numérique et pas le bouche-trou 480 ; "" sinon."""
+    text = str(value or "")
+    return text if text.isdigit() and text != "480" else ""
 
 
 def _plain(name: str) -> bool:
@@ -62,6 +68,22 @@ class Resolver:
             if appid and not self.identities.get(key):
                 self.identities[key] = appid
         _, self.by_bare = saves_status.pc_names(settings)
+        # Contextes sans image (archivés, ou image retirée) : leur nom d'affichage et leurs alias
+        # rattachent aussi le nom d'un ancien agent (« Blade Strangers » → segaallsbladestrangers)
+        self.aliases: dict[str, str] = {}
+        doubtful: set[str] = set()
+        for key, (shown, aliases) in context_names(settings).items():
+            for alias in aliases:
+                if self.aliases.get(alias, key) != key:
+                    doubtful.add(alias)
+                self.aliases[alias] = key
+            for other in (shown, *aliases):
+                bare = tech_name(other) if other else key
+                if bare != key:
+                    self.by_bare.setdefault(bare, set()).add(key)
+        for alias in doubtful:                 # deux contextes : aucun n'est pris
+            del self.aliases[alias]
+        self.aliased: dict[str, set[str]] = {}
         self.known = self.contexts | scan.library_keys(settings) | {k for ks in self.by_bare.values() for k in ks}
 
     def learn(self, listings: list[dict[str, dict] | None]) -> None:
@@ -72,7 +94,7 @@ class Resolver:
         found: dict[str, set[str]] = {}
         for listing in listings:
             for name, entry in (listing or {}).items():
-                appid = str((entry or {}).get("appid") or "")
+                appid = steam_id((entry or {}).get("appid"))
                 if appid and appid not in carried and _plain(name) and valid_game(name):
                     found.setdefault(appid, set()).add(self._name_key(name))
         for appid, keys in found.items():
@@ -98,18 +120,31 @@ class Resolver:
             return name
         if exact and not appid and name in self.contexts:
             return name
-        return context_key(self._name_key(name), appid or None, self.identities)
+        if name in self.aliases:               # nom déjà rattaché par son numéro Steam
+            return self.aliases[name]
+        return context_key(self._name_key(name), steam_id(appid) or None, self.identities)
 
     def group(self, listing: dict[str, dict]) -> dict[str, dict]:
         """Liste d'un client regroupée par clé ; chaque entrée garde `client`, le nom donné par le
         client. Deux noms d'un même client à la même clé (deux anciens dossiers) : le plus récent."""
         out: dict[str, dict] = {}
         for name, entry in listing.items():
-            key = self.key_of(name, str(entry.get("appid") or "") or None)
+            key = self.key_of(name, steam_id(entry.get("appid")) or None)
             item = {**entry, "client": name}
+            if _plain(name) and name != key and tech_name(name) != key and self.aliases.get(name) != key:
+                self.aliased.setdefault(key, set()).add(name)      # rattaché par numéro : retenu
             if key not in out or int(item.get("newest") or 0) > int(out[key].get("newest") or 0):
                 out[key] = item
         return out
+
+
+    def remember(self) -> None:
+        """Retient dans l'identité de chaque contexte (meta.json) les noms de clients rattachés autrement
+        que par leur nom technique : l'envoi d'un lanceur, sans numéro Steam, les retrouve."""
+        for key, names in self.aliased.items():
+            add_aliases(self.settings, key, names)
+            self.aliases.update(dict.fromkeys(names, key))
+        self.aliased = {}
 
 
 def _library_appids(settings: Settings) -> dict[str, str]:
@@ -147,7 +182,9 @@ def client_view(settings: Settings, host: AgentHost, resolver: Resolver | None =
     machine = {"version": str((info if isinstance(info, dict) else {}).get("version") or "")}
     resolver = resolver or Resolver(settings)
     resolver.learn([listing])
-    return machine, resolver.group(listing)
+    grouped = resolver.group(listing)
+    resolver.remember()
+    return machine, grouped
 
 
 def client_name(settings: Settings, machine: dict | None, key: str, listing: dict[str, dict] | None) -> str:
@@ -160,7 +197,10 @@ def client_name(settings: Settings, machine: dict | None, key: str, listing: dic
         return str(entry["client"])
     if not _plain(key) or agent_version(machine) >= KEY_VERSION:
         return key
-    name = image_names(settings).get(key) or str((reserve_meta(settings, key) or {}).get("name") or "")
+    from .saves_archive import archive_info  # import ici : saves_archive importe saves_store
+
+    name = (image_names(settings).get(key) or str((reserve_meta(settings, key) or {}).get("name") or "")
+            or str((archive_info(settings, key) or {}).get("name") or ""))
     return name if valid_game(name) else key
 
 

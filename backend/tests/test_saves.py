@@ -42,6 +42,7 @@ from app.services import (
     machine_api,
     saves,
     saves_actions,
+    saves_keys,
     saves_status,
     saves_store,
     saves_sync,
@@ -2629,3 +2630,45 @@ def test_appid_carried_by_the_reserve_groups_an_agent_17_name(agents, tmp_path):
     keyed_reserve(settings, "splitfiction", gz("reserve"), name="Split Fiction", appid="42")
     [row] = saves_status.status(settings, refresh=True)["games"]
     assert row["game"] == "splitfiction" and row["label"] == "Split Fiction"
+
+
+def put_as(settings, monkeypatch, agent_id: str, game: str, data: bytes):
+    """Envoi d'un lanceur (machine_api PUT /v1/saves/tar) sous le nom `game`."""
+    monkeypatch.setattr(deps, "settings", settings)
+    monkeypatch.setattr(machine_api, "_background", lambda target, *args, **kwargs: None)
+    monkeypatch.setattr(machine_api, "GZIP_MAGIC", b"GZ")
+    set_saves_machine_field(settings, agent_id, "manager_token_sha256", hashlib.sha256(b"jeton-a").hexdigest())
+    return TestClient(machines.machine_app).put(
+        "/v1/saves/tar", params={"game": game}, content=data,
+        headers={"Authorization": "Bearer jeton-a", "X-Wsq-Machine": "a-sync", "Content-Type": "application/gzip",
+                 "X-Wsq-Fingerprint": hashlib.sha256(data).hexdigest()})
+
+
+def test_put_of_an_appid_grouped_name_goes_to_its_key_without_a_ghost(agents, tmp_path, monkeypatch):
+    # Le lanceur 17 n'envoie pas de numéro Steam : le regroupement par numéro est retenu (alias du
+    # contexte) pour que ses envois rejoignent la clé, sans contexte fantôme
+    one = agents("steambox", games={"splitfiction": (gz("a"), None, 5)}, version="17",
+                 labels={"splitfiction": "Split Fiction"}, appids={"splitfiction": "42"})
+    two = agents("aibox", games={"splitfictionfriendspass": (gz("b"), None, 6)}, version="17",
+                 labels={"splitfictionfriendspass": "Split Fiction Friend's Pass"},
+                 appids={"splitfictionfriendspass": "42"})
+    settings = make_settings(tmp_path)
+    associate(settings, one)
+    associate(settings, two)
+    ids = machine_ids(settings)
+    saves_sync.pull(settings, ids["steambox"], ["splitfiction"])
+    saves_status.status(settings, refresh=True)
+    assert saves_store.reserve_meta(settings, "splitfiction")["aliases"] == ["splitfictionfriendspass"]
+    response = put_as(settings, monkeypatch, ids["aibox"], "splitfictionfriendspass", gz("partie"))
+    assert response.status_code == 200, response.text
+    assert saves_store.reserve_games(settings) == ["splitfiction"]
+    [row] = saves_status.status(settings, refresh=True)["games"]
+    assert row["game"] == "splitfiction" and row["label"] == "Split Fiction"
+
+
+def test_placeholder_appids_never_group(tmp_path):
+    settings = make_settings(tmp_path)
+    resolver = saves_keys.Resolver(settings)
+    resolver.learn([{"jeuun": {"appid": "480"}, "jeudeux": {"appid": "480"}, "trois": {"appid": "abc"}}])
+    assert resolver.identities == {}
+    assert resolver.group({"jeuun": {"appid": "480"}, "jeudeux": {"appid": "480"}}).keys() == {"jeuun", "jeudeux"}

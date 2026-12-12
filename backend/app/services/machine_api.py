@@ -169,7 +169,11 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
         if dir_path is not None and saves_svc.clean_dir(dir_path) is None:
             raise HTTPException(status_code=400, detail="dossier invalide (X-Wsq-Dir)")
         # Rangé sous la clé du nom donné (relevé de la réserve et de la bibliothèque : hors de la boucle)
+        received = game
         game = await run_in_threadpool(saves_keys.resolve_game, settings, game, False)
+        # Contexte créé par cet envoi : le nom reçu devient son nom d'affichage (jamais la clé à l'écran)
+        identity = {"name": received} if received != game and not received.startswith(
+            (saves_svc.DIR_PREFIX, saves_svc.SWITCH_PREFIX)) else None
 
         def open_part() -> tuple[Path, BinaryIO]:
             folder = saves_store.reserve_dir(settings, game)
@@ -211,7 +215,7 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
                 _, archived = saves_store.store_archived(settings, game, part, fingerprint=fingerprint,
                                                        newest=newest, size=files_size, profile=profile,
                                                        source=machine["name"], dir_path=dir_path,
-                                                       content=content)
+                                                       content=content, identity=identity)
                 saves_store.record_state(settings, game, machine["id"], fingerprint)
             # Les autres clients en retard (synchro auto) reçoivent cette version
             return {"fingerprint": fingerprint, "archived": archived}, {"exclude": {machine["id"]}}

@@ -432,6 +432,7 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
     resolver = Resolver(settings)
     resolver.learn([listing for _, _, _, listing in raw])
     clients = [(row, host, machine, resolver.group(listing)) for row, host, machine, listing in raw]
+    resolver.remember()
     if games is not None:
         names = [resolver.key_of(g, exact=True) for g in dedupe(games) if valid_game(g)]
     else:

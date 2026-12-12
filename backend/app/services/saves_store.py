@@ -32,7 +32,7 @@ META = "meta.json"
 STORE_LOCK = threading.Lock()       # meta.json de la réserve : un écrit à la fois (envoi d'un client, synchro auto)
 # Identité du jeu dans meta.json, gardée d'une version à l'autre : `name` (nom d'affichage, le dossier
 # porte le nom technique) et `appid` (numéro Steam, s'il est connu)
-IDENTITY = ("name", "appid")
+IDENTITY = ("name", "appid", "aliases")     # aliases : noms de clients rattachés par numéro Steam (jamais affichés)
 
 
 def reserve_root(settings: Settings) -> Path:
@@ -84,6 +84,46 @@ def context_identities(settings: Settings) -> dict[str, str]:
             if valid_game(d.name) and not d.name.startswith((DIR_PREFIX, SWITCH_PREFIX)):
                 out[d.name] = out.get(d.name) or _appid_in(d / file)
     return out
+
+
+def context_names(settings: Settings) -> dict[str, tuple[str, list[str]]]:
+    """Contextes du manager (réserve, puis archives) → (nom d'affichage enregistré, alias)."""
+    from .saves_archive import INFO, archive_root  # import ici : saves_archive importe ce module
+
+    out: dict[str, tuple[str, list[str]]] = {}
+    for root, file in ((reserve_root(settings), META), (archive_root(settings), INFO)):
+        try:
+            folders = [d for d in root.iterdir() if d.is_dir()]
+        except OSError:
+            continue
+        for d in folders:
+            if d.name in out or not valid_game(d.name) or d.name.startswith((DIR_PREFIX, SWITCH_PREFIX)):
+                continue
+            try:
+                data = json.loads((d / file).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(data, dict):
+                raw = data.get("aliases")
+                aliases: list = raw if isinstance(raw, list) else []
+                out[d.name] = (str(data.get("name") or ""), [str(a) for a in aliases if valid_game(a)])
+    return out
+
+
+def add_aliases(settings: Settings, game: str, names: set[str]) -> None:
+    """Note dans meta.json du contexte `game` (s'il existe) les noms de clients qui s'y rattachent par
+    leur numéro Steam : un envoi sous ce nom (sans numéro) rejoint ce contexte."""
+    with STORE_LOCK:
+        meta = reserve_meta(settings, game)
+        if meta is None:
+            return
+        raw = meta.get("aliases")
+        known: list = raw if isinstance(raw, list) else []
+        new = sorted(n for n in names if n not in known and n != game)
+        if not new:
+            return
+        meta["aliases"] = [*known, *new]
+        write_atomic(reserve_dir(settings, game) / META, json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
 
 
 def context_key(key: str, appid: str | None, identities: dict[str, str]) -> str:

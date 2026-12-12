@@ -477,3 +477,27 @@ def test_offline_client_that_never_had_the_game_is_left_out(agents, settings, ro
     assert saves_archive.is_archived(settings, KEY)
     assert saves_archive.archived_games(settings)[0]["pending"] == []
     assert [r for r in results if r["machine_id"] == deck_id] == []
+
+
+def test_catch_up_finds_an_old_agent_name_of_a_prefixed_archived_game(agents, settings, roms, monkeypatch):  # noqa: F811
+    # Jeu d'arcade archivé sous sa clé préfixée ; le Deck (agent 16) revient avec son ancien dossier
+    # « Blade Strangers » : il est reconnu par le nom d'affichage de l'archive et effacé sous ce nom
+    prefixed, old = "segaallsbladestrangers", "Blade Strangers"
+    deck = agents("steamdeck", games={old: (gz("deck"), None, 5)}, version="16")
+    associate(settings, deck)
+    deck_id = machine_ids(settings)["steamdeck"]
+    put_version(settings, prefixed, gz("v1"))
+    meta = saves_store.reserve_meta(settings, prefixed) | {"name": old}
+    (saves_store.reserve_dir(settings, prefixed) / saves_store.META).write_text(json.dumps(meta), encoding="utf-8")
+    saves_archive.store_archive(settings, prefixed, "manuel")
+    saves_archive.set_pending(settings, prefixed, [deck_id])
+    saves_archive.drop_reserve(settings, prefixed)
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    from app.services import archive_watch, saves_keys
+
+    _, listing = saves_keys.client_view(settings, saves_sync.open_machine(settings, deck_id))
+    assert listing[prefixed]["client"] == old
+    archive_watch._catch_up(settings, deck_id, [])
+    assert old not in deck["st"]["games"]
+    assert [e["game"] for e in deck["st"]["log"] if e["method"] == "DELETE"] == [old]
+    assert saves_archive.archived_games(settings)[0]["pending"] == []

@@ -289,6 +289,7 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
     resolver.learn([listing for listing, _, _, _ in raw])
     fetched = [(resolver.group(listing) if listing is not None else None, error, system, info)
                for listing, error, system, info in raw]
+    resolver.remember()
     if games is None:
         names = set(reserve_games(settings))
         for listing, _, _, _ in fetched:

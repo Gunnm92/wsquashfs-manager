@@ -364,6 +364,7 @@ def test_put_from_old_client_stored_under_key(mapi):
     assert response.status_code == 200 and response.json()["archived"] == ""
     assert saves_store.reserve_games(settings) == ["splitfiction"]
     assert saves_store.machine_state(settings, "splitfiction", "aaaa0001") == fp(gz("v1"))
+    assert saves_store.reserve_meta(settings, "splitfiction")["name"] == "Split Fiction"     # libellé réel
     again = put_tar(client, headers_a, gz("v2"), game="split-fiction")     # autre ancien nom, même clé
     assert again.status_code == 200 and again.json()["archived"].endswith(".tar.gz")
     assert saves_store.reserve_games(settings) == ["splitfiction"]
