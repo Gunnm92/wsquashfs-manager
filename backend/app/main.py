@@ -46,9 +46,10 @@ async def lifespan(_app: FastAPI):
     except QueueLocked as exc:
         raise SystemExit(f"wsquashfs-manager déjà lancé : {exc}") from exc
     deps.queue.load()
-    deps.queue.start()
+    # Avant la file (tâches relues) et le serveur des clients : la réserve passe aux noms techniques
+    background.run_migrate()
     saves_migrate.on_resume(background.submit_migrate)   # migration reportée : reprise à la relecture
-    background.submit_migrate()        # avant la synchro auto : la réserve passe aux noms techniques
+    deps.queue.start()
     purge = threading.Thread(target=background.purge_loop, name="purge-old", daemon=True)
     purge.start()
     with machines.machine_lock:

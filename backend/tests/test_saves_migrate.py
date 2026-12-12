@@ -277,3 +277,38 @@ def test_migrate_never_chooses_between_two_prefixed_systems(tmp_path):
     put_version(settings, "Jeu", gz("j"))
     assert saves_migrate.migrate(settings) == []
     assert folders(settings) == ["Jeu"]
+
+
+def test_migrate_runs_before_tasks_reloaded_at_start(tmp_path, monkeypatch):
+    # Une tâche de sauvegardes en attente d'avant la mise à jour ne passe jamais sur une réserve pas
+    # encore migrée : la migration a lieu dans le démarrage, avant la file, et figure au journal
+    settings = make_settings(tmp_path)
+    readable_roms(settings, tmp_path)
+    put_version(settings, "Split Fiction", gz("v1"))
+    seen: list[bool] = []
+    ran = threading.Event()
+    real = deps.queue.handlers["saves"]
+
+    def saves(task, job):
+        if task.params.get("op") == "migrate":
+            return real(task, job)
+        seen.append((saves_store.reserve_root(settings) / "splitfiction").is_dir())
+        ran.set()
+        return "ok"
+
+    state = settings.state_dir / "tasks.json"
+    state.write_text(json.dumps([{"id": "ancienne", "kind": "saves", "title": "envoi d'avant",
+                                  "params": {"op": "push", "targets": [], "games": None},
+                                  "status": "pending", "created_at": 1.0}]))
+    queue = TaskQueue(state, {"saves": saves})
+    monkeypatch.setattr(deps, "settings", settings)
+    monkeypatch.setattr(deps, "queue", queue)
+    monkeypatch.setattr(background, "background_stop", threading.Event())
+    monkeypatch.setattr(background, "purge_old_backups", lambda: None)
+
+    with TestClient(main.app):
+        migrations = [t for t in queue.list() if t.params.get("op") == "migrate"]
+        assert [t.status.value for t in migrations] == ["done"]          # déjà faite, au journal
+        assert "Split Fiction → splitfiction" in migrations[0].log[-1]
+        assert ran.wait(10)
+    assert seen == [True]

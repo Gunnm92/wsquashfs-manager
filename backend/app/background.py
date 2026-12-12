@@ -55,6 +55,9 @@ def purge_loop() -> None:
         purge_old_backups()
 
 
+MIGRATE_TITLE = "sauvegardes : passage aux noms techniques"
+
+
 def submit_archive(games: list[str], origin: str) -> None:
     """Archivage automatique (services/archive_watch.py) : une tâche « saves » op archive."""
     try:
@@ -67,10 +70,20 @@ def submit_archive(games: list[str], origin: str) -> None:
 
 
 def submit_migrate() -> None:
-    """Démarrage : migration de la réserve vers les noms techniques (services/saves_migrate.py),
-    tâche « saves » op migrate, pour que la liste des renommages soit au journal des tâches."""
+    """Migration de la réserve vers les noms techniques (services/saves_migrate.py) reportée faute de
+    bibliothèque lisible : tâche « saves » op migrate, dans la file (après les tâches de sauvegardes en
+    cours, qui occupent tous les clients comme elle)."""
     try:
-        deps.queue.submit("saves", None, None, {"op": "migrate"},
-                          "sauvegardes : passage aux noms techniques")
-    except Exception:  # démarrage : une erreur ne bloque pas le service (le prochain démarrage réessaie)
+        deps.queue.submit("saves", None, None, {"op": "migrate"}, MIGRATE_TITLE)
+    except Exception:  # tâche de fond : le prochain démarrage réessaie
         logger.exception("migration des sauvegardes impossible à soumettre")
+
+
+def run_migrate() -> None:
+    """Démarrage : migration de la réserve vers les noms techniques, dans le démarrage même, avant la
+    file (une tâche de sauvegardes relue d'avant la mise à jour ne passe jamais sur une réserve pas
+    encore migrée) et avant le serveur des clients. Gardée au journal des tâches."""
+    try:
+        deps.queue.run_inline("saves", {"op": "migrate"}, MIGRATE_TITLE)
+    except Exception:  # démarrage : une erreur ne bloque pas le service (le prochain démarrage réessaie)
+        logger.exception("migration des sauvegardes impossible")
