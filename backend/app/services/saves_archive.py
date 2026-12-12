@@ -64,7 +64,8 @@ def is_archived(settings: Settings, game: str) -> bool:
 
 
 def archived_games(settings: Settings) -> list[dict]:
-    """Jeux archivés, par nom : {game, archived_at (epoch), size, origin, pending}."""
+    """Jeux archivés, par clé : {game (clé), label (nom d'affichage enregistré, sinon la clé),
+    archived_at (epoch), size, origin, pending}."""
     root = archive_root(settings)
     if not root.is_dir():
         return []
@@ -73,7 +74,8 @@ def archived_games(settings: Settings) -> list[dict]:
         if not folder.is_dir() or not is_archived(settings, folder.name):
             continue
         info = _info(settings, folder.name) or {}
-        out.append({"game": folder.name, "archived_at": int(info.get("archived_at") or 0),
+        out.append({"game": folder.name, "label": str(info.get("name") or folder.name),
+                    "archived_at": int(info.get("archived_at") or 0),
                     "size": int(info.get("size") or 0), "origin": str(info.get("origin") or ""),
                     "pending": [str(i) for i in info.get("pending") or []]})
     return out

@@ -11,7 +11,9 @@ Chaque requête porte :
 
 Les erreurs ont le format de l'agent, {"detail": "<texte>"}, y compris un corps invalide
 (400, voir machines.py). Routes : GET /v1/info, POST /v1/events (activité, activity.py), GET /v1/saves/list, GET et PUT /v1/saves/tar?game=,
-POST /v1/saves/state. Les états par machine sont dans meta.json de la réserve du jeu.
+POST /v1/saves/state. Les états par machine sont dans meta.json de la réserve du jeu. Le nom reçu
+d'un client (clé d'un lanceur 17, nom de son dossier pour un plus ancien) désigne le contexte de sa
+clé (saves_keys.resolve_game).
 Après un envoi réussi, les autres clients en retard (synchro auto) reçoivent la version du
 manager (saves.sync_auto, en arrière-plan).
 """
@@ -35,7 +37,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ..config import Settings, saves_machines
-from . import activity, saves_archive, saves_store, saves_sync
+from . import activity, saves_archive, saves_keys, saves_store, saves_sync
 from . import saves as saves_svc
 
 MAX_ARCHIVE = 2 << 30               # 2 Gio, comme les envois vers l'agent
@@ -130,6 +132,7 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
     def saves_tar(machine: Machine, game: str = ""):
         settings = settings_of()
         _check_game(game)
+        game = saves_keys.resolve_game(settings, game, exact=False)
         current = saves_store.reserve_dir(settings, game) / saves_store.CURRENT
         meta = saves_store.reserve_meta(settings, game) or {}
         if not current.is_file() or not meta.get("fingerprint"):
@@ -165,6 +168,8 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
         dir_path = unquote(request.headers.get("x-wsq-dir", "")) or None
         if dir_path is not None and saves_svc.clean_dir(dir_path) is None:
             raise HTTPException(status_code=400, detail="dossier invalide (X-Wsq-Dir)")
+        # Rangé sous la clé du nom donné (relevé de la réserve et de la bibliothèque : hors de la boucle)
+        game = await run_in_threadpool(saves_keys.resolve_game, settings, game, False)
 
         def open_part() -> tuple[Path, BinaryIO]:
             folder = saves_store.reserve_dir(settings, game)
@@ -240,16 +245,17 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
     def saves_state(machine: Machine, body: StateBody):
         settings = settings_of()
         _check_game(body.game)
+        game = saves_keys.resolve_game(settings, body.game, exact=False)
         # Sous STORE_LOCK : contrôle et écriture d'un bloc, et record_state (lecture-écriture de
         # meta.json) ne peut plus remettre l'ancienne empreinte par-dessus un envoi concurrent
         with saves_store.STORE_LOCK:
-            current = saves_store.current_fingerprint(settings, body.game)
+            current = saves_store.current_fingerprint(settings, game)
             if not current:             # rien dans la réserve pour ce jeu : comme l'agent, 404
                 raise HTTPException(status_code=404, detail="aucune sauvegarde pour ce jeu")
             if current.lower() != body.fingerprint.lower():
                 raise HTTPException(status_code=409, detail="la version du manager a changé entre-temps : "
                                                             "relancer la synchronisation")
-            saves_store.record_state(settings, body.game, machine["id"], body.fingerprint)
+            saves_store.record_state(settings, game, machine["id"], body.fingerprint)
         return {"fingerprint": body.fingerprint}
 
     return router

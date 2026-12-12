@@ -159,6 +159,7 @@ class SavesAgent(BaseHTTPRequestHandler):
                       "newest": g["newest"], "size": g["size"], "state": self.st.get("states", {}).get(name, ""),
                       "content": self.st["contents"].get(name, ""),
                       **({"label": self.st["labels"][name]} if name in self.st["labels"] else {}),
+                      **({"appid": self.st["appids"][name]} if name in self.st["appids"] else {}),
                       **({"dir": self.st["dirpaths"][name]} if name in self.st["dirpaths"] else {})}
                      for name, g in sorted(self.st["games"].items())]
             return self._send(200, json.dumps({"games": games}).encode())
@@ -299,7 +300,8 @@ def agents(tmp_path):
     `old_status` : code de réponse de DELETE /v1/saves/tar (agent plus ancien : 404 ou 405) ;
     `secret` : secret du code d'association ; `old_pair` : agent sans /v1/pair (version 6) ;
     `version` : version annoncée par /v1/info ; `auto` : synchro automatique activée ;
-    `no_manager` : agent sans PUT /v1/saves/manager (avant la version 9)."""
+    `no_manager` : agent sans PUT /v1/saves/manager (avant la version 9) ; `appids` : numéro Steam
+    de chaque jeu dans la liste (agent 17)."""
     if not shutil.which("openssl"):
         pytest.skip("openssl absent")
     servers = []
@@ -307,14 +309,14 @@ def agents(tmp_path):
     def make(host: str, games=None, busy=(), conflict=(), now=1000, token=TOKEN, cert_dir=None,
              os_name="linux", info_fail=False, old_status=None, no_saves_routes=False,
              secret=SECRET, old_pair=False, labels=None, dirs=None, no_dirs=False, dirpaths=None,
-             version="4", auto=False, no_manager=False, contents=None):
+             version="4", auto=False, no_manager=False, contents=None, appids=None):
         cert, key = make_cert(tmp_path / (cert_dir or host))
         st = {"host": host, "token": token, "busy": set(busy), "conflict": set(conflict),
               "now": now, "archived": [], "log": [], "os": os_name, "info_fail": info_fail,
               "old_status": old_status, "deleted": [], "no_saves_routes": no_saves_routes,
               "secret": secret, "pair_open": True, "old_pair": old_pair, "pairs": [], "bound": None,
               "labels": dict(labels or {}), "dirs": list(dirs or []), "no_dirs": no_dirs,
-              "dirpaths": dict(dirpaths or {}), "contents": dict(contents or {}),
+              "dirpaths": dict(dirpaths or {}), "contents": dict(contents or {}), "appids": dict(appids or {}),
               "version": version, "auto": auto, "no_manager": no_manager, "manager": None, "manager_fp": "", "manager_ui": None,
               "games": {name: fake_game(spec) for name, spec in (games or {}).items()}}
         handler = type("H", (SavesAgent,), {"st": st})
@@ -541,28 +543,28 @@ def test_saves_errors_are_clear(agents, tmp_path):
 
 def test_store_writes_current_and_meta(tmp_path):
     settings = make_settings(tmp_path)
-    part = part_with(settings, "Jeu", gz("v1"))
-    meta = saves_store.store(settings, "Jeu", part, fingerprint="F1", newest=42, size=1234,
+    part = part_with(settings, "jeu", gz("v1"))
+    meta = saves_store.store(settings, "jeu", part, fingerprint="F1", newest=42, size=1234,
                        profile="wine-tkg", source="steambox")
-    d = saves_store.reserve_dir(settings, "Jeu")
+    d = saves_store.reserve_dir(settings, "jeu")
     assert (d / "current.tar.gz").read_bytes() == gz("v1") and not part.exists()
     stored = json.loads((d / "meta.json").read_text())
     assert stored == meta and stored["fingerprint"] == "F1" and stored["newest"] == 42
     assert stored["size"] == 1234
     assert stored["source"] == "steambox" and stored["profile"] == "wine-tkg"
     assert stored["fetched_at"].endswith("+00:00")
-    assert saves_store.reserve_games(settings) == ["Jeu"]
+    assert saves_store.reserve_games(settings) == ["jeu"]
 
 
 def test_rotation_keeps_the_three_most_recent_versions(tmp_path):
     settings = make_settings(tmp_path)
     versions = [gz(f"v{i}") for i in range(5)]
     for i, data in enumerate(versions):
-        part = part_with(settings, "Jeu", data)
-        saves_store.store(settings, "Jeu", part, fingerprint=fp_of(data), newest=i, size=len(data), profile=None,
+        part = part_with(settings, "jeu", data)
+        saves_store.store(settings, "jeu", part, fingerprint=fp_of(data), newest=i, size=len(data), profile=None,
                     source="s")
-    d = saves_store.reserve_dir(settings, "Jeu")
-    archived = saves_store.archives(settings, "Jeu")
+    d = saves_store.reserve_dir(settings, "jeu")
+    archived = saves_store.archives(settings, "jeu")
     assert len(archived) == 3
     assert [(d / f"{name}.tar.gz").read_bytes() for name in archived] == [versions[3], versions[2], versions[1]]
     assert all((d / f"{name}.json").is_file() for name in archived)
@@ -573,12 +575,12 @@ def test_rotation_keeps_the_three_most_recent_versions(tmp_path):
 def test_same_version_is_not_archived(tmp_path):
     settings = make_settings(tmp_path)
     data = gz("same")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint="F", newest=1,
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint="F", newest=1,
                 size=1, profile=None, source="s")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint="F", newest=2,
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint="F", newest=2,
                 size=1, profile=None, source="s")
-    assert saves_store.archives(settings, "Jeu") == []
-    assert saves_store.reserve_meta(settings, "Jeu")["newest"] == 2
+    assert saves_store.archives(settings, "jeu") == []
+    assert saves_store.reserve_meta(settings, "jeu")["newest"] == 2
 
 
 def test_store_refuses_invalid_game_name(tmp_path):
@@ -599,13 +601,14 @@ def test_pull_stores_each_game_and_acks(agents, tmp_path):
     associate(settings, steambox)
     source = machine_ids(settings)["steambox"]
     result = saves_sync.pull(settings, source, None)
-    assert [r["game"] for r in result["results"]] == ["Alpha", "Beta"]
+    assert [r["game"] for r in result["results"]] == ["alpha", "beta"]          # rangés sous leur clé
     assert all(r["ok"] for r in result["results"])
-    assert saves_store.reserve_dir(settings, "Alpha").joinpath("current.tar.gz").read_bytes() == gz("a")
-    assert saves_store.reserve_meta(settings, "Alpha")["newest"] == 300
-    assert saves_store.reserve_meta(settings, "Alpha")["size"] == 4096          # taille de la liste, gardée
-    assert saves_store.reserve_meta(settings, "Beta")["size"] == len(gz("b"))   # à défaut, celle des données
-    assert saves_store.reserve_meta(settings, "Alpha")["source"] == "steambox"
+    assert saves_store.reserve_dir(settings, "alpha").joinpath("current.tar.gz").read_bytes() == gz("a")
+    assert saves_store.reserve_meta(settings, "alpha")["newest"] == 300
+    assert saves_store.reserve_meta(settings, "alpha")["size"] == 4096          # taille de la liste, gardée
+    assert saves_store.reserve_meta(settings, "beta")["size"] == len(gz("b"))   # à défaut, celle des données
+    assert saves_store.reserve_meta(settings, "alpha")["source"] == "steambox"
+    assert saves_store.reserve_meta(settings, "alpha")["name"] == "Alpha"       # nom donné par le client noté
     acks = [e for e in steambox["st"]["log"] if e["path"] == "/v1/saves/state"]
     assert [a["body"] for a in acks] == [{"game": "Alpha", "fingerprint": fp_of(gz("a"))},
                                          {"game": "Beta", "fingerprint": fp_of(gz("b"))}]
@@ -621,10 +624,10 @@ def test_pull_reports_busy_and_missing_games_per_game(agents, tmp_path):
     steambox["st"]["games"]["Occupe"] = fake_game((gz("o"), None, 2))
     result = saves_sync.pull(settings, source, ["Alpha", "Occupe", "Absent"])
     by_game = {r["game"]: r for r in result["results"]}
-    assert by_game["Alpha"]["ok"] is True
-    assert by_game["Occupe"]["ok"] is False and "jeu en cours" in by_game["Occupe"]["message"]
-    assert by_game["Absent"]["ok"] is False and "aucune sauvegarde" in by_game["Absent"]["message"]
-    assert saves_store.reserve_meta(settings, "Occupe") is None
+    assert by_game["alpha"]["ok"] is True
+    assert by_game["occupe"]["ok"] is False and "jeu en cours" in by_game["occupe"]["message"]
+    assert by_game["absent"]["ok"] is False and "aucune sauvegarde" in by_game["absent"]["message"]
+    assert saves_store.reserve_meta(settings, "occupe") is None
 
 
 # ------------------------------------------------------------------ push
@@ -637,8 +640,8 @@ def test_push_to_two_targets_one_busy(agents, tmp_path):
     associate(settings, b)
     ids = machine_ids(settings)
     data = gz("reserve")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=fp_of(data), newest=9,
-                size=len(data), profile="proton", source="x")
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=fp_of(data), newest=9,
+                size=len(data), profile="proton", source="x", identity={"name": "Jeu"})
     result = saves_sync.push(settings, [ids["a-machine"], ids["b-machine"]], ["Jeu"])
     by_machine = {r["machine"]: r for r in result["results"]}
     assert by_machine["a-machine"]["ok"] is True and by_machine["a-machine"]["archived"] is False
@@ -655,7 +658,7 @@ def test_push_archives_on_target_when_it_changed(agents, tmp_path):
     settings = make_settings(tmp_path)
     associate(settings, a)
     data = gz("nouveau")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=fp_of(data), newest=9,
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=fp_of(data), newest=9,
                 size=len(data), profile=None, source="x")
     result = saves_sync.push(settings, [machine_ids(settings)["a-machine"]], ["Jeu"])
     assert result["results"][0]["archived"] is True and a["st"]["archived"] == ["Jeu"]
@@ -673,9 +676,9 @@ def test_push_from_pulls_then_pushes_what_was_received(agents, tmp_path):
     result = saves_sync.push_from(settings, ids["source"], [ids["cible-a"], ids["cible-b"]], None)
     assert [r["ok"] for r in result["pull"]["results"]] == [True, True]
     pushed = {(r["game"], r["machine"]): r["ok"] for r in result["push"]["results"]}
-    assert pushed == {("G1", "cible-a"): True, ("G1", "cible-b"): True,
-                      ("G2", "cible-a"): True, ("G2", "cible-b"): False}
-    assert a["st"]["games"]["G2"]["data"] == gz("g2")
+    assert pushed == {("g1", "cible-a"): True, ("g1", "cible-b"): True,
+                      ("g2", "cible-a"): True, ("g2", "cible-b"): False}
+    assert a["st"]["games"]["G2"]["data"] == gz("g2")          # nom d'affichage noté : celui de la source
 
 
 def test_push_from_sends_nothing_when_pull_failed(agents, tmp_path):
@@ -695,8 +698,8 @@ def test_failed_push_marks_the_task_failed_with_its_result(agents, tmp_path):
     settings = make_settings(tmp_path)
     associate(settings, a)
     data = gz("r")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=fp_of(data), newest=1,
-                size=len(data), profile=None, source="x")
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=fp_of(data), newest=1,
+                size=len(data), profile=None, source="x", identity={"name": "Jeu"})
     task = Task(id="t1", kind="saves", params={"op": "push", "targets": [machine_ids(settings)["a-machine"]],
                                                "games": ["Jeu"]})
     with pytest.raises(ManagerError, match="1 échec"):
@@ -720,9 +723,9 @@ def test_push_auto_takes_each_game_from_its_most_recent_machine(agents, tmp_path
               if r["machine"] and r["message"].startswith("envoyée")}
     # A part de m1 vers m3 ; B part de m2 vers m1. Les machines sans le jeu (m2 pour A,
     # m3 pour B) ne reçoivent rien : absent n'est pas une différence
-    assert pushed == {("A", "m3"): True, ("B", "m1"): True}
+    assert pushed == {("a", "m3"): True, ("b", "m1"): True}
     skipped = {(r["game"], r["machine"]) for r in result["push"]["results"] if r["message"].startswith("absente")}
-    assert skipped == {("A", "m2"), ("B", "m3")}
+    assert skipped == {("a", "m2"), ("b", "m3")}
     assert m3["st"]["games"]["A"]["data"] == gz("a-new")
     assert m1["st"]["games"]["B"]["data"] == gz("b-new")
     assert "A" not in m2["st"]["games"] and "B" not in m3["st"]["games"]
@@ -743,11 +746,11 @@ def test_push_auto_skips_identical_and_reserve_only_games(agents, tmp_path):
     ids = machine_ids(settings)
     result = saves_actions.push_auto(settings, [ids["m1"], ids["m2"]], None)
     by_game = {r["game"]: r for r in result["push"]["results"] if not r["machine"]}
-    assert by_game["C"]["ok"] is True and by_game["C"]["message"] == "déjà identiques"
+    assert by_game["c"]["ok"] is True and by_game["c"]["message"] == "déjà identiques"
     assert by_game["D"]["ok"] is True and by_game["D"]["message"] == "aucun client ne l'a : rien à pousser"
     # Aucun transfert pour C ni D : seul A part de m1 vers m2
     assert not [e for e in m1["st"]["log"] + m2["st"]["log"] if e["method"] == "PUT" and e["game"] in ("C", "D")]
-    assert [(r["game"], r["machine"]) for r in result["push"]["results"] if r["machine"]] == [("A", "m2")]
+    assert [(r["game"], r["machine"]) for r in result["push"]["results"] if r["machine"]] == [("a", "m2")]
     assert m2["st"]["games"]["A"]["data"] == gz("a-new")
 
 
@@ -759,7 +762,7 @@ def test_push_auto_reports_a_game_whose_only_target_is_its_source(agents, tmp_pa
     associate(settings, m2)
     ids = machine_ids(settings)
     result = saves_actions.push_auto(settings, [ids["m1"]], None)
-    assert result["push"]["results"] == [{"game": "A", "machine": "", "machine_id": "", "ok": True,
+    assert result["push"]["results"] == [{"game": "a", "machine": "", "machine_id": "", "ok": True,
                                           "message": "aucune cible joignable autre que la source",
                                           "archived": None}]
     assert not [e for e in m1["st"]["log"] + m2["st"]["log"] if e["method"] == "PUT"]
@@ -775,7 +778,7 @@ def test_push_auto_skips_an_absent_machine_and_an_identical_one(agents, tmp_path
     ids = machine_ids(settings)
     result = saves_actions.push_auto(settings, [ids["m2"], ids["m3"]], ["A"])
     # m1 et m2 identiques, m3 sans le jeu : rien à synchroniser
-    assert [(r["game"], r["ok"], r["message"]) for r in result["push"]["results"]] == [("A", True, "déjà identiques")]
+    assert [(r["game"], r["ok"], r["message"]) for r in result["push"]["results"]] == [("a", True, "déjà identiques")]
     assert "A" not in m3["st"]["games"]
     assert not [e for e in m2["st"]["log"] + m3["st"]["log"] if e["method"] == "PUT"]
 
@@ -822,13 +825,14 @@ def test_status_labels_and_one_listing_per_machine(agents, tmp_path):
         {"id": "morte", "name": "morte", "url": "https://127.0.0.1:1", "token": TOKEN,
          "pem": m1["pem"]}])
     status = saves_status.status(settings)
-    jeu = next(g for g in status["games"] if g["game"] == "Jeu")
+    jeu = next(g for g in status["games"] if g["game"] == "jeu")
     labels = {s["name"]: s["state"] for s in jeu["machines"]}
     # Tailles égales (3 octets) : m1 a la date la plus récente (300), c'est la source suggérée
     assert labels == {"m1": "plus avancée", "m2": "en retard", "m3": "en retard",
                       "m4": "absente", "morte": "injoignable"}
     assert (jeu["check"], jeu["check_by"]) == (False, "")
-    autre = next(g for g in status["games"] if g["game"] == "Autre")
+    assert jeu["label"] == "Jeu"                     # nom donné par les clients (pas d'image)
+    autre = next(g for g in status["games"] if g["game"] == "autre")
     # m1 et m4 ont la même version : « identique », même si m2 et m3 ne l'ont pas
     assert {s["name"]: s["state"] for s in autre["machines"]} == {
         "m1": "identique", "m2": "absente", "m3": "absente", "m4": "identique", "morte": "injoignable"}
@@ -846,10 +850,10 @@ def test_status_reports_reserve_and_single_game(agents, tmp_path):
     associate(settings, m1)
     associate(settings, m2)
     data = gz("reserve")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=fp_of(data), newest=7,
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=fp_of(data), newest=7,
                 size=777, profile=None, source="m1")
     status = saves_status.status(settings, ["Jeu"])
-    assert [g["game"] for g in status["games"]] == ["Jeu"]
+    assert [g["game"] for g in status["games"]] == ["jeu"]     # nom d'affichage : rattaché à sa clé
     assert status["games"][0]["reserve"]["fingerprint"] == fp_of(data)
     assert status["games"][0]["reserve"]["archives"] == 0
     assert status["games"][0]["reserve"]["size"] == 777
@@ -884,7 +888,7 @@ def test_delete_on_a_machine_archives_and_removes_it(agents, tmp_path):
     settings = make_settings(tmp_path)
     associate(settings, steambox)
     result = saves_sync.delete(settings, delete_machine_ids(settings, "steambox"), ["Jeu"], manager=False)
-    assert result["results"] == [{"game": "Jeu", "machine": "steambox", "machine_id": machine_ids(settings)["steambox"],
+    assert result["results"] == [{"game": "jeu", "machine": "steambox", "machine_id": machine_ids(settings)["steambox"],
                                   "ok": True, "message": "supprimée sur steambox (archivée)", "archived": True}]
     assert steambox["st"]["deleted"] == ["Jeu"] and "Jeu" not in steambox["st"]["games"]
     assert "Autre" in steambox["st"]["games"]                       # les autres jeux ne bougent pas
@@ -908,18 +912,18 @@ def test_delete_on_a_machine_without_the_game_is_a_noop(agents, tmp_path):
 def test_delete_on_the_manager_keeps_the_current_version_as_dated(tmp_path):
     settings = make_settings(tmp_path)
     data = gz("courante")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", gz("ancienne")), fingerprint=fp_of(gz("ancienne")),
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", gz("ancienne")), fingerprint=fp_of(gz("ancienne")),
                 newest=1, size=8, profile="wine", source="x")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=fp_of(data), newest=2,
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=fp_of(data), newest=2,
                 size=len(data), profile="wine", source="x")
-    d = saves_store.reserve_dir(settings, "Jeu")
+    d = saves_store.reserve_dir(settings, "jeu")
     result = saves_sync.delete(settings, [], ["Jeu"], manager=True)
     entry = result["results"][0]
-    assert (entry["game"], entry["machine"], entry["machine_id"], entry["ok"]) == ("Jeu", "Manager", "manager", True)
+    assert (entry["game"], entry["machine"], entry["machine_id"], entry["ok"]) == ("jeu", "Manager", "manager", True)
     assert entry["message"] == "supprimée du manager (version archivée)" and entry["archived"] is True
     assert not (d / "current.tar.gz").exists() and not (d / "meta.json").exists()
     assert saves_store.reserve_games(settings) == []
-    archived = saves_store.archives(settings, "Jeu")
+    archived = saves_store.archives(settings, "jeu")
     assert len(archived) == 2
     # la version datée garde l'archive et les informations de la version retirée
     assert (d / f"{archived[0]}.tar.gz").read_bytes() == data
@@ -930,12 +934,12 @@ def test_manager_removal_rotates_to_three_dated_versions(tmp_path):
     settings = make_settings(tmp_path)
     versions = [gz(f"v{i}") for i in range(4)]
     for i, data in enumerate(versions):
-        saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=fp_of(data), newest=i,
+        saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=fp_of(data), newest=i,
                     size=len(data), profile=None, source="s")
-    assert len(saves_store.archives(settings, "Jeu")) == 3
-    saves_store.remove_from_manager(settings, "Jeu")
-    d = saves_store.reserve_dir(settings, "Jeu")
-    archived = saves_store.archives(settings, "Jeu")
+    assert len(saves_store.archives(settings, "jeu")) == 3
+    saves_store.remove_from_manager(settings, "jeu")
+    d = saves_store.reserve_dir(settings, "jeu")
+    archived = saves_store.archives(settings, "jeu")
     assert len(archived) == 3
     assert [(d / f"{name}.tar.gz").read_bytes() for name in archived] == [versions[3], versions[2], versions[1]]
 
@@ -943,7 +947,7 @@ def test_manager_removal_rotates_to_three_dated_versions(tmp_path):
 def test_delete_on_the_manager_of_an_absent_game_is_ok(tmp_path):
     settings = make_settings(tmp_path)
     result = saves_sync.delete(settings, [], ["Absent"], manager=True)
-    assert result["results"] == [{"game": "Absent", "machine": "Manager", "machine_id": "manager", "ok": True,
+    assert result["results"] == [{"game": "absent", "machine": "Manager", "machine_id": "manager", "ok": True,
                                   "message": "pas sur le manager", "archived": None}]
 
 
@@ -952,14 +956,14 @@ def test_delete_on_a_machine_and_the_manager(agents, tmp_path):
     settings = make_settings(tmp_path)
     associate(settings, steambox)
     data = gz("reserve")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=fp_of(data), newest=9,
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=fp_of(data), newest=9,
                 size=len(data), profile=None, source="steambox")
     result = saves_sync.delete(settings, delete_machine_ids(settings, "steambox"), ["Jeu"], manager=True)
     by_machine = {r["machine"]: r for r in result["results"]}
     assert set(by_machine) == {"steambox", "Manager"}
     assert all(r["ok"] for r in result["results"])
     assert "Jeu" not in steambox["st"]["games"]
-    assert saves_store.reserve_games(settings) == [] and len(saves_store.archives(settings, "Jeu")) == 1
+    assert saves_store.reserve_games(settings) == [] and len(saves_store.archives(settings, "jeu")) == 1
 
 
 def test_delete_busy_game_fails_on_that_machine_only(agents, tmp_path):
@@ -1019,7 +1023,7 @@ def test_delete_task_reports_partial_failure(agents, tmp_path):
 def test_delete_task_succeeds_on_manager_only(tmp_path):
     settings = make_settings(tmp_path)
     data = gz("r")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=fp_of(data), newest=1,
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=fp_of(data), newest=1,
                 size=len(data), profile=None, source="x")
     task = Task(id="t10", kind="saves", params={"op": "delete", "machines": [], "games": ["Jeu"], "manager": True})
     message = saves_actions.run_saves(settings, task, Job())
@@ -1048,7 +1052,7 @@ def api(tmp_path, monkeypatch):
     queue = TaskQueue(tmp_path / "state" / "tasks.json", deps.queue.handlers)
     monkeypatch.setattr(deps, "settings", settings)
     monkeypatch.setattr(deps, "queue", queue)
-    image = SimpleNamespace(path=Path("/roms/arcade/Jeu.pc.wsquashfs"))
+    image = SimpleNamespace(path=Path("/roms/arcade/Jeu.pc.wsquashfs"), save_key="jeu")     # clé du scan
 
     def find_image(settings, image_id):
         if image_id == "arcade/Jeu":
@@ -1135,7 +1139,7 @@ def test_api_status_for_one_image(agents, api):
     m1 = agents("m1", games={"Jeu": (gz("x"), None, 1)})
     associate(settings, m1)
     data = client.get("/api/saves/status", params={"id": "arcade/Jeu"}).json()
-    assert [g["game"] for g in data["games"]] == ["Jeu"]
+    assert [g["game"] for g in data["games"]] == ["jeu"]          # la clé de l'image
     assert client.get("/api/saves/status", params={"id": "arcade/Absent"}).status_code == 404
     assert len(client.get("/api/saves/status").json()["games"]) == 1
 
@@ -1167,9 +1171,9 @@ def test_api_pull_and_push_queue_tasks(agents, api):
     assert pulled.status_code == 200
     task = client.get(f"/api/tasks/{pulled.json()['task']}").json()
     assert task["kind"] == "saves" and task["params"]["op"] == "pull"
-    assert task["params"]["games"] == ["Jeu"] and task["image"] is None
+    assert task["params"]["games"] == ["jeu"] and task["image"] is None
     data = gz("reserve")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=fp_of(data), newest=1,
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=fp_of(data), newest=1,
                 size=len(data), profile=None, source="m1")
     pushed = client.post("/api/saves/push", json={"targets": [ids["m2"]], "games": ["Jeu"]})
     assert pushed.status_code == 200
@@ -1188,7 +1192,7 @@ def test_api_push_auto_queues_one_task_without_reserve(agents, api):
                                                     "games": ["Jeu"]})
     assert response.status_code == 200
     task = client.get(f"/api/tasks/{response.json()['task']}").json()
-    assert task["params"]["op"] == "push_auto" and task["params"]["games"] == ["Jeu"]
+    assert task["params"]["op"] == "push_auto" and task["params"]["games"] == ["jeu"]
     # Un jeu sans image dans la bibliothèque (installé sur une seule machine) est accepté
     assert client.post("/api/saves/push", json={"source": "auto", "targets": [ids["m1"]],
                                                 "games": ["Seulement sur aibox"]}).status_code == 200
@@ -1202,10 +1206,10 @@ def test_pull_auto_takes_each_game_from_its_newest_machine(agents, tmp_path):
     associate(settings, m2)
     result = saves_actions.pull_auto(settings, ["A", "B", "C"])
     by_game = {r["game"]: r for r in result["results"]}
-    assert by_game["A"]["ok"] is True and by_game["B"]["ok"] is True
-    assert by_game["C"]["ok"] is False and "absent" in by_game["C"]["message"]
+    assert by_game["a"]["ok"] is True and by_game["b"]["ok"] is True
+    assert by_game["c"]["ok"] is False and "absent" in by_game["c"]["message"]
     # A vient de m1 (la plus récente), jamais de m2 ; B (identique) vient de la première machine
-    assert saves_store.reserve_dir(settings, "A").joinpath(saves_store.CURRENT).read_bytes() == gz("a-new")
+    assert saves_store.reserve_dir(settings, "a").joinpath(saves_store.CURRENT).read_bytes() == gz("a-new")
     assert [e["game"] for e in m2["st"]["log"] if e["method"] == "GET" and e["path"] == "/v1/saves/tar"] == []
     assert [e for e in m1["st"]["log"] if e["path"] == "/v1/saves/tar"] != []
 
@@ -1217,7 +1221,7 @@ def test_api_pull_auto_queues_a_pull_task(agents, api):
     response = client.post("/api/saves/pull", json={"source": "auto", "games": ["Jeu"]})
     assert response.status_code == 200
     task = client.get(f"/api/tasks/{response.json()['task']}").json()
-    assert task["params"]["op"] == "pull_auto" and task["params"]["games"] == ["Jeu"]
+    assert task["params"]["op"] == "pull_auto" and task["params"]["games"] == ["jeu"]
 
 
 # ------------------------------------------------------------------ suggestion : taille proche, puis date
@@ -1288,7 +1292,7 @@ def test_push_auto_takes_the_heaviest_machine(agents, tmp_path):
     ids = machine_ids(settings)
     result = saves_actions.push_auto(settings, [ids["cible"]], None)
     pushed = [(r["game"], r["machine"], r["ok"]) for r in result["push"]["results"] if r["machine"]]
-    assert pushed == [("Jeu", "cible", True)]
+    assert pushed == [("jeu", "cible", True)]
     assert target["st"]["games"]["Jeu"]["data"] == gz("lourd")
     assert not [e for e in heavy["st"]["log"] + recent["st"]["log"] if e["method"] == "PUT"]
 
@@ -1407,7 +1411,7 @@ def test_api_delete_queues_one_task(agents, api):
     assert response.status_code == 200
     task = client.get(f"/api/tasks/{response.json()['task']}").json()
     assert task["kind"] == "saves" and task["image"] is None
-    assert task["params"] == {"op": "delete", "machines": [ids["m1"]], "games": ["Jeu", "Autre"], "manager": True}
+    assert task["params"] == {"op": "delete", "machines": [ids["m1"]], "games": ["jeu", "autre"], "manager": True}
     assert "1 client" in task["title"] and "manager" in task["title"]
     manager_only = client.post("/api/saves/delete", json={"games": ["Jeu"], "machines": [], "manager": True})
     assert manager_only.status_code == 200
@@ -1481,7 +1485,7 @@ def test_status_names_folders_and_switch_games(agents, api):
     assert (games["dossier:hookshot"]["label"], games["dossier:hookshot"]["kind"]) == ("hookshot", "dossier")
     assert (games["switch:0100F2C0115B6000"]["label"], games["switch:0100F2C0115B6000"]["kind"]) == (
         "Zelda TOTK", "switch")                 # sans « Switch · » : le tableau a sa section
-    assert (games["Hollow Knight"]["label"], games["Hollow Knight"]["kind"]) == ("Hollow Knight", "jeu")
+    assert (games["hollowknight"]["label"], games["hollowknight"]["kind"]) == ("Hollow Knight", "jeu")   # clé, nom affiché
     # Sans nom donné par une machine : déduit du nom
     assert saves_status.label_of("switch:0100000000010000", [None, {}]) == "0100000000010000"
     assert saves_status.label_of("dossier:retroarch", []) == "retroarch"
@@ -1599,10 +1603,12 @@ def test_status_gives_the_batocera_system_of_each_game(agents, api, tmp_path):
                                     "After Dark", "Battle Fantasia", "Doublon")})
     associate(settings, aibox)
     systems = {g["game"]: g["system"] for g in client.get("/api/saves/status").json()["games"]}
-    # Nom rapproché (suffixe entre parenthèses) s'il ne désigne qu'un système ; deux systèmes : ""
-    assert systems == {"Tekken 8": "win", "Chase H.Q. 2": "type-x2", "DCOP (demul)": "arcadepc",
-                       "Inconnu": "", "Mario": "", "switch:0100F2C0115B6000": "", "After Dark": "unis",
-                       "Battle Fantasia": "nesicax", "Doublon": ""}
+    # Lignes par clé : un nom d'ancien agent (sans système) va à la seule clé préfixée qui porte son nom
+    # technique (DCOP, After Dark) ; deux clés possibles (Doublon) : la sienne, sans système. Système :
+    # celui de la clé, sinon nom rapproché s'il ne désigne qu'un système (Chase H.Q. 2, Battle Fantasia)
+    assert systems == {"tekken8": "win", "chasehq2": "type-x2", "arcadepcdcop": "arcadepc",
+                       "inconnu": "", "mario": "", "switch:0100F2C0115B6000": "", "unisafterdark": "unis",
+                       "battlefantasia": "nesicax", "doublon": ""}
 
 
 # ------------------------------------------------------------------ déclaration du manager (agent v9)
@@ -1770,12 +1776,12 @@ def test_behind_pushes_the_manager_version_to_an_auto_machine_that_is_behind(age
     associate(settings, b)
     bid = machine_ids(settings)["b-machine"]
     b["st"]["log"].clear()
-    saves_store.record_state(settings, "Jeu", bid, fp_of(gz("v1")))
-    current = store_manager_version(settings, "Jeu", gz("v2"))
+    saves_store.record_state(settings, "jeu", bid, fp_of(gz("v1")))
+    current = store_manager_version(settings, "jeu", gz("v2"))
     results = saves_sync.sync_auto(settings)
     assert [(r["action"], r["machine"], r["ok"]) for r in results] == [("poussée", "b-machine", True)]
     assert b["st"]["games"]["Jeu"]["data"] == gz("v2")
-    assert saves_store.machine_state(settings, "Jeu", bid) == current
+    assert saves_store.machine_state(settings, "jeu", bid) == current
     put = next(e for e in b["st"]["log"] if e["method"] == "PUT")
     assert put["machine"] == saves_client_id(settings) and put["game"] == "Jeu"
     # l'agent est informé de l'empreinte commune (POST /v1/saves/state, faite par l'envoi)
@@ -1791,12 +1797,12 @@ def test_behind_never_overwrites_a_machine_changed_locally(agents, tmp_path):
     associate(settings, b)
     bid = machine_ids(settings)["b-machine"]
     b["st"]["log"].clear()
-    saves_store.record_state(settings, "Jeu", bid, fp_of(gz("autre")))
-    store_manager_version(settings, "Jeu", gz("v2"))
+    saves_store.record_state(settings, "jeu", bid, fp_of(gz("autre")))
+    store_manager_version(settings, "jeu", gz("v2"))
     results = saves_sync.sync_auto(settings)
     assert [r["action"] for r in results] == ["conflit"]
     assert not writes(b) and b["st"]["games"]["Jeu"]["data"] == gz("local")
-    assert saves_store.machine_state(settings, "Jeu", bid) == fp_of(gz("autre"))
+    assert saves_store.machine_state(settings, "jeu", bid) == fp_of(gz("autre"))
     status = saves_status.status(settings, ["Jeu"])
     assert status["games"][0]["conflict"] is True
     assert next(s for s in status["games"][0]["machines"] if s["id"] == bid)["conflict"] is True
@@ -1809,7 +1815,7 @@ def test_behind_with_unknown_base_pushes_the_newer_manager_version(agents, tmp_p
     settings = make_settings(tmp_path)
     associate(settings, b)
     b["st"]["log"].clear()
-    store_manager_version(settings, "Jeu", gz("v2"))
+    store_manager_version(settings, "jeu", gz("v2"))
     results = saves_sync.sync_auto(settings)
     assert [r["action"] for r in results] == ["poussée"]
     assert b["st"]["games"]["Jeu"]["data"] == gz("v2")
@@ -1822,8 +1828,8 @@ def test_behind_never_touches_a_machine_without_auto(agents, tmp_path):
     associate(settings, b)
     bid = machine_ids(settings)["b-machine"]
     b["st"]["log"].clear()
-    saves_store.record_state(settings, "Jeu", bid, fp_of(gz("v1")))
-    store_manager_version(settings, "Jeu", gz("v2"))
+    saves_store.record_state(settings, "jeu", bid, fp_of(gz("v1")))
+    store_manager_version(settings, "jeu", gz("v2"))
     assert saves_sync.sync_auto(settings) == []
     assert not writes(b) and b["st"]["games"]["Jeu"]["data"] == gz("v1")
     status = saves_status.status(settings, ["Jeu"])
@@ -1835,14 +1841,14 @@ def test_behind_reports_a_busy_machine_and_retries_it_later(agents, tmp_path):
     settings = make_settings(tmp_path)
     associate(settings, b)
     bid = machine_ids(settings)["b-machine"]
-    saves_store.record_state(settings, "Jeu", bid, fp_of(gz("v1")))
-    current = store_manager_version(settings, "Jeu", gz("v2"))
+    saves_store.record_state(settings, "jeu", bid, fp_of(gz("v1")))
+    current = store_manager_version(settings, "jeu", gz("v2"))
     results = saves_sync.sync_auto(settings)                       # pas d'exception
     assert [(r["action"], r["ok"]) for r in results] == [("jeu en cours", False)]
-    assert saves_store.machine_state(settings, "Jeu", bid) == fp_of(gz("v1"))
+    assert saves_store.machine_state(settings, "jeu", bid) == fp_of(gz("v1"))
     b["st"]["busy"].clear()                                     # le jeu est fermé : au passage suivant
     assert [r["action"] for r in saves_sync.sync_auto(settings)] == ["poussée"]
-    assert saves_store.machine_state(settings, "Jeu", bid) == current
+    assert saves_store.machine_state(settings, "jeu", bid) == current
 
 
 def test_behind_does_not_push_again_when_the_machine_reports_another_fingerprint(agents, tmp_path):
@@ -1853,9 +1859,9 @@ def test_behind_does_not_push_again_when_the_machine_reports_another_fingerprint
     settings = make_settings(tmp_path)
     associate(settings, b)
     bid = machine_ids(settings)["b-machine"]
-    saves_store.record_state(settings, "Jeu", bid, fp_of(gz("v1")))
+    saves_store.record_state(settings, "jeu", bid, fp_of(gz("v1")))
     data = gz("v2")
-    saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint="A" * 64, newest=900,
+    saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint="A" * 64, newest=900,
                 size=len(data), profile=None, source="manager")
     assert [r["action"] for r in saves_sync.sync_auto(settings)] == ["poussée"]
     b["st"]["log"].clear()
@@ -1871,9 +1877,9 @@ def test_behind_ignores_a_machine_without_the_game(agents, tmp_path):
     associate(settings, b)
     bid = machine_ids(settings)["b-machine"]
     b["st"]["log"].clear()
-    store_manager_version(settings, "Jeu", gz("v2"))
+    store_manager_version(settings, "jeu", gz("v2"))
     assert saves_sync.sync_auto(settings) == []
-    assert not writes(b) and saves_store.machine_state(settings, "Jeu", bid) == ""
+    assert not writes(b) and saves_store.machine_state(settings, "jeu", bid) == ""
 
 
 def test_behind_records_a_machine_that_already_has_the_version(agents, tmp_path):
@@ -1882,9 +1888,9 @@ def test_behind_records_a_machine_that_already_has_the_version(agents, tmp_path)
     associate(settings, b)
     bid = machine_ids(settings)["b-machine"]
     b["st"]["log"].clear()
-    current = store_manager_version(settings, "Jeu", gz("v2"))
+    current = store_manager_version(settings, "jeu", gz("v2"))
     assert saves_sync.sync_auto(settings) == []
-    assert not writes(b) and saves_store.machine_state(settings, "Jeu", bid) == current
+    assert not writes(b) and saves_store.machine_state(settings, "jeu", bid) == current
 
 
 def test_behind_skips_a_pass_while_another_one_runs(agents, tmp_path):
@@ -1892,7 +1898,7 @@ def test_behind_skips_a_pass_while_another_one_runs(agents, tmp_path):
     settings = make_settings(tmp_path)
     associate(settings, b)
     b["st"]["log"].clear()
-    store_manager_version(settings, "Jeu", gz("v2"))
+    store_manager_version(settings, "jeu", gz("v2"))
     saves_sync.BEHIND_LOCK.acquire()
     try:
         assert saves_sync.sync_auto(settings) == []
@@ -1914,7 +1920,7 @@ def test_put_from_a_pushes_to_b_but_not_back_to_a(agents, tmp_path, monkeypatch)
     # A se déclare au manager avec son jeton (seule son empreinte est gardée)
     set_saves_machine_field(settings, ids["a-machine"], "manager_token_sha256",
                             hashlib.sha256(b"jeton-a").hexdigest())
-    saves_store.record_state(settings, "Jeu", ids["b-machine"], fp_of(gz("b-old")))
+    saves_store.record_state(settings, "jeu", ids["b-machine"], fp_of(gz("b-old")))
     a["st"]["log"].clear()
     b["st"]["log"].clear()
     data = gz("a-new")
@@ -1925,7 +1931,7 @@ def test_put_from_a_pushes_to_b_but_not_back_to_a(agents, tmp_path, monkeypatch)
     assert response.status_code == 200
     assert b["st"]["games"]["Jeu"]["data"] == data                  # poussée vers B
     # état de B : l'empreinte du manager (celle envoyée par A)
-    assert saves_store.machine_state(settings, "Jeu", ids["b-machine"]) == hashlib.sha256(data).hexdigest()
+    assert saves_store.machine_state(settings, "jeu", ids["b-machine"]) == hashlib.sha256(data).hexdigest()
     assert not [e for e in a["st"]["log"] if e["path"] == "/v1/saves/list" or e["method"] == "PUT"]
 
 
@@ -1987,7 +1993,7 @@ def test_put_does_not_push_when_auto_push_is_off(agents, tmp_path, monkeypatch):
     associate(settings, b)
     ids = machine_ids(settings)
     set_saves_machine_field(settings, ids["a-machine"], "manager_token_sha256", hashlib.sha256(b"jeton-a").hexdigest())
-    saves_store.record_state(settings, "Jeu", ids["b-machine"], fp_of(gz("b-old")))   # B est en retard
+    saves_store.record_state(settings, "jeu", ids["b-machine"], fp_of(gz("b-old")))   # B est en retard
     data = gz("a-new")
     response = TestClient(machines.machine_app).put(
         "/v1/saves/tar", params={"game": "Jeu"}, content=data,
@@ -2063,14 +2069,14 @@ def one_auto(agents, tmp_path, games, **kw):
 
 def test_sync_false_conflict_with_equal_content_is_resolved_silently(agents, tmp_path):
     b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)}, contents={"Jeu": "C" * 64})
-    store_v(settings, "Jeu", "manager", content="c" * 64)
-    saves_store.record_state(settings, "Jeu", bid, "autre")
+    store_v(settings, "jeu", "manager", content="c" * 64)
+    saves_store.record_state(settings, "jeu", bid, "autre")
     b["st"]["log"].clear()
     assert saves_sync.sync_auto(settings) == []
-    assert saves_store.machine_state(settings, "Jeu", bid) == fp_of(gz("manager"))
-    assert saves_store.conflict_versions(settings, "Jeu") == [] and not writes(b)
+    assert saves_store.machine_state(settings, "jeu", bid) == fp_of(gz("manager"))
+    assert saves_store.conflict_versions(settings, "jeu") == [] and not writes(b)
     assert b["st"]["games"]["Jeu"]["data"] == gz("local")
-    assert saves_store.current_content(settings, "Jeu") == "c" * 64
+    assert saves_store.current_content(settings, "jeu") == "c" * 64
 
 
 def test_sync_ahead_client_goes_up_then_down_to_the_other_in_the_same_pass(agents, tmp_path):
@@ -2080,17 +2086,17 @@ def test_sync_ahead_client_goes_up_then_down_to_the_other_in_the_same_pass(agent
     associate(settings, a)
     associate(settings, b)
     ids = machine_ids(settings)
-    v1 = store_v(settings, "Jeu", "v1")
+    v1 = store_v(settings, "jeu", "v1")
     for name in ("a-machine", "b-machine"):
-        saves_store.record_state(settings, "Jeu", ids[name], v1)
+        saves_store.record_state(settings, "jeu", ids[name], v1)
     results = saves_sync.sync_auto(settings)
     assert [(r["action"], r["machine"], r["ok"]) for r in results] == [
         ("remontée", "a-machine", True), ("poussée", "b-machine", True)]
     v2 = fp_of(gz("v2"))
-    assert saves_store.current_fingerprint(settings, "Jeu") == v2
+    assert saves_store.current_fingerprint(settings, "jeu") == v2
     assert b["st"]["games"]["Jeu"]["data"] == gz("v2")
-    assert [saves_store.machine_state(settings, "Jeu", ids[n]) for n in ("a-machine", "b-machine")] == [v2, v2]
-    assert len(saves_store.archives(settings, "Jeu")) == 1               # l'ancienne version du manager
+    assert [saves_store.machine_state(settings, "jeu", ids[n]) for n in ("a-machine", "b-machine")] == [v2, v2]
+    assert len(saves_store.archives(settings, "jeu")) == 1               # l'ancienne version du manager
     journal = (settings.state_dir / "history.jsonl").read_text(encoding="utf-8")
     assert "remontée" in journal and "poussée" in journal
     assert saves_sync.sync_auto(settings) == []                         # stable
@@ -2099,29 +2105,29 @@ def test_sync_ahead_client_goes_up_then_down_to_the_other_in_the_same_pass(agent
 def test_sync_true_conflict_keeps_the_client_copy_aside_without_touching_anything(agents, tmp_path):
     b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)})
     v1 = fp_of(gz("v1"))
-    saves_store.record_state(settings, "Jeu", bid, v1)
-    current = store_v(settings, "Jeu", "v2")
+    saves_store.record_state(settings, "jeu", bid, v1)
+    current = store_v(settings, "jeu", "v2")
     b["st"]["log"].clear()
     first = saves_sync.sync_auto(settings)
     assert [(r["action"], r["ok"]) for r in first] == [("conflit", False)] and "à départager" in first[0]["message"]
-    versions = saves_store.conflict_versions(settings, "Jeu")
+    versions = saves_store.conflict_versions(settings, "jeu")
     assert len(versions) == 1 and versions[0]["machine_id"] == bid
     assert versions[0]["fingerprint"] == fp_of(gz("local")) and versions[0]["name"].endswith(f"-conflit-{bid}")
-    d = saves_store.reserve_dir(settings, "Jeu")
-    assert (d / "current.tar.gz").read_bytes() == gz("v2") and saves_store.current_fingerprint(settings, "Jeu") == current
+    d = saves_store.reserve_dir(settings, "jeu")
+    assert (d / "current.tar.gz").read_bytes() == gz("v2") and saves_store.current_fingerprint(settings, "jeu") == current
     assert versions[0]["path"].read_bytes() == gz("local")
-    assert saves_store.machine_state(settings, "Jeu", bid) == v1
+    assert saves_store.machine_state(settings, "jeu", bid) == v1
     assert b["st"]["games"]["Jeu"]["data"] == gz("local") and not writes(b)
     journal_size = (settings.state_dir / "history.jsonl").stat().st_size
     second = saves_sync.sync_auto(settings)                              # pas de doublon, pas de nouvelle entrée
     assert [r["action"] for r in second] == ["conflit"]
-    assert len(saves_store.conflict_versions(settings, "Jeu")) == 1
+    assert len(saves_store.conflict_versions(settings, "jeu")) == 1
     assert (settings.state_dir / "history.jsonl").stat().st_size == journal_size
     # jamais élaguée, et absente des versions datées
     for n in range(6):
-        store_v(settings, "Jeu", f"w{n}")
-    assert len(saves_store.archives(settings, "Jeu")) == saves_store.KEEP_ARCHIVES
-    assert len(saves_store.conflict_versions(settings, "Jeu")) == 1 and versions[0]["path"].exists()
+        store_v(settings, "jeu", f"w{n}")
+    assert len(saves_store.archives(settings, "jeu")) == saves_store.KEEP_ARCHIVES
+    assert len(saves_store.conflict_versions(settings, "jeu")) == 1 and versions[0]["path"].exists()
     status = saves_status.status(settings, ["Jeu"])["games"][0]
     assert status["conflict"] is True
     assert [c["machine_id"] for c in status["conflicts"]] == [bid]
@@ -2130,9 +2136,9 @@ def test_sync_true_conflict_keeps_the_client_copy_aside_without_touching_anythin
 def test_sync_game_missing_from_the_manager_comes_up(agents, tmp_path):
     _b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("seul"), None, 500)})
     results = saves_sync.sync_auto(settings)
-    assert [(r["game"], r["action"], r["ok"]) for r in results] == [("Jeu", "remontée", True)]
-    assert saves_store.reserve_games(settings) == ["Jeu"]
-    assert saves_store.machine_state(settings, "Jeu", bid) == fp_of(gz("seul"))
+    assert [(r["game"], r["action"], r["ok"]) for r in results] == [("jeu", "remontée", True)]
+    assert saves_store.reserve_games(settings) == ["jeu"]
+    assert saves_store.machine_state(settings, "jeu", bid) == fp_of(gz("seul"))
 
 
 def agent_put(settings, monkeypatch, agent_id, data, **headers):
@@ -2148,62 +2154,62 @@ def agent_put(settings, monkeypatch, agent_id, data, **headers):
 
 def test_agent_upload_in_conflict_is_kept_aside(agents, tmp_path, monkeypatch):
     _a, settings, aid = one_auto(agents, tmp_path, {})
-    store_v(settings, "Jeu", "manager")
-    saves_store.record_state(settings, "Jeu", aid, fp_of(gz("ancien")))
+    store_v(settings, "jeu", "manager")
+    saves_store.record_state(settings, "jeu", aid, fp_of(gz("ancien")))
     data = gz("a-new")
     response = agent_put(settings, monkeypatch, aid, data, **{"X-Wsq-Content": "d" * 64, "X-Wsq-Newest": "5"})
     assert response.status_code == 200 and response.json()["conflict"] is True
-    assert saves_store.reserve_dir(settings, "Jeu").joinpath("current.tar.gz").read_bytes() == gz("manager")
-    versions = saves_store.conflict_versions(settings, "Jeu")
+    assert saves_store.reserve_dir(settings, "jeu").joinpath("current.tar.gz").read_bytes() == gz("manager")
+    versions = saves_store.conflict_versions(settings, "jeu")
     assert [(v["machine_id"], v["content"]) for v in versions] == [(aid, "d" * 64)]
     assert versions[0]["path"].read_bytes() == data
-    assert saves_store.machine_state(settings, "Jeu", aid) == fp_of(gz("ancien"))
+    assert saves_store.machine_state(settings, "jeu", aid) == fp_of(gz("ancien"))
     again = agent_put(settings, monkeypatch, aid, data)             # même copie : pas de doublon
-    assert again.json()["conflict"] is True and len(saves_store.conflict_versions(settings, "Jeu")) == 1
+    assert again.json()["conflict"] is True and len(saves_store.conflict_versions(settings, "jeu")) == 1
     assert agent_put(settings, monkeypatch, aid, data, **{"X-Wsq-Content": "zz"}).status_code == 400
 
 
 def test_agent_upload_behind_replaces_nothing_and_triggers_a_push(agents, tmp_path, monkeypatch):
     a, settings, aid = one_auto(agents, tmp_path, {"Jeu": (gz("ancien"), None, 100)})
     old = hashlib.sha256(gz("ancien")).hexdigest()               # empreinte envoyée par agent_put
-    saves_store.record_state(settings, "Jeu", aid, old)
-    manager = store_v(settings, "Jeu", "manager")
-    archives_before = saves_store.archives(settings, "Jeu")
+    saves_store.record_state(settings, "jeu", aid, old)
+    manager = store_v(settings, "jeu", "manager")
+    archives_before = saves_store.archives(settings, "jeu")
     a["st"]["log"].clear()
     settings.auto_push_interval = 0                                # synchro lancée à la main plus bas
     response = agent_put(settings, monkeypatch, aid, gz("ancien"))
     assert response.status_code == 200 and response.json() == {"fingerprint": manager, "archived": "", "behind": True}
-    d = saves_store.reserve_dir(settings, "Jeu")
-    assert (d / "current.tar.gz").read_bytes() == gz("manager") and saves_store.archives(settings, "Jeu") == archives_before
-    assert saves_store.conflict_versions(settings, "Jeu") == []
+    d = saves_store.reserve_dir(settings, "jeu")
+    assert (d / "current.tar.gz").read_bytes() == gz("manager") and saves_store.archives(settings, "jeu") == archives_before
+    assert saves_store.conflict_versions(settings, "jeu") == []
     settings.auto_push_interval = 120
     calls = []
     monkeypatch.setattr(saves_sync, "sync_auto", lambda *args, **kw: calls.append((args[1:], kw)) or [])
     agent_put(settings, monkeypatch, aid, gz("ancien"))
-    assert calls == [((['Jeu'],), {})]                            # lancée sans exclure ce client
+    assert calls == [((['jeu'],), {})]                            # lancée sans exclure ce client
 
 
 def test_agent_upload_same_content_writes_nothing_but_the_base(agents, tmp_path, monkeypatch):
     _a, settings, aid = one_auto(agents, tmp_path, {})
-    manager = store_v(settings, "Jeu", "manager", content="c" * 64)
-    saves_store.record_state(settings, "Jeu", aid, "autre")
+    manager = store_v(settings, "jeu", "manager", content="c" * 64)
+    saves_store.record_state(settings, "jeu", aid, "autre")
     response = agent_put(settings, monkeypatch, aid, gz("differente"), **{"X-Wsq-Content": "C" * 64})
     assert response.json() == {"fingerprint": manager, "archived": "", "same": True}
-    assert saves_store.reserve_dir(settings, "Jeu").joinpath("current.tar.gz").read_bytes() == gz("manager")
-    assert saves_store.archives(settings, "Jeu") == [] and saves_store.conflict_versions(settings, "Jeu") == []
-    assert saves_store.machine_state(settings, "Jeu", aid) == manager
-    assert saves_store.reserve_meta(settings, "Jeu")["fingerprint"] == manager
+    assert saves_store.reserve_dir(settings, "jeu").joinpath("current.tar.gz").read_bytes() == gz("manager")
+    assert saves_store.archives(settings, "jeu") == [] and saves_store.conflict_versions(settings, "jeu") == []
+    assert saves_store.machine_state(settings, "jeu", aid) == manager
+    assert saves_store.reserve_meta(settings, "jeu")["fingerprint"] == manager
 
 
 def test_agent_upload_ahead_stores_content(agents, tmp_path, monkeypatch):
     _a, settings, aid = one_auto(agents, tmp_path, {})
-    v1 = store_v(settings, "Jeu", "v1")
-    saves_store.record_state(settings, "Jeu", aid, v1)
+    v1 = store_v(settings, "jeu", "v1")
+    saves_store.record_state(settings, "jeu", aid, v1)
     data = gz("v2")
     response = agent_put(settings, monkeypatch, aid, data, **{"X-Wsq-Content": "e" * 64})
     assert response.status_code == 200 and "conflict" not in response.json()
-    assert saves_store.current_content(settings, "Jeu") == "e" * 64
-    assert saves_store.conflict_versions(settings, "Jeu") == []
+    assert saves_store.current_content(settings, "jeu") == "e" * 64
+    assert saves_store.conflict_versions(settings, "jeu") == []
 
 
 def make_conflict(settings, game, machine_id, text, fingerprint=None):
@@ -2214,34 +2220,34 @@ def make_conflict(settings, game, machine_id, text, fingerprint=None):
 
 def test_resolve_keep_manager_archives_the_conflict_versions(tmp_path):
     settings = make_settings(tmp_path)
-    current = store_v(settings, "Jeu", "manager")
-    made = make_conflict(settings, "Jeu", "m1", "client")
-    assert made["created"] and not make_conflict(settings, "Jeu", "m1", "client")["created"]
-    result = saves_actions.resolve(settings, "Jeu", "manager")
-    assert result["ok"] and saves_store.conflict_versions(settings, "Jeu") == []
-    assert saves_store.current_fingerprint(settings, "Jeu") == current
-    assert len(saves_store.archives(settings, "Jeu")) == 1
-    d = saves_store.reserve_dir(settings, "Jeu")
-    assert (d / f"{saves_store.archives(settings, 'Jeu')[0]}.tar.gz").read_bytes() == gz("client")
-    assert saves_store.machine_state(settings, "Jeu", "m1") == fp_of(gz("client"))    # il descendra à la synchro
+    current = store_v(settings, "jeu", "manager")
+    made = make_conflict(settings, "jeu", "m1", "client")
+    assert made["created"] and not make_conflict(settings, "jeu", "m1", "client")["created"]
+    result = saves_actions.resolve(settings, "jeu", "manager")
+    assert result["ok"] and saves_store.conflict_versions(settings, "jeu") == []
+    assert saves_store.current_fingerprint(settings, "jeu") == current
+    assert len(saves_store.archives(settings, "jeu")) == 1
+    d = saves_store.reserve_dir(settings, "jeu")
+    assert (d / f"{saves_store.archives(settings, 'jeu')[0]}.tar.gz").read_bytes() == gz("client")
+    assert saves_store.machine_state(settings, "jeu", "m1") == fp_of(gz("client"))    # il descendra à la synchro
 
 
 def test_resolve_keep_a_conflict_version_makes_it_current(tmp_path):
     settings = make_settings(tmp_path)
-    store_v(settings, "Jeu", "manager")
-    first = make_conflict(settings, "Jeu", "m1", "client1")
-    make_conflict(settings, "Jeu", "m2", "client2")
-    saves_actions.resolve(settings, "Jeu", first["name"])
-    d = saves_store.reserve_dir(settings, "Jeu")
+    store_v(settings, "jeu", "manager")
+    first = make_conflict(settings, "jeu", "m1", "client1")
+    make_conflict(settings, "jeu", "m2", "client2")
+    saves_actions.resolve(settings, "jeu", first["name"])
+    d = saves_store.reserve_dir(settings, "jeu")
     assert (d / "current.tar.gz").read_bytes() == gz("client1")
-    assert saves_store.current_fingerprint(settings, "Jeu") == fp_of(gz("client1"))
-    assert saves_store.current_content(settings, "Jeu") == "k" * 64
-    assert saves_store.conflict_versions(settings, "Jeu") == []
-    datas = sorted((d / f"{n}.tar.gz").read_bytes() for n in saves_store.archives(settings, "Jeu"))
+    assert saves_store.current_fingerprint(settings, "jeu") == fp_of(gz("client1"))
+    assert saves_store.current_content(settings, "jeu") == "k" * 64
+    assert saves_store.conflict_versions(settings, "jeu") == []
+    datas = sorted((d / f"{n}.tar.gz").read_bytes() for n in saves_store.archives(settings, "jeu"))
     assert datas == [gz("client2"), gz("manager")]                  # ancienne courante + version écartée
-    assert saves_store.machine_state(settings, "Jeu", "m2") == fp_of(gz("client2"))
+    assert saves_store.machine_state(settings, "jeu", "m2") == fp_of(gz("client2"))
     with pytest.raises(ManagerError, match="inconnue"):
-        saves_actions.resolve(settings, "Jeu", "n'existe-pas")
+        saves_actions.resolve(settings, "jeu", "n'existe-pas")
 
 
 def test_resolve_task_pushes_to_clients_that_are_behind(agents, tmp_path):
@@ -2251,21 +2257,21 @@ def test_resolve_task_pushes_to_clients_that_are_behind(agents, tmp_path):
     associate(settings, a)
     associate(settings, b)
     ids = machine_ids(settings)
-    manager = store_v(settings, "Jeu", "manager")
-    saves_store.record_state(settings, "Jeu", ids["a-machine"], fp_of(gz("ancien")))
-    saves_store.record_state(settings, "Jeu", ids["b-machine"], manager)
+    manager = store_v(settings, "jeu", "manager")
+    saves_store.record_state(settings, "jeu", ids["a-machine"], fp_of(gz("ancien")))
+    saves_store.record_state(settings, "jeu", ids["b-machine"], manager)
     saves_sync.sync_auto(settings)                                       # vrai conflit pour A
-    [_version] = saves_store.conflict_versions(settings, "Jeu")
+    [_version] = saves_store.conflict_versions(settings, "jeu")
     task = Task(id="r1", kind="saves", params={"op": "resolve", "game": "Jeu", "keep": "manager", "push": True})
     saves_actions.run_saves(settings, task, Job())
     assert a["st"]["games"]["Jeu"]["data"] == gz("manager")         # A descend
     assert b["st"]["games"]["Jeu"]["data"] == gz("manager")
-    assert saves_store.conflict_versions(settings, "Jeu") == []
+    assert saves_store.conflict_versions(settings, "jeu") == []
 
 
 def test_resolve_keep_manager_without_stored_version_sends_it_to_the_client(agents, tmp_path):
     b, settings, _bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)})
-    store_v(settings, "Jeu", "manager")                              # base inconnue, copie plus ancienne
+    store_v(settings, "jeu", "manager")                              # base inconnue, copie plus ancienne
     row = saves_status.status(settings, ["Jeu"])["games"][0]
     assert row["machines"][0]["action"] == "descendre" and row["conflicts"] == [] and not row["conflict"]
     task = Task(id="r2", kind="saves", params={"op": "resolve", "game": "Jeu", "keep": "manager", "push": True})
@@ -2279,62 +2285,62 @@ def test_resolve_keep_manager_leaves_an_older_client_to_the_push(agents, tmp_pat
     """Pas de conflit (base inconnue, copie plus ancienne) : le départage ne marque rien ; le client est
     « en retard » et c'est la poussée (descendre) qui lui envoie la version du manager."""
     _b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)})
-    store_v(settings, "Jeu", "manager")
-    result = saves_actions.resolve(settings, "Jeu", "manager")
+    store_v(settings, "jeu", "manager")
+    result = saves_actions.resolve(settings, "jeu", "manager")
     assert result["ok"] and result["behind"] == []
-    assert saves_store.machine_state(settings, "Jeu", bid) == ""
+    assert saves_store.machine_state(settings, "jeu", bid) == ""
     assert saves_status.status(settings, ["Jeu"])["games"][0]["machines"][0]["action"] == "descendre"
 
 
 def test_resolve_keep_client_makes_its_copy_current(agents, tmp_path):
     _b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)})
-    store_v(settings, "Jeu", "manager")
-    result = saves_actions.resolve(settings, "Jeu", f"client:{bid}")
+    store_v(settings, "jeu", "manager")
+    result = saves_actions.resolve(settings, "jeu", f"client:{bid}")
     assert result["ok"] and "retenue" in result["message"]
-    d = saves_store.reserve_dir(settings, "Jeu")
+    d = saves_store.reserve_dir(settings, "jeu")
     assert (d / "current.tar.gz").read_bytes() == gz("local")
-    assert [(d / f"{n}.tar.gz").read_bytes() for n in saves_store.archives(settings, "Jeu")] == [gz("manager")]
-    assert saves_store.machine_state(settings, "Jeu", bid) == fp_of(gz("local"))
+    assert [(d / f"{n}.tar.gz").read_bytes() for n in saves_store.archives(settings, "jeu")] == [gz("manager")]
+    assert saves_store.machine_state(settings, "jeu", bid) == fp_of(gz("local"))
     after = saves_status.status(settings, ["Jeu"], refresh=True)["games"][0]
     assert after["machines"][0]["action"] == "à jour" and not after["conflict"]
 
 
 def test_resolve_keep_client_needs_a_reachable_client_with_the_game(agents, tmp_path):
     b, settings, bid = one_auto(agents, tmp_path, {})
-    store_v(settings, "Jeu", "manager")
+    store_v(settings, "jeu", "manager")
     with pytest.raises(ManagerError, match="n'a pas ce jeu"):
-        saves_actions.resolve(settings, "Jeu", f"client:{bid}")
+        saves_actions.resolve(settings, "jeu", f"client:{bid}")
     with pytest.raises(ManagerError, match="client inconnu"):
-        saves_actions.resolve(settings, "Jeu", "client:inconnu")
+        saves_actions.resolve(settings, "jeu", "client:inconnu")
     b["st"]["token"] = "autre"
     with pytest.raises(ManagerError, match="injoignable"):
-        saves_actions.resolve(settings, "Jeu", f"client:{bid}")
+        saves_actions.resolve(settings, "jeu", f"client:{bid}")
 
 
 def test_resolve_with_nothing_to_settle_is_ok(agents, tmp_path):
     _b, settings, _bid = one_auto(agents, tmp_path, {"Jeu": (gz("manager"), None, 900)})
-    store_v(settings, "Jeu", "manager")
-    result = saves_actions.resolve(settings, "Jeu", "manager")
+    store_v(settings, "jeu", "manager")
+    result = saves_actions.resolve(settings, "jeu", "manager")
     assert result["ok"] and result["message"] == "rien à départager"
 
 
 def test_api_resolve_refuses_an_unknown_client(api):
     client, settings, _ = api
-    store_v(settings, "Jeu", "manager")
+    store_v(settings, "jeu", "manager")
     response = client.post("/api/saves/resolve", json={"game": "Jeu", "keep": "client:fantome"})
     assert response.status_code == 422 and "client inconnu" in response.json()["detail"]
 
 
 def test_client_declared_base_is_the_fallback(agents, tmp_path):
     b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)})
-    manager = store_v(settings, "Jeu", "manager")
-    meta_path = saves_store.reserve_dir(settings, "Jeu") / "meta.json"
+    manager = store_v(settings, "jeu", "manager")
+    meta_path = saves_store.reserve_dir(settings, "jeu") / "meta.json"
     before = meta_path.read_bytes()
     b["st"]["states"] = {"Jeu": manager}                            # le client déclare avoir eu la version du manager
     machine = saves_status.status(settings, ["Jeu"])["games"][0]["machines"][0]
     assert (machine["action"], machine["base_source"]) == ("remonter", "client")
     assert meta_path.read_bytes() == before                         # status n'écrit rien
-    assert saves_store.machine_state(settings, "Jeu", bid) == ""
+    assert saves_store.machine_state(settings, "jeu", bid) == ""
     b["st"]["states"] = {"Jeu": fp_of(gz("local"))}                 # client non modifié, manager différent
     machine = saves_status.status(settings, ["Jeu"])["games"][0]["machines"][0]
     assert (machine["action"], machine["base_source"]) == ("descendre", "client")
@@ -2345,8 +2351,8 @@ def test_client_declared_base_is_the_fallback(agents, tmp_path):
 
 def test_manager_base_wins_over_the_client_declared_one(agents, tmp_path):
     b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)})
-    manager = store_v(settings, "Jeu", "manager")
-    saves_store.record_state(settings, "Jeu", bid, fp_of(gz("local")))    # le manager : client non modifié
+    manager = store_v(settings, "jeu", "manager")
+    saves_store.record_state(settings, "jeu", bid, fp_of(gz("local")))    # le manager : client non modifié
     b["st"]["states"] = {"Jeu": manager}                            # le client dirait l'inverse
     machine = saves_status.status(settings, ["Jeu"])["games"][0]["machines"][0]
     assert (machine["action"], machine["base_source"]) == ("descendre", "manager")
@@ -2354,26 +2360,26 @@ def test_manager_base_wins_over_the_client_declared_one(agents, tmp_path):
 
 def test_sync_auto_uses_the_client_declared_base(agents, tmp_path):
     b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)})
-    manager = store_v(settings, "Jeu", "manager")
+    manager = store_v(settings, "jeu", "manager")
     b["st"]["states"] = {"Jeu": manager}
     [result] = saves_sync.sync_auto(settings)
-    assert result["action"] == "remontée" and saves_store.conflict_versions(settings, "Jeu") == []
-    assert saves_store.current_fingerprint(settings, "Jeu") == fp_of(gz("local"))
-    assert saves_store.machine_state(settings, "Jeu", bid) == fp_of(gz("local"))
+    assert result["action"] == "remontée" and saves_store.conflict_versions(settings, "jeu") == []
+    assert saves_store.current_fingerprint(settings, "jeu") == fp_of(gz("local"))
+    assert saves_store.machine_state(settings, "jeu", bid) == fp_of(gz("local"))
 
 
 def test_status_exposes_action_content_and_conflicts(agents, tmp_path):
     _b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("v1"), None, 100), "Autre": (gz("x"), None, 5)},
                                 contents={"Jeu": "c" * 64})
-    v1 = store_v(settings, "Jeu", "v1")
-    saves_store.record_state(settings, "Jeu", bid, v1)
-    store_v(settings, "Jeu", "v2")
+    v1 = store_v(settings, "jeu", "v1")
+    saves_store.record_state(settings, "jeu", bid, v1)
+    store_v(settings, "jeu", "v2")
     games = {g["game"]: g for g in saves_status.status(settings)["games"]}
-    machine = games["Jeu"]["machines"][0]
+    machine = games["jeu"]["machines"][0]
     assert (machine["action"], machine["content"], machine["conflict"]) == ("descendre", "c" * 64, False)
-    assert games["Jeu"]["conflicts"] == []
-    assert games["Autre"]["machines"][0]["action"] == "remonter"
-    made = make_conflict(settings, "Jeu", bid, "copie")
+    assert games["jeu"]["conflicts"] == []
+    assert games["autre"]["machines"][0]["action"] == "remonter"
+    made = make_conflict(settings, "jeu", bid, "copie")
     jeu = saves_status.status(settings, ["Jeu"])["games"][0]
     assert jeu["conflict"] is True and jeu["machines"][0]["conflict"] is True
     assert jeu["conflicts"] == [{"name": made["name"], "machine_id": bid, "source": "steamdeck", "newest": 700,
@@ -2398,8 +2404,8 @@ def test_status_skips_an_unreachable_client_for_a_while(agents, tmp_path):
 
 def test_api_resolve_validates_the_version(api):
     client, settings, _queue = api
-    store_v(settings, "Jeu", "manager")
-    made = make_conflict(settings, "Jeu", "m1", "client")
+    store_v(settings, "jeu", "manager")
+    made = make_conflict(settings, "jeu", "m1", "client")
     assert client.post("/api/saves/resolve", json={"game": "Jeu", "keep": "inconnue"}).status_code == 422
     assert client.post("/api/saves/resolve", json={"game": "../x", "keep": "manager"}).status_code == 422
     response = client.post("/api/saves/resolve", json={"game": "Jeu", "keep": made["name"], "push": False})
@@ -2447,14 +2453,14 @@ def test_record_state_date_la_synchro_et_synced_times_prend_la_plus_recente(tmp_
     """Dernière synchro : datée par client à chaque échange noté ; celle du jeu est la plus récente,
     à défaut la dernière réception par le manager (échanges notés avant ces dates)."""
     settings = make_settings(tmp_path)
-    store_manager_version(settings, "Jeu", gz("v1"))
-    by_machine, last = saves_store.synced_times(settings, "Jeu")
+    store_manager_version(settings, "jeu", gz("v1"))
+    by_machine, last = saves_store.synced_times(settings, "jeu")
     assert by_machine == {} and last > 0                        # fetched_at de la version reçue
     monkeypatch.setattr(saves_store.time, "time", lambda: 2_000_000_000)
-    saves_store.record_state(settings, "Jeu", "aaaa0001", fp_of(gz("v1")))
+    saves_store.record_state(settings, "jeu", "aaaa0001", fp_of(gz("v1")))
     monkeypatch.setattr(saves_store.time, "time", lambda: 2_000_000_500)
-    saves_store.record_state(settings, "Jeu", "bbbb0002", fp_of(gz("v1")))
-    assert saves_store.synced_times(settings, "Jeu") == ({"aaaa0001": 2_000_000_000, "bbbb0002": 2_000_000_500}, 2_000_000_500)
+    saves_store.record_state(settings, "jeu", "bbbb0002", fp_of(gz("v1")))
+    assert saves_store.synced_times(settings, "jeu") == ({"aaaa0001": 2_000_000_000, "bbbb0002": 2_000_000_500}, 2_000_000_500)
     assert saves_store.synced_times(settings, "Absent") == ({}, 0)
 
 
@@ -2470,30 +2476,30 @@ def test_reserve_dir_hors_state(tmp_path):
 def _three_versions(settings):
     for i in range(3):
         data = gz(f"v{i}")
-        saves_store.store(settings, "Jeu", part_with(settings, "Jeu", data), fingerprint=f"F{i}", newest=100 + i,
+        saves_store.store(settings, "jeu", part_with(settings, "jeu", data), fingerprint=f"F{i}", newest=100 + i,
                           size=len(data), profile=None, source=f"client{i}")
-    saves_store.record_state(settings, "Jeu", "steambox", "F2")
+    saves_store.record_state(settings, "jeu", "steambox", "F2")
 
 
 def test_restore_version_swaps_and_keeps_current_archived(tmp_path):
     settings = make_settings(tmp_path)
     _three_versions(settings)
-    versions = saves_store.archive_versions(settings, "Jeu")
+    versions = saves_store.archive_versions(settings, "jeu")
     assert [v["newest"] for v in versions] == [101, 100] and versions[0]["source"] == "client1"
     assert versions[0]["archived_at"] > 0
     oldest = versions[-1]["name"]
-    done = saves_store.restore_version(settings, "Jeu", oldest)
-    d = saves_store.reserve_dir(settings, "Jeu")
+    done = saves_store.restore_version(settings, "jeu", oldest)
+    d = saves_store.reserve_dir(settings, "jeu")
     assert done["ok"] and done["archived"]
     assert (d / "current.tar.gz").read_bytes() == gz("v0")
-    meta = saves_store.reserve_meta(settings, "Jeu")
+    meta = saves_store.reserve_meta(settings, "jeu")
     assert meta["fingerprint"] == "F0" and meta["newest"] == 100 and meta["restored_from"] == oldest
     assert meta["states"] == {"steambox": "F2"}            # états d'aujourd'hui : steambox paraît en retard
-    after = saves_store.archive_versions(settings, "Jeu")
+    after = saves_store.archive_versions(settings, "jeu")
     assert sorted(v["newest"] for v in after) == [101, 102]  # l'ancienne courante est archivée, rien de perdu
     assert not (d / f"{oldest}.tar.gz").exists() and not (d / f"{oldest}.json").exists()
     back = next(v["name"] for v in after if v["newest"] == 102)
-    saves_store.restore_version(settings, "Jeu", back)        # et on peut revenir en arrière
+    saves_store.restore_version(settings, "jeu", back)        # et on peut revenir en arrière
     assert (d / "current.tar.gz").read_bytes() == gz("v2")
 
 
@@ -2501,8 +2507,8 @@ def test_restore_version_unknown_is_refused(tmp_path):
     settings = make_settings(tmp_path)
     _three_versions(settings)
     with pytest.raises(ManagerError, match="version inconnue"):
-        saves_store.restore_version(settings, "Jeu", "20000101-000000")
-    assert saves_store.reserve_meta(settings, "Jeu")["fingerprint"] == "F2"
+        saves_store.restore_version(settings, "jeu", "20000101-000000")
+    assert saves_store.reserve_meta(settings, "jeu")["fingerprint"] == "F2"
 
 
 def test_api_versions_and_restore(api):
@@ -2514,3 +2520,112 @@ def test_api_versions_and_restore(api):
     assert bad.status_code == 422 and "version inconnue" in bad.json()["detail"]
     ok = client.post("/api/saves/restore", json={"game": "Jeu", "version": listed[1]["name"], "push": False})
     assert ok.status_code == 200 and ok.json()["task"]
+
+
+# ------------------------------------------------------------------ sauvegardes par clé (règle de nommage)
+
+def keyed_reserve(settings: Settings, key: str, data: bytes, name: str = "", appid: str = "") -> None:
+    """Contexte `key` de la réserve (après migration) : version courante et identité."""
+    saves_store.store(settings, key, part_with(settings, key, data), fingerprint=fp_of(data), newest=9,
+                      size=len(data), profile=None, source="x")
+    meta = saves_store.reserve_meta(settings, key)
+    meta.update({k: v for k, v in (("name", name), ("appid", appid)) if v})
+    (saves_store.reserve_dir(settings, key) / saves_store.META).write_text(json.dumps(meta), encoding="utf-8")
+
+
+def library(settings: Settings, tmp: Path, *images: str) -> None:
+    """Bibliothèque roms/win avec ces images (fichiers vides suffisent au relevé des noms)."""
+    win = tmp / "roms" / "win"
+    win.mkdir(parents=True, exist_ok=True)
+    for image in images:
+        (win / image).write_bytes(b"img")
+    settings.roms_dirs = [str(tmp / "roms")]
+
+
+def test_old_agent_with_old_name_groups_with_key_and_is_addressed_by_its_name(agents, tmp_path):
+    # Steam Deck hors ligne de retour, agent 16, dossier encore à l'ancien nom : même contexte que la
+    # clé, et chaque appel lui renvoie son propre nom (c'est celui de son dossier)
+    deck = agents("steamdeck", games={"Split Fiction": (gz("deck"), None, 5)}, version="16")
+    settings = make_settings(tmp_path)
+    associate(settings, deck)
+    deck_id = machine_ids(settings)["steamdeck"]
+    keyed_reserve(settings, "splitfiction", gz("reserve"), name="Split Fiction")
+    [row] = saves_status.status(settings, refresh=True)["games"]
+    assert row["game"] == "splitfiction" and row["label"] == "Split Fiction"
+    [state] = row["machines"]
+    assert state["state"] == "présente" and state["fingerprint"] == fp_of(gz("deck"))
+    result = saves_sync.push(settings, [deck_id], ["splitfiction"])
+    assert all(r["ok"] for r in result["results"]), result
+    puts = [e["game"] for e in deck["st"]["log"] if e["method"] == "PUT"]
+    acks = [e["body"]["game"] for e in deck["st"]["log"] if e["path"] == "/v1/saves/state"]
+    assert puts == ["Split Fiction"] and acks == ["Split Fiction"]
+    assert set(deck["st"]["games"]) == {"Split Fiction"}               # pas de second dossier « splitfiction »
+    deck["st"]["games"]["Split Fiction"] = fake_game((gz("partie"), None, 50))
+    pulled = saves_sync.pull(settings, deck_id, ["splitfiction"])
+    assert [r["game"] for r in pulled["results"]] == ["splitfiction"] and pulled["results"][0]["ok"]
+    assert saves_store.reserve_games(settings) == ["splitfiction"]      # GET « Split Fiction » : sinon 404
+    assert (saves_store.reserve_dir(settings, "splitfiction") / "current.tar.gz").read_bytes() == gz("partie")
+
+
+def test_old_agent_delete_and_legacy_ui_name_use_the_key(agents, tmp_path):
+    deck = agents("steamdeck", games={"Split Fiction": (gz("deck"), None, 5)}, version="16")
+    settings = make_settings(tmp_path)
+    associate(settings, deck)
+    keyed_reserve(settings, "splitfiction", gz("reserve"), name="Split Fiction")
+    # une page restée ouverte envoie encore le nom d'affichage : résolu vers la clé
+    result = saves_sync.delete(settings, [machine_ids(settings)["steamdeck"]], ["Split Fiction"], manager=True)
+    assert [r["game"] for r in result["results"]] == ["splitfiction", "splitfiction"]
+    assert [e["game"] for e in deck["st"]["log"] if e["method"] == "DELETE"] == ["Split Fiction"]
+    assert saves_store.current_fingerprint(settings, "splitfiction") == ""
+
+
+def test_agent_17_listing_by_key(agents, tmp_path):
+    box = agents("steambox", games={"splitfiction": (gz("box"), None, 5)}, version="17",
+                 labels={"splitfiction": "Split Fiction"}, appids={"splitfiction": "42"})
+    settings = make_settings(tmp_path)
+    library(settings, tmp_path, "Split Fiction (2025).wsquashfs")
+    associate(settings, box)
+    [row] = saves_status.status(settings, refresh=True)["games"]
+    assert row["game"] == "splitfiction" and row["label"] == "Split Fiction (2025)"    # nom de l'image
+    assert row["machines"][0]["state"] == "présente" and row["image"] is True
+    pulled = saves_sync.pull(settings, machine_ids(settings)["steambox"], None)
+    assert [r["game"] for r in pulled["results"]] == ["splitfiction"]
+    assert saves_store.reserve_meta(settings, "splitfiction")["appid"] == "42"         # identité notée
+
+
+def test_agent_17_label_when_no_image(agents, tmp_path):
+    box = agents("steambox", games={"splitfiction": (gz("box"), None, 5)}, version="17",
+                 labels={"splitfiction": "Split Fiction"})
+    settings = make_settings(tmp_path)
+    associate(settings, box)
+    [row] = saves_status.status(settings, refresh=True)["games"]
+    assert row["game"] == "splitfiction" and row["label"] == "Split Fiction"
+
+
+def test_appid_groups_two_names(agents, tmp_path):
+    one = agents("steambox", games={"splitfiction": (gz("a"), None, 5)}, version="17",
+                 labels={"splitfiction": "Split Fiction"}, appids={"splitfiction": "42"})
+    two = agents("aibox", games={"splitfictionfriendspass": (gz("b"), None, 6)}, version="17",
+                 labels={"splitfictionfriendspass": "Split Fiction Friend's Pass"},
+                 appids={"splitfictionfriendspass": "42"})
+    settings = make_settings(tmp_path)
+    associate(settings, one)
+    associate(settings, two)
+    [row] = saves_status.status(settings, refresh=True)["games"]
+    assert row["game"] == "splitfiction"
+    assert sorted(m["state"] for m in row["machines"]) == ["en retard", "plus avancée"]
+    # chaque client reçoit le nom qu'il a lui-même listé (son dossier), pas la clé du groupe
+    saves_sync.pull(settings, machine_ids(settings)["steambox"], ["splitfiction"])     # numéro 42 noté
+    assert saves_store.reserve_meta(settings, "splitfiction")["appid"] == "42"
+    saves_sync.push(settings, [machine_ids(settings)["aibox"]], ["splitfiction"])
+    assert [e["game"] for e in two["st"]["log"] if e["method"] == "PUT"] == ["splitfictionfriendspass"]
+
+
+def test_appid_carried_by_the_reserve_groups_an_agent_17_name(agents, tmp_path):
+    box = agents("steambox", games={"splitfictionfriendspass": (gz("b"), None, 6)}, version="17",
+                 appids={"splitfictionfriendspass": "42"})
+    settings = make_settings(tmp_path)
+    associate(settings, box)
+    keyed_reserve(settings, "splitfiction", gz("reserve"), name="Split Fiction", appid="42")
+    [row] = saves_status.status(settings, refresh=True)["games"]
+    assert row["game"] == "splitfiction" and row["label"] == "Split Fiction"

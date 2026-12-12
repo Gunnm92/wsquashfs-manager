@@ -4,7 +4,7 @@ import { api } from "./api.js";
 import { $, cap, el, icon, size, toast, when } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { showView } from "./header.js";
-import { AUTO, PRESENT_STATES, RESERVE, archiveReason, busy, gameLabel, lateIn, loadSaves, machineName, names, osIcon, paintSavesView, paintStatus, pushTargets, reachableIds, stateOf, suggestedOf, sv } from "./saves.js";
+import { AUTO, PRESENT_STATES, RESERVE, archiveReason, busy, gameLabel, labelOfKey, lateIn, loadSaves, machineName, names, osIcon, paintSavesView, paintStatus, pushTargets, reachableIds, stateOf, suggestedOf, sv } from "./saves.js";
 import { onMachine } from "./saves-machines.js";
 import { TASK_STATES, refreshTasks } from "./tasks.js";
 
@@ -102,7 +102,7 @@ export function syncResultNode(task, failuresOnly = false) {
     // Reportée (client hors ligne, jeu en cours) : faite à son retour, ni réussite ni échec
     const mark = item.deferred ? "↻" : item.ok ? "✓" : "✗";
     return el("li", { className: item.deferred ? "muted" : item.ok ? "ok" : "err",
-      textContent: `${mark} ${item.game}${where} : ${message}${archived}` });
+      textContent: `${mark} ${labelOfKey(item.game)}${where} : ${message}${archived}` });
   });
   if (shown.length > 40) rows.push(el("li", { className: "muted", textContent: `… ${shown.length - 40} de plus` }));
   return el("div", { className: `sync-res${failed.length ? " err" : ""}` },
@@ -168,22 +168,24 @@ export function openSaveArchive(games) {
 }
 
 // Suppression définitive d'une archive (section « Archives ») : dialogue #dlg-archive-delete
-let adGame = "";
+let adGame = "", adLabel = "";
 
-export function deleteArchive(game) {
+// `game` : la clé de l'archive ; `label` : son nom affiché
+export function deleteArchive(game, label = game) {
   adGame = game;
-  $("ad-text").textContent = `Supprimer définitivement l'archive de ${game} ? Ses sauvegardes seront perdues.`;
+  adLabel = label;
+  $("ad-text").textContent = `Supprimer définitivement l'archive de ${label} ? Ses sauvegardes seront perdues.`;
   $("dlg-archive-delete").showModal();
 }
 
 async function runDeleteArchive() {
-  const game = adGame;
+  const game = adGame, label = adLabel;
   $("dlg-archive-delete").close();
   try {
     await api("/api/saves/archives/delete", { method: "POST", body: { game } });
-    toast(`Archive supprimée : ${game}`);
+    toast(`Archive supprimée : ${label}`);
   } catch (error) {
-    toast(`Archive de ${game} : ${error.message}`, "alert", true);
+    toast(`Archive de ${label} : ${error.message}`, "alert", true);
   }
   loadSaves();
 }
@@ -224,7 +226,7 @@ export function pushSelection() {
     const onManager = games.filter((g) => g.reserve);
     if (!onManager.length) { toast("Aucun jeu sélectionné n'est sur le manager.", "alert", true); return; }
     body = { targets, games: idsOf(onManager) };
-    lines = [`${onManager.length > 1 ? `${onManager.length} jeux` : `« ${onManager[0].game} »`} : Manager → ${names(targets)}.`];
+    lines = [`${onManager.length > 1 ? `${onManager.length} jeux` : `« ${gameLabel(onManager[0])} »`} : Manager → ${names(targets)}.`];
     if (onManager.length < games.length) lines.push(`${games.length - onManager.length} jeu(x) absent(s) du manager, ignoré(s).`);
   } else if (sv.source === AUTO) {
     // Chaque jeu depuis sa suggérée ; les jeux identiques ne sont pas transférés
@@ -242,7 +244,7 @@ export function pushSelection() {
   } else {
     const dest = targets.filter((id) => id !== sv.source);
     body = { source: sv.source, targets, games: idsOf(games) };
-    lines = [`${games.length > 1 ? `${games.length} jeux` : `« ${games[0].game} »`} : ${machineName(sv.source)} → ${names(dest)}.`,
+    lines = [`${games.length > 1 ? `${games.length} jeux` : `« ${gameLabel(games[0])} »`} : ${machineName(sv.source)} → ${names(dest)}.`,
       "Source choisie : les cibles reçoivent ses sauvegardes, même si elles n'ont pas encore le jeu."];
   }
   if (!confirm(`${lines.join("\n")}\n\n${ARCHIVED}`)) return;

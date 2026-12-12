@@ -28,6 +28,15 @@ from .durable import append_line
 from .errors import ManagerError
 from .jobs import Job
 from .saves import DIR_PREFIX, SWITCH_PREFIX, clean_dir, dedupe, tech_name, valid_game
+from .saves_keys import (
+    Resolver,
+    agent_version,
+    client_name,
+    client_view,
+    image_names,
+    resolve_games,
+)
+from .saves_keys import label as key_label
 from .saves_store import (
     CURRENT,
     STORE_LOCK,
@@ -52,6 +61,13 @@ def _progress(job: Job | None, phase: str, done: int, total: int) -> None:
         job.progress(phase, done / total if total else 1.0)
 
 
+def _shown(settings: Settings, game: str, entries: list[dict] | None = None) -> str:
+    """Nom affiché d'une clé dans l'avancement d'une tâche (jamais la clé) ; dossier:/switch: tels quels."""
+    if game.startswith((DIR_PREFIX, SWITCH_PREFIX)) or not valid_game(game):
+        return game
+    return key_label(settings, game, entries)
+
+
 def _check(job: Job | None) -> None:
     if job:
         job.check()
@@ -64,26 +80,42 @@ def pull(settings: Settings, source_id: str, games: list[str] | None,
     chaque réception réussie."""
     host = open_machine(settings, source_id)
     source = machine_label(settings, source_id)
-    listing = present_listing(host.saves_list())
-    wanted = sorted(n for n in listing if valid_game(n)) if games is None else dedupe(games)
+    resolver = Resolver(settings)
+    machine, listing = client_view(settings, host, resolver)
+    wanted = sorted(n for n in listing if valid_game(n)) if games is None else dedupe(resolver.key_of(g, exact=True) for g in games)
     results = []
     for index, game in enumerate(wanted):
         _check(job)
-        _progress(job, f"récupération {index + 1}/{len(wanted)} : {game}", index, len(wanted))
-        results.append(pull_one(settings, host, source, game, listing.get(game)))
+        shown = _shown(settings, game, [listing[game]] if game in listing else None)
+        _progress(job, f"récupération {index + 1}/{len(wanted)} : {shown}", index, len(wanted))
+        results.append(pull_one(settings, host, source, game, listing.get(game),
+                                client_name(settings, machine, game, listing)))
     _progress(job, "récupéré", len(wanted), len(wanted))
     return {"source": {"id": source_id, "name": source}, "results": results}
 
 
 def present_listing(games: list) -> dict[str, dict]:
-    """Jeux d'une réponse de saves_list qui ont une sauvegarde : une entrée sans
-    empreinte (jeu supprimé sur le client) compte comme absente."""
+    """Jeux d'une réponse de saves_list qui ont une sauvegarde, par nom donné par le client : une
+    entrée sans empreinte (jeu supprimé sur le client) compte comme absente. Regroupée par clé :
+    saves_keys.client_view."""
     return {g["name"]: g for g in games
             if isinstance(g, dict) and isinstance(g.get("name"), str) and g.get("fingerprint")}
 
 
+def _identity(settings: Settings, game: str, entry: dict) -> dict:
+    """Identité d'un contexte reçue d'un client (meta.json, si elle n'y est pas encore) : nom de
+    l'image, sinon nom d'affichage donné par le client ; son numéro Steam (agent 17)."""
+    if game.startswith((DIR_PREFIX, SWITCH_PREFIX)):
+        return {}
+    name = image_names(settings).get(game) or str(entry.get("label") or "") or str(entry.get("client") or "")
+    return {"name": name if name != game else "", "appid": str(entry.get("appid") or "")}
+
+
 def pull_one(settings: Settings, host: AgentHost, source: str, game: str,
-              entry: dict | None) -> dict:
+             entry: dict | None, name: str | None = None) -> dict:
+    """Copie d'un client → manager, rangée sous la clé `game` ; `name` : nom à envoyer à ce client
+    (saves_keys.client_name), la clé à défaut."""
+    name = name or game
     result = {"game": game, "ok": False, "message": "", "fingerprint": "", "newest": 0}
     if not valid_game(game):
         result["message"] = "nom de jeu invalide"
@@ -95,13 +127,14 @@ def pull_one(settings: Settings, host: AgentHost, source: str, game: str,
     part = d / "fetch.part"
     try:
         d.mkdir(parents=True, exist_ok=True)
-        fingerprint, profile = host.saves_get(game, part)
+        fingerprint, profile = host.saves_get(name, part)
         newest = int(entry.get("newest") or 0)
+        identity = _identity(settings, game, entry)
         with STORE_LOCK:
             store(settings, game, part, fingerprint=fingerprint, newest=newest,
                   size=size_of(entry), profile=profile, source=source,
                   dir_path=str(entry.get("dir") or "") or None,
-                  content=str(entry.get("content") or ""))
+                  content=str(entry.get("content") or ""), identity=identity)
     except SavesBusy:
         result["message"] = f"jeu en cours sur {source} : non récupéré"
         return result
@@ -112,7 +145,7 @@ def pull_one(settings: Settings, host: AgentHost, source: str, game: str,
         part.unlink(missing_ok=True)
     warning = ""
     try:
-        host.saves_ack(game, fingerprint)
+        host.saves_ack(name, fingerprint)
     except ManagerError as exc:
         warning = f" (état non enregistré sur {source} : {exc})"
     result.update(ok=True, fingerprint=fingerprint, newest=newest,
@@ -124,28 +157,45 @@ def push(settings: Settings, target_ids: list[str], games: list[str] | None,
          job: Job | None = None) -> dict:
     """Manager → machines cibles. `games` None : tous les jeux du manager.
     Par (jeu, machine) : {game, machine, machine_id, ok, message, archived}."""
-    wanted = dedupe(games) if games is not None else reserve_games(settings)
-    targets = []
-    for machine_id in dedupe(target_ids):
-        try:
-            host = open_machine(settings, machine_id)
-            error = ""
-        except ManagerError as exc:
-            host, error = None, str(exc)
-        targets.append((machine_id, machine_label(settings, machine_id), host, error))
+    resolver = Resolver(settings)
+    wanted = dedupe(resolver.key_of(g, exact=True) for g in games) if games is not None else reserve_games(settings)
+    targets = _targets(settings, target_ids, resolver)
     total = len(wanted) * len(targets)
     results: list[dict] = []
     for game in wanted:
-        for machine_id, label, host, error in targets:
+        shown = _shown(settings, game)
+        for machine_id, label, host, error, machine, listing in targets:
             _check(job)
-            _progress(job, f"envoi {len(results) + 1}/{total} : {game} → {label}", len(results), total)
-            results.append(_push_one(settings, game, machine_id, label, host, error))
+            _progress(job, f"envoi {len(results) + 1}/{total} : {shown} → {label}", len(results), total)
+            results.append(_push_one(settings, game, machine_id, label, host, error,
+                                     client_name(settings, machine, game, listing)))
     _progress(job, "envoyé", total, total)
     return {"results": results}
 
 
+def _targets(settings: Settings, machine_ids: list[str], resolver: Resolver) -> list[tuple]:
+    """Clients visés : (identifiant, nom, hôte ou None, erreur, {version}, liste par clé). La liste
+    donne à un ancien agent le nom de son propre dossier : illisible, le client est indisponible
+    (rien ne lui est envoyé sous un autre nom)."""
+    targets = []
+    for machine_id in dedupe(machine_ids):
+        host: AgentHost | None = None
+        machine: dict = {}
+        listing: dict = {}
+        error = ""
+        try:
+            host = open_machine(settings, machine_id)
+            machine, listing = client_view(settings, host, resolver)
+        except ManagerError as exc:
+            host, error = None, str(exc)
+        targets.append((machine_id, machine_label(settings, machine_id), host, error, machine, listing))
+    return targets
+
+
 def _push_one(settings: Settings, game: str, machine_id: str, label: str,
-              host: AgentHost | None, error: str) -> dict:
+              host: AgentHost | None, error: str, name: str | None = None) -> dict:
+    """Manager → un client, pour la clé `game` ; `name` : nom à envoyer à ce client (la clé à défaut)."""
+    name = name or game
     result = {"game": game, "machine": label, "machine_id": machine_id, "ok": False,
               "message": "", "archived": None, "fingerprint": "", "busy": False}
     try:
@@ -155,7 +205,7 @@ def _push_one(settings: Settings, game: str, machine_id: str, label: str,
         archive = reserve_dir(settings, game) / CURRENT
         if meta is None or not archive.is_file():
             raise ManagerError("absent du manager")
-        reply = host.saves_put(game, archive, meta.get("profile"), clean_dir(meta.get("dir")))
+        reply = host.saves_put(name, archive, meta.get("profile"), clean_dir(meta.get("dir")))
         fingerprint = str(reply.get("fingerprint") or meta.get("fingerprint") or "")
         result["archived"] = bool(reply.get("archived"))
     except SavesBusy:
@@ -169,7 +219,7 @@ def _push_one(settings: Settings, game: str, machine_id: str, label: str,
         return result
     message = f"envoyée vers {label}"
     try:
-        host.saves_ack(game, fingerprint)          # POST /v1/saves/state : le client garde l'empreinte commune
+        host.saves_ack(name, fingerprint)          # POST /v1/saves/state : le client garde l'empreinte commune
     except ManagerError as exc:
         message += f" (état non enregistré : {exc})"
     result.update(ok=True, message=message, fingerprint=fingerprint)
@@ -187,13 +237,14 @@ def push_from(settings: Settings, source_id: str, target_ids: list[str],
     return {"pull": pulled, "push": pushed}
 
 
-def _delete_one(game: str, machine_id: str, label: str, host: AgentHost | None, error: str) -> dict:
+def _delete_one(game: str, machine_id: str, label: str, host: AgentHost | None, error: str,
+                name: str | None = None) -> dict:
     result = {"game": game, "machine": label, "machine_id": machine_id, "ok": False,
               "message": "", "archived": None}
     try:
         if host is None:
             raise ManagerError(error or "client indisponible")
-        reply = host.saves_delete(game)
+        reply = host.saves_delete(name or game)
     except SavesBusy:
         result["message"] = f"jeu en cours sur {label} : non supprimée"
         return result
@@ -215,29 +266,25 @@ def delete(settings: Settings, machine_ids: list[str], games: list[str], manager
     par le client) et, si `manager`, sur le manager (version courante datée).
     Par (jeu, cible) : {game, machine, machine_id, ok, message, archived}. Pour chaque jeu,
     les clients puis le manager ; un client injoignable ou occupé échoue seul."""
-    wanted = dedupe(games)
-    bad = [g for g in wanted if not valid_game(g)]
+    bad = [g for g in games if not valid_game(g)]
     if bad:
         raise ManagerError(f"nom de jeu invalide : {bad[0]!r}")
-    targets = []
-    for machine_id in dedupe(machine_ids):
-        try:
-            host = open_machine(settings, machine_id)
-            error = ""
-        except ManagerError as exc:
-            host, error = None, str(exc)
-        targets.append((machine_id, machine_label(settings, machine_id), host, error))
+    resolver = Resolver(settings)
+    wanted = dedupe(resolver.key_of(g, exact=True) for g in games)
+    targets = _targets(settings, machine_ids, resolver)
     per_game = len(targets) + (1 if manager else 0)
     total = len(wanted) * per_game
     results: list[dict] = []
     for game in wanted:
-        for machine_id, label, host, error in targets:
+        shown = _shown(settings, game)
+        for machine_id, label, host, error, machine, listing in targets:
             _check(job)
-            _progress(job, f"suppression {len(results) + 1}/{total} : {game} → {label}", len(results), total)
-            results.append(_delete_one(game, machine_id, label, host, error))
+            _progress(job, f"suppression {len(results) + 1}/{total} : {shown} → {label}", len(results), total)
+            results.append(_delete_one(game, machine_id, label, host, error,
+                                       client_name(settings, machine, game, listing)))
         if manager:
             _check(job)
-            _progress(job, f"suppression {len(results) + 1}/{total} : {game} → Manager", len(results), total)
+            _progress(job, f"suppression {len(results) + 1}/{total} : {shown} → Manager", len(results), total)
             results.append(_delete_manager(settings, game))
     _progress(job, "supprimé", total, total)
     return {"results": results}
@@ -361,7 +408,7 @@ def _decision(settings: Settings, game: str, row: dict, entry: dict | None) -> s
 
 
 def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -> list[dict]:
-    clients = []
+    raw = []
     for row in machine_rows(settings):
         if row["id"] in exclude:
             continue
@@ -378,17 +425,20 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
             listing = present_listing(host.saves_list(timeout=15))
         except ManagerError:
             continue
-        clients.append((row, host, listing))
+        raw.append((row, host, {"version": str(info.get("version") or "")}, listing))
     results: list[dict] = []
-    if not clients:
+    if not raw:
         return results
+    resolver = Resolver(settings)
+    resolver.learn([listing for _, _, _, listing in raw])
+    clients = [(row, host, machine, resolver.group(listing)) for row, host, machine, listing in raw]
     if games is not None:
-        names = [g for g in dedupe(games) if valid_game(g)]
+        names = [resolver.key_of(g, exact=True) for g in dedupe(games) if valid_game(g)]
     else:
-        names = sorted({*reserve_games(settings), *(n for _, _, listing in clients for n in listing if valid_game(n))})
+        names = sorted({*reserve_games(settings), *(n for _, _, _, listing in clients for n in listing if valid_game(n))})
     names = [g for g in names if not saves_archive.is_archived(settings, g)]     # jamais remonté
     for game in names:                                  # 1) remontées, états, conflits
-        for row, host, listing in clients:
+        for row, host, machine, listing in clients:
             entry = listing.get(game)
             action = _decision(settings, game, row, entry)
             if action == "à jour":
@@ -397,7 +447,8 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
                     with STORE_LOCK:
                         record_state(settings, game, row["id"], current)
             elif action == "remonter":
-                result = pull_one(settings, host, row["name"], game, entry)
+                result = pull_one(settings, host, row["name"], game, entry,
+                                  client_name(settings, machine, game, listing))
                 out = _result(game, row, ok=result["ok"], fingerprint=result["fingerprint"])
                 if result["ok"]:
                     with STORE_LOCK:
@@ -410,14 +461,16 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
                     out.update(action="échec", message=f"synchro auto : {result['message']}")
                 results.append(_finish(settings, out))
             elif action == "conflit":
-                results.append(_keep_conflict(settings, host, row, game, entry))
+                results.append(_keep_conflict(settings, host, row, game, entry,
+                                              client_name(settings, machine, game, listing)))
     for game in names:                                  # 2) descentes
-        for row, host, listing in clients:
+        for row, host, machine, listing in clients:
             entry = listing.get(game)
             if _decision(settings, game, row, entry) != "descendre":
                 continue
             current = current_fingerprint(settings, game)
-            result = _push_one(settings, game, row["id"], row["name"], host, "")
+            result = _push_one(settings, game, row["id"], row["name"], host, "",
+                               client_name(settings, machine, game, listing))
             out = _result(game, row, ok=result["ok"], archived=result["archived"],
                           fingerprint=result["fingerprint"], busy=result["busy"])
             if result["ok"]:
@@ -444,7 +497,8 @@ def _finish(settings: Settings, result: dict) -> dict:
     return result
 
 
-def _keep_conflict(settings: Settings, host: AgentHost, row: dict, game: str, entry: dict | None) -> dict:
+def _keep_conflict(settings: Settings, host: AgentHost, row: dict, game: str, entry: dict | None,
+                   name: str | None = None) -> dict:
     """Vrai conflit : la copie du client est rangée sur le manager comme version de conflit (sans
     rien remplacer, nulle part). Déjà rangée (même client, même empreinte) : pas de doublon, ni
     de téléchargement, ni de nouvelle entrée au journal."""
@@ -460,7 +514,7 @@ def _keep_conflict(settings: Settings, host: AgentHost, row: dict, game: str, en
     part = d / f"conflit-{row['id']}.part"
     try:
         d.mkdir(parents=True, exist_ok=True)
-        got, profile = host.saves_get(game, part)
+        got, profile = host.saves_get(name or game, part)
         with STORE_LOCK:
             stored = store_conflict(settings, game, part, machine_id=row["id"], fingerprint=got,
                                     newest=int((entry or {}).get("newest") or 0), size=size_of(entry),
@@ -564,7 +618,7 @@ def _client_ahead(settings: Settings, game: str, machine: dict, auto: bool) -> s
     en automatique ; en manuel, le client est traité comme injoignable (suppression reportée,
     revérifiée au rattrapage)."""
     try:
-        listing = present_listing(open_machine(settings, machine["id"], timeout=15).saves_list(timeout=15))
+        _, listing = client_view(settings, open_machine(settings, machine["id"], timeout=15), timeout=15)
     except ManagerError:
         return f"client injoignable : {machine['name']}" if auto else ""
     entry = listing.get(game)
@@ -585,7 +639,7 @@ def catch_up_refusal(settings: Settings, game: str, machine_id: str) -> str:
         if _installed(game, machine):
             return "jeu installé sur le client"
     try:
-        listing = present_listing(open_machine(settings, machine_id, timeout=15).saves_list(timeout=15))
+        _, listing = client_view(settings, open_machine(settings, machine_id, timeout=15), timeout=15)
     except ManagerError as exc:
         return str(exc)
     entry = listing.get(game)
@@ -612,9 +666,9 @@ def _archive_delete(settings: Settings, game: str, machine_id: str) -> dict:
               "archived": None, "pending": False, "deferred": False}
     try:
         host = open_machine(settings, machine_id, timeout=15)
-        version = str((host.info() or {}).get("version") or "")
-        discard = version.isdigit() and int(version) >= DISCARD_VERSION
-        reply = host.saves_delete(game, discard=discard)
+        machine, listing = client_view(settings, host, timeout=15)     # un ancien agent : son propre nom
+        discard = agent_version(machine) >= DISCARD_VERSION
+        reply = host.saves_delete(client_name(settings, machine, game, listing), discard=discard)
     except SavesBusy:
         result.update(ok=True, deferred=True, message=f"jeu en cours sur {label} : suppression à la fin de la partie",
                       pending=True)
@@ -633,14 +687,14 @@ def archive(settings: Settings, games: list[str], origin: str, job: Job | None =
     """Archive les jeux : copie unique sur le manager, puis suppression sur chaque client associé
     et du dossier du jeu dans la réserve. Un refus (archive_refusal) ou un échec de copie laisse
     tout en place. Par (jeu, cible) : {game, machine, machine_id, ok, message, archived}."""
-    wanted = dedupe(games)
-    bad = [g for g in wanted if not valid_game(g)]
+    bad = [g for g in games if not valid_game(g)]
     if bad:
         raise ManagerError(f"nom de jeu invalide : {bad[0]!r}")
+    wanted = resolve_games(settings, dedupe(games))
     results: list[dict] = []
     for i, game in enumerate(wanted):
         _check(job)
-        _progress(job, f"archivage {i + 1}/{len(wanted)} : {game}", i, len(wanted))
+        _progress(job, f"archivage {i + 1}/{len(wanted)} : {_shown(settings, game)}", i, len(wanted))
         # Pas de passage de la synchro automatique pendant l'archivage d'un jeu : elle travaille sur
         # des listes lues avant, et pourrait remonter une copie dans la réserve après son effacement
         with BEHIND_LOCK:

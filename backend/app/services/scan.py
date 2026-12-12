@@ -374,10 +374,24 @@ _library_keys: dict[tuple[str, ...], set[str]] = {}
 # Chemin → clé du contexte au dernier scan : image_in_use voit un jeu lancé sous la clé rattachée
 # par son numéro Steam
 _path_keys: dict[str, str] = {}
+# Clé → nom de jeu de son image au dernier scan (nom affiché dans l'onglet Sauvegardes, nom envoyé à
+# un agent d'avant la version 17 qui n'a pas encore ce jeu) : « win » d'abord
+_library_names: dict[tuple[str, ...], dict[str, str]] = {}
+_library_appids: dict[tuple[str, ...], dict[str, str]] = {}     # clé → numéro Steam de son image
 
 
 def library_keys(settings: Settings) -> set[str]:
     return _library_keys.get(tuple(settings.roms_dirs), set())
+
+
+def library_names(settings: Settings) -> dict[str, str]:
+    """Clé du contexte → nom de jeu exact de son image (dernier scan) ; vide avant le premier scan."""
+    return _library_names.get(tuple(settings.roms_dirs), {})
+
+
+def library_appids(settings: Settings) -> dict[str, str]:
+    """Clé du contexte → numéro Steam lu dans son image (dernier scan), pour les images qui en ont un."""
+    return _library_appids.get(tuple(settings.roms_dirs), {})
 
 
 def library_scanned(settings: Settings) -> bool:
@@ -898,5 +912,10 @@ def scan_all(settings: Settings, force: bool = False) -> list[ImageInfo]:
     write_atomic(cache_file, json.dumps({"version": _CACHE_VERSION, "images": new_entries,
                                          "folders": new_folders}, indent=1), durable=False)
     _library_keys[tuple(settings.roms_dirs)] = {info.save_key for info in results}
+    names: dict[str, str] = {}
+    for info in sorted(results, key=lambda i: i.system != "win"):      # « win » d'abord
+        names.setdefault(info.save_key, game_name(info.path.name))
+    _library_names[tuple(settings.roms_dirs)] = names
+    _library_appids[tuple(settings.roms_dirs)] = {i.save_key: i.steam_appid for i in results if i.steam_appid}
     _path_keys.update({str(info.path): info.save_key for info in results})
     return results

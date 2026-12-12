@@ -19,7 +19,7 @@ from app.services import clients, machine_api, saves_store
 from app.services.errors import ManagerError
 from tests.test_saves import make_settings
 
-GAME = "Jeu"
+GAME = "jeu"                 # clé (nom technique) : ce qu'envoie un lanceur 17
 
 
 def gz(text: str) -> bytes:
@@ -355,3 +355,17 @@ def test_a_put_waiting_for_the_store_does_not_block_other_clients(mapi):
             saves_store.STORE_LOCK.release()
         assert put_done.wait(10)
     assert saves_store.current_fingerprint(settings, GAME) == fp(gz("v1"))
+
+
+def test_put_from_old_client_stored_under_key(mapi):
+    # Lanceur d'avant l'agent 17 : il envoie le nom de son dossier, rangé sous la clé
+    client, settings, headers_a, _ = mapi
+    response = put_tar(client, headers_a, gz("v1"), game="Split Fiction")
+    assert response.status_code == 200 and response.json()["archived"] == ""
+    assert saves_store.reserve_games(settings) == ["splitfiction"]
+    assert saves_store.machine_state(settings, "splitfiction", "aaaa0001") == fp(gz("v1"))
+    again = put_tar(client, headers_a, gz("v2"), game="split-fiction")     # autre ancien nom, même clé
+    assert again.status_code == 200 and again.json()["archived"].endswith(".tar.gz")
+    assert saves_store.reserve_games(settings) == ["splitfiction"]
+    got = client.get("/v1/saves/tar", params={"game": "Split Fiction"}, headers=headers_a)
+    assert got.status_code == 200 and got.content == gz("v2")

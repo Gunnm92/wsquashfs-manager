@@ -150,17 +150,18 @@ def write_part(path: Path, text: str) -> None:
 
 def store(settings: Settings, game: str, part: Path, *, fingerprint: str, newest: int,
           size: int, profile: str | None, source: str, dir_path: str | None = None,
-          content: str = "") -> dict:
+          content: str = "", identity: dict | None = None) -> dict:
     """Range une archive reçue (`part`, écrite entièrement) dans le manager ; renvoie les
     informations enregistrées (meta). Voir store_archived."""
     return store_archived(settings, game, part, fingerprint=fingerprint, newest=newest,
                           size=size, profile=profile, source=source, dir_path=dir_path,
-                          content=content)[0]
+                          content=content, identity=identity)[0]
 
 
 def store_archived(settings: Settings, game: str, part: Path, *, fingerprint: str, newest: int,
                    size: int, profile: str | None, source: str,
-                   dir_path: str | None = None, content: str = "") -> tuple[dict, str]:
+                   dir_path: str | None = None, content: str = "",
+                   identity: dict | None = None) -> tuple[dict, str]:
     """Range une archive reçue (`part`, écrite entièrement) dans le manager. Renvoie (meta,
     nom de la version archivée ou "").
 
@@ -170,7 +171,8 @@ def store_archived(settings: Settings, game: str, part: Path, *, fingerprint: st
     versions datées au-delà de KEEP_ARCHIVES sont supprimées. `size` : octets
     des fichiers de sauvegarde, tels que le client les a comptés. Les états par
     machine (meta « states ») sont gardés. `content` : empreinte de contenu (sans dates) donnée
-    par les agents version 10 ; "" si inconnue (ancien agent)."""
+    par les agents version 10 ; "" si inconnue (ancien agent). `identity` : identité du jeu reçue
+    du client (IDENTITY), notée si meta.json ne la connaît pas encore."""
     d = reserve_dir(settings, game)
     d.mkdir(parents=True, exist_ok=True)
     current, meta_path = d / CURRENT, d / META
@@ -181,6 +183,7 @@ def store_archived(settings: Settings, game: str, part: Path, *, fingerprint: st
             "source": source, "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"), "states": states,
             "content": content}
     keep_identity(meta, prior)
+    keep_identity(meta, identity or {})
     # Dossier déclaré : son chemin à partir du HOME du client, transmis à un client qui ne l'a
     # pas déclaré (elle le déclare à la réception). Gardé d'une version à l'autre.
     dir_kept = clean_dir(dir_path) or clean_dir(prior.get("dir"))

@@ -1,0 +1,186 @@
+"""Sauvegardes par clé (spec règle de nommage §4 et §7) : à quel contexte du manager se rattache le
+nom qu'un client donne, et quel nom renvoyer à ce client.
+
+- `Resolver` : rattachement d'un nom (d'un client, de l'interface, d'un envoi) à la clé de son
+  contexte : numéro Steam porté par un seul contexte, puis nom technique (saves_store.context_key).
+  Le nom d'un agent d'avant la version 17 n'a pas de système : son nom technique se rattache aussi à
+  la seule clé préfixée d'un système qui le porte (jamais de choix entre deux).
+- `group` : liste d'un client (nom → entrée) regroupée par clé ; l'entrée garde le nom donné par le
+  client (`client`).
+- `client_name` : nom à envoyer à un client pour une clé ; `label` : nom affiché d'une clé.
+
+Les noms `dossier:` et `switch:` ne changent jamais.
+"""
+
+from __future__ import annotations
+
+from ..config import Settings
+from .agent import AgentHost
+from .errors import ManagerError
+from .saves import DIR_PREFIX, SWITCH_PREFIX, tech_name, valid_game
+from .saves_store import context_identities, context_key, reserve_meta
+
+KEY_VERSION = 17                    # premier agent qui liste ses jeux par clé (name, label, appid)
+
+
+def agent_version(machine: dict | None) -> int:
+    """Version d'agent d'un client (`version` de /v1/info, ou `agent` d'une ligne de status) ; 0
+    si inconnue (le client est alors traité comme un ancien agent : c'est sans risque, voir
+    client_name)."""
+    value = str((machine or {}).get("version") or (machine or {}).get("agent") or "")
+    return int(value) if value.isdigit() else 0
+
+
+def _plain(name: str) -> bool:
+    """Nom d'un jeu (pas un dossier déclaré ni un jeu Switch)."""
+    return not name.startswith((DIR_PREFIX, SWITCH_PREFIX))
+
+
+def image_names(settings: Settings) -> dict[str, str]:
+    """Clé → nom de jeu exact de son image : dernier scan de la bibliothèque (clé rattachée par son
+    numéro Steam), complété par le relevé des dossiers roms (avant le premier scan)."""
+    from . import (  # import ici : saves_status importe saves_sync, qui importe ce module
+        saves_status,
+        scan,
+    )
+
+    names, _ = saves_status.pc_names(settings)
+    return {**names, **scan.library_names(settings)}
+
+
+class Resolver:
+    """Rattachement des noms aux clés, pour un passage (une lecture de la réserve et de la
+    bibliothèque). `identities` : contexte → numéro Steam ("" inconnu)."""
+
+    def __init__(self, settings: Settings):
+        from . import saves_status, scan  # import ici : voir image_names
+
+        self.settings = settings
+        self.identities = context_identities(settings)
+        self.contexts = set(self.identities)
+        for key, appid in _library_appids(settings).items():
+            if appid and not self.identities.get(key):
+                self.identities[key] = appid
+        _, self.by_bare = saves_status.pc_names(settings)
+        self.known = self.contexts | scan.library_keys(settings) | {k for ks in self.by_bare.values() for k in ks}
+
+    def learn(self, listings: list[dict[str, dict] | None]) -> None:
+        """Numéros Steam des listes des clients que ne porte encore aucun contexte : la plus petite
+        des clés qui le donnent le porte désormais (deux noms au même numéro, sur deux clients, se
+        regroupent quel que soit l'ordre des clients)."""
+        carried = {appid for appid in self.identities.values() if appid}
+        found: dict[str, set[str]] = {}
+        for listing in listings:
+            for name, entry in (listing or {}).items():
+                appid = str((entry or {}).get("appid") or "")
+                if appid and appid not in carried and _plain(name) and valid_game(name):
+                    found.setdefault(appid, set()).add(self._name_key(name))
+        for appid, keys in found.items():
+            key = min(keys)
+            if not self.identities.get(key):
+                self.identities[key] = appid
+
+    def _name_key(self, name: str) -> str:
+        """Nom technique d'un nom donné, rattaché à la seule clé préfixée qui porte ce nom technique
+        sans son système si la clé nue n'est pas connue."""
+        key = tech_name(name)
+        if key in self.known:
+            return key
+        others = [k for k in self.by_bare.get(key, ()) if k != key]
+        return others[0] if len(others) == 1 else key
+
+    def key_of(self, name: str, appid: str | None = None, exact: bool = False) -> str:
+        """Clé du contexte d'un nom donné : numéro Steam, puis nom technique (§4). `exact` (noms
+        venus de l'interface) : un contexte existant à ce nom exact reste le sien (ancien nom laissé
+        en place à côté de sa clé, et signalé : l'interface peut encore le désigner). Le nom d'un
+        client va toujours à sa clé, jamais à un ancien dossier laissé en place."""
+        if not _plain(name) or not valid_game(name):
+            return name
+        if exact and not appid and name in self.contexts:
+            return name
+        return context_key(self._name_key(name), appid or None, self.identities)
+
+    def group(self, listing: dict[str, dict]) -> dict[str, dict]:
+        """Liste d'un client regroupée par clé ; chaque entrée garde `client`, le nom donné par le
+        client. Deux noms d'un même client à la même clé (deux anciens dossiers) : le plus récent."""
+        out: dict[str, dict] = {}
+        for name, entry in listing.items():
+            key = self.key_of(name, str(entry.get("appid") or "") or None)
+            item = {**entry, "client": name}
+            if key not in out or int(item.get("newest") or 0) > int(out[key].get("newest") or 0):
+                out[key] = item
+        return out
+
+
+def _library_appids(settings: Settings) -> dict[str, str]:
+    from . import scan  # import ici : voir image_names
+
+    return scan.library_appids(settings)
+
+
+def resolve_game(settings: Settings, game: str, exact: bool = True) -> str:
+    """Clé d'un jeu désigné par l'interface (`exact`, voir Resolver.key_of) ou par un client : une
+    clé reste elle-même, un nom d'affichage (page restée ouverte, ancien lanceur) est rattaché à sa
+    clé."""
+    if not _plain(game) or not valid_game(game):
+        return game
+    return Resolver(settings).key_of(game, exact=exact)
+
+
+def resolve_games(settings: Settings, games: list[str]) -> list[str]:
+    """Clés de jeux désignés par l'interface (resolve_game), sans doublon."""
+    resolver = Resolver(settings)
+    return list(dict.fromkeys(resolver.key_of(g, exact=True) for g in games))
+
+
+def client_view(settings: Settings, host: AgentHost, resolver: Resolver | None = None,
+                timeout: float = 30) -> tuple[dict, dict[str, dict]]:
+    """({version}, liste regroupée par clé) d'un client : saves_list (ManagerError s'il ne répond
+    pas), puis info pour sa version (illisible : 0, ancien agent)."""
+    from .saves_sync import present_listing  # import ici : saves_sync importe ce module
+
+    listing = present_listing(host.saves_list(timeout=timeout))
+    try:
+        info = host.info()
+    except ManagerError:
+        info = {}
+    machine = {"version": str((info if isinstance(info, dict) else {}).get("version") or "")}
+    resolver = resolver or Resolver(settings)
+    resolver.learn([listing])
+    return machine, resolver.group(listing)
+
+
+def client_name(settings: Settings, machine: dict | None, key: str, listing: dict[str, dict] | None) -> str:
+    """Nom à envoyer à un client pour la clé `key` : celui qu'il a lui-même listé pour cette clé
+    (le nom de son dossier, aussi pour un agent 17 regroupé par numéro Steam) ; sinon la clé pour un
+    agent 17 ou plus (il résout la clé lui-même) ; sinon, pour un agent plus ancien, le nom exact de
+    l'image, à défaut le nom d'affichage enregistré (meta.json), à défaut la clé."""
+    entry = (listing or {}).get(key) or {}
+    if entry.get("client"):
+        return str(entry["client"])
+    if not _plain(key) or agent_version(machine) >= KEY_VERSION:
+        return key
+    name = image_names(settings).get(key) or str((reserve_meta(settings, key) or {}).get("name") or "")
+    return name if valid_game(name) else key
+
+
+def label(settings: Settings, key: str, entries: list[dict] | None = None,
+          names: dict[str, str] | None = None) -> str:
+    """Nom affiché d'une clé : celui de son image, sinon le nom d'affichage enregistré (réserve,
+    puis archive), sinon celui que donne un client (`label`, puis son nom), sinon la clé."""
+    from .saves_archive import archive_info  # import ici : saves_archive importe saves_store
+
+    found = (names if names is not None else image_names(settings)).get(key)
+    if found:
+        return found
+    for meta in (reserve_meta(settings, key), archive_info(settings, key)):
+        if (meta or {}).get("name"):
+            return str((meta or {})["name"])[:160]
+    for entry in entries or []:
+        text = str(entry.get("label") or "").strip()
+        if text:
+            return text[:160]
+    for entry in entries or []:
+        if entry.get("client"):
+            return str(entry["client"])[:160]
+    return key

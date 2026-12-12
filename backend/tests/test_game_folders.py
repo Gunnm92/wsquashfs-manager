@@ -174,7 +174,7 @@ def test_folder_journal_has_its_trials_and_packs(client, monkeypatch, tmp_path):
 
 
 def test_saves_route_accepts_folder(client, monkeypatch):
-    """L'état des sauvegardes d'un dossier : la clé du jeu est « Jeu » (sans .pc)."""
+    """L'état des sauvegardes d'un dossier : la clé du jeu est « jeu » (nom technique, sans .pc)."""
     seen = {}
 
     def fake_status(settings, games=None, refresh=False):
@@ -185,7 +185,7 @@ def test_saves_route_accepts_folder(client, monkeypatch):
     monkeypatch.setattr(deps.settings, "mode", "connecte", raising=False)
     r = client.get("/api/saves/status", params={"id": "win/Jeu.pc"})
     assert r.status_code == 200, r.text
-    assert seen["games"] == ["Jeu"]
+    assert seen["games"] == ["jeu"]
 
 
 def test_saves_size_shared_by_image_and_folder(client):

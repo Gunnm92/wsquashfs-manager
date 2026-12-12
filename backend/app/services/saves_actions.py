@@ -18,7 +18,9 @@ from .clients import find_machine, open_machine
 from .durable import fsync_dir, publish_new, swap_keep_old, write_atomic
 from .errors import ManagerError
 from .jobs import Job
-from .saves import DIR_PREFIX, check_game, clean_dir, dedupe
+from .saves import DIR_PREFIX, SWITCH_PREFIX, check_game, clean_dir, dedupe
+from .saves_keys import client_name, client_view, resolve_game
+from .saves_keys import label as key_label
 from .saves_status import status
 from .saves_store import (
     CURRENT,
@@ -39,7 +41,6 @@ from .saves_sync import (
     best,
     delete,
     note,
-    present_listing,
     pull,
     pull_one,
     push,
@@ -56,8 +57,10 @@ def resolve(settings: Settings, game: str, keep: str, job: Job | None = None) ->
     version soit rangée ou non) et dont la copie n'a pas été retenue est noté « à l'empreinte de sa
     copie » : il apparaît alors en retard et reçoit la version du manager à la synchro suivante (au
     lieu de repasser en conflit). Rien à départager : ok, sans rien changer. ManagerError si `keep`
-    est inconnu, ou si le client choisi est injoignable ou n'a pas le jeu."""
+    est inconnu, ou si le client choisi est injoignable ou n'a pas le jeu. `game` : la clé (un nom
+    d'affichage est rattaché à sa clé)."""
     check_game(game)
+    game = resolve_game(settings, game)
     entries = status(settings, [game], refresh=True)["games"]
     machines = entries[0]["machines"] if entries else []
     conflicted = {m["id"]: m for m in machines if m["action"] == "conflit"}
@@ -76,7 +79,9 @@ def resolve(settings: Settings, game: str, keep: str, job: Job | None = None) ->
         if row["state"] != "présente":
             raise ManagerError(f"{row['name']} n'a pas ce jeu")
         host = open_machine(settings, client_id)
-        got = pull_one(settings, host, row["name"], game, present_listing(host.saves_list()).get(game))
+        machine, listing = client_view(settings, host)
+        got = pull_one(settings, host, row["name"], game, listing.get(game),
+                       client_name(settings, machine, game, listing))
         if not got["ok"]:
             raise ManagerError(f"{row['name']} : {got['message']}")
         received = got["fingerprint"]
@@ -281,10 +286,12 @@ def run_saves(settings: Settings, task: Task, job: Job) -> str:
         label = f"de {len(games or [])} jeu(x)"
     elif op == "resolve":
         game, keep = str(p.get("game") or ""), str(p.get("keep") or "")
+        check_game(game)
+        game = resolve_game(settings, game)
         done = resolve(settings, game, keep, job)
         result = {"resolve": done, "push": {"results": []}}
         items = [{"game": game, "ok": done["ok"], "message": done["message"]}]
-        label = f"de {game}"
+        label = f"de {key_label(settings, game)}"
         if p.get("push"):
             behind = [m["id"] for entry in status(settings, [game], refresh=True)["games"]
                       for m in entry["machines"] if m["action"] == "descendre"]
@@ -294,10 +301,11 @@ def run_saves(settings: Settings, task: Task, job: Job) -> str:
     elif op == "restore":
         game, version = str(p.get("game") or ""), str(p.get("version") or "")
         check_game(game)
+        game = resolve_game(settings, game)
         done = restore_version(settings, game, version)
         result = {"restore": done, "push": {"results": []}}
         items = [{"game": game, "ok": done["ok"], "message": done["message"]}]
-        label = f"de {game}"
+        label = f"de {key_label(settings, game)}"
         if p.get("push"):
             behind = [m["id"] for entry in status(settings, [game], refresh=True)["games"]
                       for m in entry["machines"] if m["action"] == "descendre"]
@@ -307,14 +315,22 @@ def run_saves(settings: Settings, task: Task, job: Job) -> str:
     else:
         raise ManagerError(f"opération de sauvegardes inconnue : {op}")
     task.params["result"] = result
+    shown: dict[str, str] = {}
+
+    def name(game: str) -> str:
+        """Nom affiché d'une clé au journal de la tâche (jamais la clé)."""
+        if game not in shown:
+            shown[game] = game if game.startswith((DIR_PREFIX, SWITCH_PREFIX)) or not game else key_label(settings, game)
+        return shown[game]
+
     for item in items:
-        job.log(f"{item['game']} : {item['message']}")
+        job.log(f"{name(item['game'])} : {item['message']}")
     failed = [item for item in items if not item["ok"]]
     if not items:
         return "rien à faire"
     if failed:
         raise ManagerError(f"{len(failed)} échec(s) sur {len(items)} ({label}) : "
-                           f"{failed[0]['game']} : {failed[0]['message']}")
+                           f"{name(failed[0]['game'])} : {failed[0]['message']}")
     return f"{len(items)} opération(s) réussie(s) {label}"
 
 

@@ -21,6 +21,8 @@ from . import activity, archive_watch, saves_archive
 from .clients import ensure_declared, machine_rows, manager_fingerprint, open_machine
 from .errors import ManagerError
 from .saves import DIR_PREFIX, SWITCH_PREFIX, dedupe, game_name, key_system, tech_name, valid_game
+from .saves_keys import Resolver, image_names
+from .saves_keys import label as key_label
 from .saves_store import (
     CURRENT,
     archives,
@@ -109,7 +111,9 @@ def label_of(game: str, listings: list[dict | None]) -> str:
 
 
 _SYSTEM_EXTS = (".wsquashfs", ".squashfs")
-_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set(), "bare": set()}
+IMAGE_TTL_DEFAULT = 15              # secondes : relevé des noms d'images (pc_names)
+_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set(), "bare": set(),
+                        "keys": {}, "names": {}, "by_bare": {}}
 _systems_lock = threading.Lock()
 
 
@@ -128,9 +132,12 @@ def game_systems(settings: Settings, ttl: float = 300) -> dict[str, str]:
 
 
 def system_of(settings: Settings, game: str) -> str:
-    """Système de l'image d'un jeu : nom exact, sinon nom rapproché (« After Dark » pour
-    « After Dark (demul) ») s'il ne désigne qu'un seul système ; "" sinon."""
+    """Système de l'image d'un jeu : clé (nom technique, système compris), nom exact, sinon nom
+    rapproché (« After Dark » pour « After Dark (demul) ») s'il ne désigne qu'un seul système ; ""
+    sinon."""
     scan_ = _systems_scan(settings)
+    if game in scan_["keys"]:
+        return scan_["keys"][game]
     if game in scan_["map"]:
         return scan_["map"][game]
     systems = scan_["loose"].get(_loose_name(game), set())
@@ -163,6 +170,13 @@ def pc_keys(settings: Settings, ttl: float = 0) -> tuple[set[str], set[str]]:
     return set(found["pc"]), set(found["bare"])
 
 
+def pc_names(settings: Settings, ttl: float = IMAGE_TTL_DEFAULT) -> tuple[dict[str, str], dict[str, set[str]]]:
+    """(clé → nom de jeu exact de son image ou dossier `.pc`, « win » d'abord ; nom technique sans
+    système → clés qui le portent) des jeux PC des dossiers roms, relus sur le disque."""
+    found = _systems_scan(settings, ttl=ttl)
+    return dict(found["names"]), {bare: set(keys) for bare, keys in found["by_bare"].items()}
+
+
 def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
     roots = tuple(settings.roms_roots or settings.roms_dirs)
     with _systems_lock:
@@ -174,6 +188,9 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
         pc: set[str] = set()            # clés des jeux du lanceur seuls (.wsquashfs, dossier .pc) : archivage
 
         bare: set[str] = set()          # mêmes jeux, nom technique sans système
+        keys: dict[str, str] = {}       # clé (système compris) de toute image → système
+        names_: dict[str, str] = {}     # clé d'un jeu PC → nom de jeu exact (« win » d'abord)
+        by_bare: dict[str, set[str]] = {}   # nom technique sans système → clés des jeux PC
 
         def scan_dir(path: str, system: str) -> None:
             try:
@@ -187,9 +204,16 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
                 if entry.name.lower().endswith(".wsquashfs") or (
                         entry.name.lower().endswith(".pc") and entry.is_dir(follow_symlinks=False)):
                     name = game_name(entry.name)
-                    pc.add(tech_name(name, key_system(Path(entry.path))))   # clé, comme le scan
+                    key = tech_name(name, key_system(Path(entry.path)))     # clé, comme le scan
+                    pc.add(key)
                     bare.add(tech_name(name))
+                    by_bare.setdefault(tech_name(name), set()).add(key)
+                    if key not in names_ or system == "win":
+                        names_[key] = name
                 for name in names:
+                    key = tech_name(name, key_system(Path(entry.path)))
+                    if key not in keys or (system == "win" and keys[key] != "win"):
+                        keys[key] = system
                     if name not in found or (system == "win" and found[name] != "win"):
                         found[name] = system
                     loose.setdefault(_loose_name(name), set()).add(system)
@@ -201,7 +225,8 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
                 continue
             for system_dir in systems:
                 scan_dir(system_dir.path, system_dir.name)
-        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose, pc=pc, bare=bare)
+        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose, pc=pc, bare=bare,
+                     keys=keys, names=names_, by_bare=by_bare)
         return cache
 
 
@@ -257,7 +282,13 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
         return listing, "", str(info.get("os") or ""), info
 
     with ThreadPoolExecutor(max_workers=max(1, min(8, len(rows)))) as pool:
-        fetched = list(pool.map(fetch, rows))
+        raw = list(pool.map(fetch, rows))
+    # Listes regroupées par clé (numéro Steam, puis nom technique) ; chaque entrée garde le nom que
+    # le client a donné (`client`), celui qu'on lui renverra
+    resolver = Resolver(settings)
+    resolver.learn([listing for listing, _, _, _ in raw])
+    fetched = [(resolver.group(listing) if listing is not None else None, error, system, info)
+               for listing, error, system, info in raw]
     if games is None:
         names = set(reserve_games(settings))
         for listing, _, _, _ in fetched:
@@ -265,7 +296,7 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
                 names.update(n for n in listing if valid_game(n))
         wanted = sorted(names)
     else:
-        wanted = dedupe(g for g in games if valid_game(g))
+        wanted = dedupe(resolver.key_of(g, exact=True) for g in games if valid_game(g))
     # Jeu archivé : hors du suivi (une copie restée sur un client éteint n'en fait pas un jeu actif)
     wanted = [g for g in wanted if not saves_archive.is_archived(settings, g)]
     machines = []
@@ -279,6 +310,7 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
                          "os": system, "icon": row["icon"] or (system if system in ICONS else "linux"),
                          "icon_set": row["icon"] is not None, "auto": bool(info.get("auto"))})
     out = []
+    images = image_names(settings)
     for game in wanted:
         states = []
         entries = {}
@@ -312,7 +344,10 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
         for state in states:
             state["synced"] = synced.get(state["id"], 0)
         kind = kind_of(game)
-        out.append({"game": game, "synced_at": synced_at, "label": label_of(game, [listing for listing, _, _, _ in fetched]),
+        label = (key_label(settings, game, list(entries.values()), images) if kind == "jeu"
+                 else label_of(game, [listing for listing, _, _, _ in fetched]))
+        # `game` : la clé (identifiant des appels de l'interface) ; `label` : le nom affiché
+        out.append({"game": game, "synced_at": synced_at, "label": label,
                     "kind": kind, "system": system_of(settings, game) if kind == "jeu" else "",
                     # image du jeu dans la bibliothèque (règle du lanceur) : l'interface s'en sert
                     "image": kind == "jeu" and has_image(settings, game, ttl=IMAGE_TTL),

@@ -11,7 +11,7 @@ from .. import deps, library_index
 from ..deps import QueueDep, SettingsDep
 from ..services import clients as clients_svc
 from ..services import saves as saves_svc
-from ..services import saves_archive, saves_store
+from ..services import saves_archive, saves_keys, saves_store, scan
 from ..services import saves_status as status_service
 from ..services.artwork import switch_artwork
 
@@ -38,8 +38,12 @@ def saves_status(settings: SettingsDep, id: str | None = None, refresh: bool = F
     taille, son système et son icône ; par jeu : le manager, la suggestion (check,
     check_by), l'action décidée par client (`action`) et les versions de conflit à départager
     (`conflicts`). Sans id : tous les jeux connus ; avec id d'image : ce jeu. Un client injoignable
-    est sauté pendant 30 s ; refresh=1 l'interroge quand même."""
-    games = [saves_svc.game_name(library_index.find_image(settings, id).path.name)] if id is not None else None
+    est sauté pendant 30 s ; refresh=1 l'interroge quand même. `game` de chaque ligne : la clé du
+    jeu (identifiant des autres appels), `label` : son nom affiché."""
+    games = None
+    if id is not None:
+        info = library_index.find_image(settings, id)
+        games = [info.save_key or scan.base_key(info)]
     return status_service.status(settings, games, refresh=refresh)
 
 
@@ -66,21 +70,27 @@ class SavesPush(SavesSelection):
     targets: list[str] = Field(min_length=1, max_length=20)
 
 
-def _saves_games(selection: SavesSelection) -> list[str] | None:
-    """Jeux désignés (None : tous). 422 si un nom est invalide."""
-    if selection.all:
-        return None
-    for game in selection.games or []:
+def _keys(settings, games: list[str]) -> list[str]:
+    """Clés des jeux désignés : une clé reste elle-même, un nom d'affichage (page restée ouverte)
+    est rattaché à sa clé. 422 si un nom est invalide."""
+    for game in games:
         if not saves_svc.valid_game(game):
             raise HTTPException(status_code=422, detail=f"nom de jeu invalide : {game}")
-    return list(dict.fromkeys(selection.games or []))
+    return saves_keys.resolve_games(settings, games)
+
+
+def _saves_games(settings, selection: SavesSelection) -> list[str] | None:
+    """Clés des jeux désignés (None : tous). 422 si un nom est invalide."""
+    if selection.all:
+        return None
+    return _keys(settings, list(dict.fromkeys(selection.games or [])))
 
 
 @router.post("/api/saves/pull")
 def saves_pull(settings: SettingsDep, queue: QueueDep, body: SavesPull):
     """Sauvegardes d'un client source vers le manager (tâche « saves »). Source « auto » :
     chaque jeu depuis sa machine la plus avancée."""
-    games = _saves_games(body)
+    games = _saves_games(settings, body)
     if body.source == "auto":
         params = {"op": "pull_auto", "games": games}
         title = "sauvegardes : manager ← plus avancée"
@@ -98,7 +108,7 @@ def saves_push(settings: SettingsDep, queue: QueueDep, body: SavesPush):
     if len(set(body.targets)) != len(body.targets):
         raise HTTPException(status_code=422, detail="client cible en double")
     targets = [deps.saves_machine(settings, machine_id) for machine_id in body.targets]
-    games = _saves_games(body)
+    games = _saves_games(settings, body)
     if body.source == "auto":            # chaque jeu depuis sa machine la plus avancée
         params = {"op": "push_auto", "targets": body.targets, "games": games}
         title = f"sauvegardes : plus avancée → {len(targets)} client(s)"
@@ -131,10 +141,8 @@ class SavesDelete(BaseModel):
 def saves_delete(settings: SettingsDep, queue: QueueDep, body: SavesDelete):
     """Supprime les sauvegardes de jeux sur des clients (archivées puis effacées) et/ou sur
     le manager (version courante datée) : tâche « saves »."""
-    for game in body.games:
-        if not saves_svc.valid_game(game):
-            raise HTTPException(status_code=422, detail=f"nom de jeu invalide : {game}")
-    if len(set(body.games)) != len(body.games):
+    games = _keys(settings, body.games)
+    if len(games) != len(body.games):
         raise HTTPException(status_code=422, detail="jeu en double")
     if len(set(body.machines)) != len(body.machines):
         raise HTTPException(status_code=422, detail="client en double")
@@ -143,8 +151,8 @@ def saves_delete(settings: SettingsDep, queue: QueueDep, body: SavesDelete):
     targets = [deps.saves_machine(settings, machine_id) for machine_id in body.machines]
     where = " et ".join(part for part in (f"{len(targets)} client(s)" if targets else "",
                                           "le manager" if body.manager else "") if part)
-    params = {"op": "delete", "machines": body.machines, "games": body.games, "manager": body.manager}
-    title = f"sauvegardes : suppression de {len(body.games)} jeu(x) sur {where}"
+    params = {"op": "delete", "machines": body.machines, "games": games, "manager": body.manager}
+    title = f"sauvegardes : suppression de {len(games)} jeu(x) sur {where}"
     task = queue.submit("saves", None, None, params, title)
     return {"task": task.id}
 
@@ -158,19 +166,17 @@ def saves_archive_games(settings: SettingsDep, queue: QueueDep, body: SavesArchi
     """« Archiver » : le manager garde une copie unique des sauvegardes de chaque jeu, puis les
     efface sur les clients et dans sa réserve (tâche « saves », op archive). Les conditions
     (pas d'image, pas de conflit, pas installé sur un client) sont vérifiées par la tâche."""
-    for game in body.games:
-        if not saves_svc.valid_game(game):
-            raise HTTPException(status_code=422, detail=f"nom de jeu invalide : {game}")
-    if len(set(body.games)) != len(body.games):
+    games = _keys(settings, body.games)
+    if len(games) != len(body.games):
         raise HTTPException(status_code=422, detail="jeu en double")
-    params = {"op": "archive", "games": body.games, "origin": "manuel"}
-    task = queue.submit("saves", None, None, params, f"sauvegardes : archivage de {len(body.games)} jeu(x)")
+    params = {"op": "archive", "games": games, "origin": "manuel"}
+    task = queue.submit("saves", None, None, params, f"sauvegardes : archivage de {len(games)} jeu(x)")
     return {"task": task.id}
 
 
 @router.get("/api/saves/archives")
 def saves_archives(settings: SettingsDep):
-    """Jeux archivés : {game, archived_at, size, origin, pending}."""
+    """Jeux archivés : {game (clé), label (nom affiché), archived_at, size, origin, pending}."""
     return {"archives": saves_archive.archived_games(settings)}
 
 
@@ -182,7 +188,7 @@ class ArchiveDelete(BaseModel):
 def saves_archive_delete(settings: SettingsDep, body: ArchiveDelete):
     """Supprime définitivement l'archive d'un jeu ; 404 si elle n'existe pas."""
     try:
-        saves_archive.delete_archive(settings, body.game)
+        saves_archive.delete_archive(settings, saves_keys.resolve_game(settings, body.game))
     except (KeyError, ValueError):
         raise HTTPException(status_code=404, detail=f"aucune archive pour {body.game}") from None
     return {"ok": True}
@@ -198,17 +204,16 @@ class SavesResolve(BaseModel):
 def saves_resolve(settings: SettingsDep, queue: QueueDep, body: SavesResolve):
     """Départage les versions de conflit d'un jeu : garde la version du manager, en retient une ou prend la copie d'un
     client (« client:<id> ») (tâche « saves »). 422 si le jeu, la version ou le client est inconnu."""
-    if not saves_svc.valid_game(body.game):
-        raise HTTPException(status_code=422, detail=f"nom de jeu invalide : {body.game}")
+    [game] = _keys(settings, [body.game])
     if body.keep.startswith("client:"):
         try:
             clients_svc.find_machine(settings, body.keep[len("client:"):])
         except KeyError:
             raise HTTPException(status_code=422, detail=f"client inconnu : {body.keep[len('client:'):]}") from None
-    elif body.keep != "manager" and body.keep not in {v["name"] for v in saves_store.conflict_versions(settings, body.game)}:
+    elif body.keep != "manager" and body.keep not in {v["name"] for v in saves_store.conflict_versions(settings, game)}:
         raise HTTPException(status_code=422, detail=f"version de conflit inconnue : {body.keep}")
-    params = {"op": "resolve", "game": body.game, "keep": body.keep, "push": body.push}
-    title = f"sauvegardes : départager {body.game} ({'manager' if body.keep == 'manager' else 'version retenue'})"
+    params = {"op": "resolve", "game": game, "keep": body.keep, "push": body.push}
+    title = f"sauvegardes : départager {saves_keys.label(settings, game)} ({'manager' if body.keep == 'manager' else 'version retenue'})"
     task = queue.submit("saves", None, None, params, title)
     return {"task": task.id}
 
@@ -216,9 +221,8 @@ def saves_resolve(settings: SettingsDep, queue: QueueDep, body: SavesResolve):
 @router.get("/api/saves/versions")
 def saves_versions(settings: SettingsDep, game: str):
     """Versions précédentes d'un jeu gardées par le manager, la plus récente d'abord."""
-    if not saves_svc.valid_game(game):
-        raise HTTPException(status_code=422, detail=f"nom de jeu invalide : {game}")
-    return {"versions": saves_store.archive_versions(settings, game)}
+    [key] = _keys(settings, [game])
+    return {"versions": saves_store.archive_versions(settings, key)}
 
 
 class SavesRestore(BaseModel):
@@ -231,10 +235,9 @@ class SavesRestore(BaseModel):
 def saves_restore(settings: SettingsDep, queue: QueueDep, body: SavesRestore):
     """Une version précédente redevient la copie du manager (la courante est archivée) ; ensuite,
     envoi aux clients en retard si `push` (tâche « saves »). 422 si le jeu ou la version est inconnu."""
-    if not saves_svc.valid_game(body.game):
-        raise HTTPException(status_code=422, detail=f"nom de jeu invalide : {body.game}")
-    if body.version not in saves_store.archives(settings, body.game):
+    [game] = _keys(settings, [body.game])
+    if body.version not in saves_store.archives(settings, game):
         raise HTTPException(status_code=422, detail=f"version inconnue : {body.version}")
-    params = {"op": "restore", "game": body.game, "version": body.version, "push": body.push}
-    task = queue.submit("saves", None, None, params, f"sauvegardes : restaurer {body.game}")
+    params = {"op": "restore", "game": game, "version": body.version, "push": body.push}
+    task = queue.submit("saves", None, None, params, f"sauvegardes : restaurer {saves_keys.label(settings, game)}")
     return {"task": task.id}

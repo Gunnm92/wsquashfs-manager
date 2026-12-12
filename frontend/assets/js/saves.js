@@ -30,6 +30,14 @@ export const PRESENT_STATES = new Set(["présente", "identique", "plus avancée"
 
 // Nom affiché d'une ligne : nom lisible d'un dossier déclaré ou d'un jeu Switch, sinon le jeu
 export const gameLabel = (g) => g.label || g.game;
+export const archiveLabel = (a) => a.label || a.game;
+// Nom affiché d'une clé de jeu (résultats des tâches) : ligne de l'onglet, sinon archive, sinon la clé
+export const labelOfKey = (game) => {
+  const g = sv.games.find((x) => x.game === game);
+  if (g) return gameLabel(g);
+  const a = sv.archives.find((x) => x.game === game);
+  return a ? archiveLabel(a) : game;
+};
 
 // Plateformes (filtre de la barre) : une par système Batocera de l'image du jeu (dossier sous roms/), puis
 // Switch, Dossiers, et « Autres » (aucune image trouvée). Ordre : Jeux PC, autres systèmes, Switch, Dossiers, Autres.
@@ -463,21 +471,22 @@ export function paintSavesView() {
 const ORIGIN_TEXT = { auto: "automatique", automatique: "automatique", manuel: "manuel" };
 
 function paintArchives() {
-  const list = [...sv.archives].sort((a, b) => a.game.localeCompare(b.game, "fr", { numeric: true, sensitivity: "base" }));
+  // `game` : la clé (identifiant des appels) ; `label` : le nom affiché, jamais la clé
+  const list = [...sv.archives].sort((a, b) => archiveLabel(a).localeCompare(archiveLabel(b), "fr", { numeric: true, sensitivity: "base" }));
   $("sv-archives").hidden = !list.length;
   $("sv-archives-size").textContent = list.length ? `${list.length} · ${bigSize(list.reduce((n, a) => n + a.size, 0))}` : "";
   $("sv-archive-rows").replaceChildren(...list.map((a) => {
-    const remove = el("button", { className: "btn bare sm sv-danger", title: `Supprimer définitivement l'archive de ${a.game}` },
+    const remove = el("button", { className: "btn bare sm sv-danger", title: `Supprimer définitivement l'archive de ${archiveLabel(a)}` },
       icon("trash", "sm"), "Supprimer l'archive");
     setUnavailable(remove, busy() ? BUSY : "");
-    remove.onclick = () => deleteArchive(a.game);
+    remove.onclick = () => deleteArchive(a.game, archiveLabel(a));
     const pending = a.pending.length
       ? el("span", { className: "sv-archive-pending", textContent: `Effacement à faire sur ${names(a.pending)}`,
         title: "Ces clients étaient injoignables : leur copie sera effacée à leur retour" })
       : null;
     return el("div", { className: "sv-archive-row" },
       icon("archive", "sm"),
-      el("span", { className: "sv-archive-name" }, el("b", { textContent: a.game, title: a.game }),
+      el("span", { className: "sv-archive-name" }, el("b", { textContent: archiveLabel(a), title: archiveLabel(a) }),
         el("small", { textContent: [a.archived_at ? `le ${when(a.archived_at)}` : "", size(a.size), ORIGIN_TEXT[a.origin] || a.origin].filter(Boolean).join(" · ") }),
         ...(pending ? [pending] : [])),
       remove);
