@@ -191,3 +191,24 @@ def test_migrate_moves_armed_deadlines(settings):
         assert not live("RIDE 6") and len(live("ride6")) == 1
     finally:
         archive_watch.stop()
+
+
+def test_migrate_key_folder_with_only_states_does_not_block(settings):
+    """Dossier technique sans copie courante mais avec un meta.json (record_state) : il ne bloque pas
+    la migration ; son meta.json est mis de côté (jamais effacé), ses versions sont signalées."""
+    put_dated(settings, "splitfiction", "20240101-120000", gz("reste"))
+    saves_store.record_state(settings, "splitfiction", "m9", "e" * 64)
+    put_version(settings, "Split Fiction", gz("v1"))
+
+    lines = saves_migrate.migrate(settings)
+
+    assert lines == ["versions de splitfiction rangées dans Split Fiction", "Split Fiction → splitfiction"]
+    assert folders(settings) == ["splitfiction"]
+    d = saves_store.reserve_dir(settings, "splitfiction")
+    assert (d / saves_store.CURRENT).read_bytes() == gz("v1")
+    assert saves_store.archives(settings, "splitfiction") == ["20240101-120000"]
+    assert saves_store.reserve_meta(settings, "splitfiction")["name"] == "Split Fiction"
+    assert "m9" not in saves_store.reserve_meta(settings, "splitfiction")["states"]
+    aside = [p for p in d.iterdir() if p.name.startswith("meta-") and p.name.endswith(".json")]
+    assert len(aside) == 1 and json.loads(aside[0].read_text())["states"] == {"m9": "e" * 64}
+    assert saves_migrate.migrate(settings) == []

@@ -132,28 +132,37 @@ def _free_stem(stem: str, exts: list[str], target: Path) -> str:
         n += 1
 
 
-def _fold(source: Path, target: Path) -> bool:
+def _fold(source: Path, target: Path) -> tuple[bool, bool]:
     """Range les fichiers de `source` (versions datées et de conflit, sans copie courante) dans
-    `target`, sans rien écraser ; `source` est retiré s'il est vide. meta.json reste (états d'un
-    dossier sans version courante : rien n'est jeté). Rend True si `source` a disparu."""
+    `target`, sans rien écraser ; `source` est retiré s'il est vide. Son meta.json (états d'un
+    dossier sans version courante, écrits par record_state) n'est ni fusionné ni jeté : il est mis
+    de côté dans `target` sous `meta-<source>.json` (numéroté s'il existe déjà), lu par personne.
+    Rend (des fichiers ont été rangés, `source` a disparu)."""
+    moved = False
     stems: dict[str, list[str]] = {}
     for path in sorted(source.iterdir()):
         if path.is_file() and path.name != META:
             stem, ext = _stem(path.name)
             stems.setdefault(stem, []).append(ext)
+    # chaque nom libre est choisi juste avant de ranger : deux fichiers ne visent jamais le même
     for stem, exts in stems.items():
         # .json d'abord : un arrêt au milieu laisse au pire un .json sans archive (ignoré)
         exts.sort(key=lambda e: e != ".json")
         name = _free_stem(stem, exts, target)
         for ext in exts:
             publish_new(source / f"{stem}{ext}", target / f"{name}{ext}")
+        moved = True
+    if (source / META).is_file():
+        aside = _free_stem(f"meta-{source.name}", [".json"], target)
+        publish_new(source / META, target / f"{aside}.json")
+        moved = True
     fsync_dir(source)
     try:
         source.rmdir()          # seulement vide : jamais de suppression d'un fichier
     except OSError:
-        return False
+        return moved, False
     fsync_dir(source.parent)
-    return True
+    return moved, True
 
 
 def _latest_version(folder: Path) -> str:
@@ -177,8 +186,10 @@ def _migrate_reserve(root: Path, key_of, lines: list[str], left: dict[str, str])
         elif current:
             winner = max(current, key=lambda o: _newest(root / o))      # à égalité : le premier par nom
             # dossier technique sans copie courante : ses versions rejoignent le gagnant
-            if target.is_dir() and _fold(target, root / winner):
-                lines.append(f"versions de {key} rangées dans {winner}")
+            if target.is_dir():
+                moved, _ = _fold(target, root / winner)
+                if moved:
+                    lines.append(f"versions de {key} rangées dans {winner}")
             if _rename(root, winner, key, META):
                 lines.append(f"{winner} → {key}")
                 renamed[winner] = key
@@ -199,9 +210,10 @@ def _migrate_reserve(root: Path, key_of, lines: list[str], left: dict[str, str])
         if kept != key or not target.is_dir():
             continue
         for old in others:
-            if _fold(root / old, target):
+            moved, removed = _fold(root / old, target)
+            if moved:
                 lines.append(f"versions de {old} rangées dans {key}")
-            else:
+            if not removed:
                 left[old] = f"dossier laissé : {old} (fichiers restants)"
     return renamed
 
