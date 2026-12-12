@@ -8,7 +8,7 @@ import logging
 import threading
 
 from . import deps, library_index
-from .services import saves_sync
+from .services import saves_keys, saves_sync
 from .services.errors import ManagerError
 from .services.rebuild import purge_backups
 
@@ -58,8 +58,10 @@ def purge_loop() -> None:
 def submit_archive(games: list[str], origin: str) -> None:
     """Archivage automatique (services/archive_watch.py) : une tâche « saves » op archive."""
     try:
+        names = saves_keys.image_names(deps.settings)
+        shown = ", ".join(saves_keys.label(deps.settings, g, names=names) for g in games)
         deps.queue.submit("saves", None, None, {"op": "archive", "games": games, "origin": origin},
-                          f"sauvegardes : archivage automatique de {', '.join(games)}")
+                          f"sauvegardes : archivage automatique de {shown}")
     except Exception:  # tâche de fond : la prochaine échéance ou le retour d'un client réessaiera
         logger.exception("archivage automatique impossible à soumettre")
 

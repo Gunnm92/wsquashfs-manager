@@ -35,3 +35,21 @@ def test_purge_stops_at_shutdown(monkeypatch):
     monkeypatch.setattr(background, "background_stop", stop)
     background.purge_loop()
     assert runs == [1]              # celle du démarrage seulement
+
+
+def test_archive_task_title_shows_display_names(tmp_path, monkeypatch):
+    # Le titre de la tâche montre le nom d'affichage du jeu, jamais sa clé
+    from app import deps
+    from app.services import saves_store
+    from tests.test_saves import gz, keyed_reserve, make_settings
+
+    settings = make_settings(tmp_path)
+    keyed_reserve(settings, "splitfiction", gz("r"), name="Split Fiction")
+    submitted = []
+    monkeypatch.setattr(deps, "settings", settings)
+    monkeypatch.setattr(deps.queue, "submit", lambda *args, **kwargs: submitted.append(args))
+    background.submit_archive(["splitfiction"], "auto")
+    [args] = submitted
+    assert args[3]["games"] == ["splitfiction"]                 # la tâche vise la clé
+    assert args[4] == "sauvegardes : archivage automatique de Split Fiction"
+    assert saves_store.reserve_games(settings) == ["splitfiction"]
