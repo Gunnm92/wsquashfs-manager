@@ -57,13 +57,21 @@ queue = TaskQueue(
         "trial": lambda task, job: connected_task(run_trial, settings)(task, job),
         "runner": lambda task, job: connected_task(run_runner, settings)(task, job),
         "relink": lambda task, job: run_relink(settings, task, job),
-        "saves": lambda task, job: connected_task(run_saves, settings)(task, job),
+        "saves": lambda task, job: _saves_task(task, job),
         "install": lambda task, job: connected_task(run_install, settings)(task, job),
     },
     concurrency=settings.task_concurrency,
     night_now=lambda: in_night(settings),
     lanes=lambda task: lanes_of(task, current_settings()),      # une voie par client, une voie disque
 )
+
+
+def _saves_task(task, job):
+    """Tâche « saves » : refusée en mode autonome (elle parle aux clients), sauf la migration de la
+    réserve vers les noms techniques, locale (soumise à chaque démarrage)."""
+    if (getattr(task, "params", None) or {}).get("op") == "migrate":
+        return run_saves(settings, task, job)
+    return connected_task(run_saves, settings)(task, job)
 
 
 def current_settings() -> Settings:

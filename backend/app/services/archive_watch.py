@@ -100,6 +100,29 @@ def stop() -> None:
         _online.clear()
 
 
+def rename(settings: Settings, renamed: dict[str, str]) -> None:
+    """Jeux renommés dans la réserve (migration vers les noms techniques, ancien → nouveau) : leurs
+    échéances suivent le nouveau nom, minuteurs compris. Une échéance déjà posée au nouveau nom
+    reste."""
+    with _lock:
+        data = _load(settings)
+        before = dict(data)
+        for old, new in renamed.items():
+            if old in data:
+                deadline = data.pop(old)
+                data.setdefault(new, deadline)
+        if data == before:
+            return
+        _save(settings, data)
+        if _ctx:
+            for game in list(_timers):
+                if game not in data:
+                    _cancel(game)
+            for game, deadline in data.items():
+                if game not in _timers:
+                    _arm(game, deadline)
+
+
 def roms_readable(settings: Settings) -> bool:
     """Tous les dossiers roms existent et ne sont pas vides (un partage démonté laisse un dossier
     vide) ; sinon aucune conclusion sur les images absentes."""

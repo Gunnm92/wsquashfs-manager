@@ -62,3 +62,13 @@ def submit_archive(games: list[str], origin: str) -> None:
                           f"sauvegardes : archivage automatique de {', '.join(games)}")
     except Exception:  # tâche de fond : la prochaine échéance ou le retour d'un client réessaiera
         logger.exception("archivage automatique impossible à soumettre")
+
+
+def submit_migrate() -> None:
+    """Démarrage : migration de la réserve vers les noms techniques (services/saves_migrate.py),
+    tâche « saves » op migrate, pour que la liste des renommages soit au journal des tâches."""
+    try:
+        deps.queue.submit("saves", None, None, {"op": "migrate"},
+                          "sauvegardes : passage aux noms techniques")
+    except Exception:  # démarrage : une erreur ne bloque pas le service (le prochain démarrage réessaie)
+        logger.exception("migration des sauvegardes impossible à soumettre")

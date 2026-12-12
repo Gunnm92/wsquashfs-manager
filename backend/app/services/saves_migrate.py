@@ -1,0 +1,233 @@
+"""Migration de la réserve vers les noms techniques (spec règle de nommage, §5), au démarrage.
+
+Chaque dossier de la réserve (`<réserve>/<jeu>/`) et des archives (`<réserve>/.archives/<jeu>/`)
+prend le nom technique du jeu (saves.tech_name, préfixé du système de son image hors « win ») ;
+l'ancien nom devient le nom d'affichage (`name` de meta.json / archive.json). Les échéances
+d'archivage (archive-watch.json) suivent. Les états par client sont dans meta.json : ils suivent
+le dossier.
+
+Rien n'est effacé :
+- un dossier n'est renommé que si le nom technique est libre (jamais par-dessus un dossier) ;
+- deux anciens noms avec une copie courante : la plus récente (`newest`) prend le nom technique,
+  l'autre reste en place et est signalée (une fois) ; un dossier technique qui a déjà sa copie
+  courante reste toujours ;
+- un doublon sans copie courante (seulement des versions datées) voit ses fichiers rangés dans le
+  dossier gardé (renommés s'ils existent déjà, jamais écrasés), puis son dossier retiré s'il est
+  vide. La limite des 3 versions s'applique ensuite, au fil des envois.
+
+Les noms `dossier:` et `switch:` ne changent pas. Une deuxième passe ne fait rien."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+from ..config import Settings
+from .durable import fsync_dir, publish_new, write_atomic
+from .saves import DIR_PREFIX, SWITCH_PREFIX, tech_name, valid_game
+from .saves_store import CONFLICT_RE, CURRENT, META, STORE_LOCK, archives_in, reserve_root
+
+STATE_FILE = "saves-migration.json"     # doublons déjà signalés : une ligne au journal, pas à chaque démarrage
+_STAMP = re.compile(r"^\d{8}-\d{6}")
+
+
+def migrate(settings: Settings) -> list[str]:
+    """Migre la réserve, les archives et les échéances ; rend les lignes du journal (renommages,
+    versions rangées, doublons laissés en place), [] s'il n'y a rien à faire."""
+    from . import archive_watch, saves_archive
+    from .saves_status import game_systems  # import ici : saves_status importe ce qui en dépend
+
+    systems = game_systems(settings)
+
+    def key_of(name: str) -> str:
+        return tech_name(name, systems.get(name))
+
+    lines: list[str] = []
+    left: dict[str, str] = {}           # doublon laissé en place → ligne du journal
+    with STORE_LOCK:
+        renamed = _migrate_reserve(reserve_root(settings), key_of, lines, left)
+        _migrate_archives(saves_archive.archive_root(settings), saves_archive.INFO, key_of, lines, left)
+    # hors de STORE_LOCK : archive_watch prend son verrou puis STORE_LOCK (restauration)
+    if renamed:
+        archive_watch.rename(settings, renamed)
+    return lines + _report_left(settings, left)
+
+
+def _candidates(root: Path, key_of) -> dict[str, list[str]]:
+    """Clé → anciens noms à migrer (dossiers valides, hors dossier:/switch:, pas déjà au nom
+    technique)."""
+    groups: dict[str, list[str]] = {}
+    if not root.is_dir():
+        return groups
+    for folder in sorted(root.iterdir(), key=lambda p: p.name):
+        name = folder.name
+        if not folder.is_dir() or not valid_game(name) or name.startswith((DIR_PREFIX, SWITCH_PREFIX)):
+            continue
+        key = key_of(name)
+        if key != name:
+            groups.setdefault(key, []).append(name)
+    return groups
+
+
+def _meta(folder: Path, file: str) -> dict:
+    try:
+        data = json.loads((folder / file).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _newest(folder: Path) -> int:
+    try:
+        return int(_meta(folder, META).get("newest") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _has_current(folder: Path) -> bool:
+    return (folder / CURRENT).is_file()
+
+
+def _rename(root: Path, old: str, new: str, info_file: str) -> bool:
+    """Renomme `root/old` en `root/new` si `new` est libre ; le nom d'affichage (`name`) est
+    inscrit d'abord dans le fichier d'informations s'il existe (un arrêt entre les deux ne perd
+    rien : la passe suivante renomme)."""
+    source, target = root / old, root / new
+    if target.exists():
+        return False
+    if (source / info_file).is_file():
+        info = _meta(source, info_file)
+        if info and not info.get("name"):
+            info["name"] = old
+            write_atomic(source / info_file, json.dumps(info, indent=2, ensure_ascii=False) + "\n")
+    os.rename(source, target)
+    fsync_dir(root)
+    return True
+
+
+def _stem(filename: str) -> tuple[str, str]:
+    for ext in (".tar.gz", ".json"):
+        if filename.endswith(ext) and len(filename) > len(ext):
+            return filename[: -len(ext)], ext
+    return filename, ""
+
+
+def _free_stem(stem: str, exts: list[str], target: Path) -> str:
+    """Nom libre dans `target` pour toutes les extensions d'une version : le même, sinon avec un
+    numéro après l'horodatage (« -002 »…, comme new_stamp ; une version de conflit le garde
+    devant « -conflit-<client> »)."""
+    if not any((target / f"{stem}{ext}").exists() for ext in exts):
+        return stem
+    conflict = CONFLICT_RE.match(stem)
+    base, tail = (conflict.group(1), f"-conflit-{conflict.group(2)}") if conflict else (stem, "")
+    if _STAMP.match(base):
+        base = base[:15]
+    n = 2
+    while True:
+        name = f"{base}-{n:03d}{tail}"
+        if not any((target / f"{name}{ext}").exists() for ext in exts):
+            return name
+        n += 1
+
+
+def _fold(source: Path, target: Path) -> bool:
+    """Range les fichiers de `source` (versions datées et de conflit, sans copie courante) dans
+    `target`, sans rien écraser ; `source` est retiré s'il est vide. meta.json reste (états d'un
+    dossier sans version courante : rien n'est jeté). Rend True si `source` a disparu."""
+    stems: dict[str, list[str]] = {}
+    for path in sorted(source.iterdir()):
+        if path.is_file() and path.name != META:
+            stem, ext = _stem(path.name)
+            stems.setdefault(stem, []).append(ext)
+    for stem, exts in stems.items():
+        # .json d'abord : un arrêt au milieu laisse au pire un .json sans archive (ignoré)
+        exts.sort(key=lambda e: e != ".json")
+        name = _free_stem(stem, exts, target)
+        for ext in exts:
+            publish_new(source / f"{stem}{ext}", target / f"{name}{ext}")
+    fsync_dir(source)
+    try:
+        source.rmdir()          # seulement vide : jamais de suppression d'un fichier
+    except OSError:
+        return False
+    fsync_dir(source.parent)
+    return True
+
+
+def _latest_version(folder: Path) -> str:
+    found = archives_in(folder)
+    return found[0] if found else ""
+
+
+def _migrate_reserve(root: Path, key_of, lines: list[str], left: dict[str, str]) -> dict[str, str]:
+    """Rend {ancien nom: nom technique} des dossiers renommés avec leur copie courante."""
+    renamed: dict[str, str] = {}
+    for key, olds in _candidates(root, key_of).items():
+        target = root / key
+        current = [o for o in olds if _has_current(root / o)]
+        others = [o for o in olds if o not in current]
+        kept = ""                                   # nom du dossier gardé, à la fin : key
+        if target.is_dir() and _has_current(target):
+            kept = key
+            for old in current:
+                plus = "plus récent" if _newest(target) >= _newest(root / old) else "existe déjà"
+                left[old] = f"doublon laissé : {old} ({key} {plus})"
+        elif current:
+            winner = max(current, key=lambda o: _newest(root / o))      # à égalité : le premier par nom
+            # dossier technique sans copie courante : ses versions rejoignent le gagnant
+            if target.is_dir() and _fold(target, root / winner):
+                lines.append(f"versions de {key} rangées dans {winner}")
+            if _rename(root, winner, key, META):
+                lines.append(f"{winner} → {key}")
+                renamed[winner] = key
+                kept = key
+            else:
+                left[winner] = f"doublon laissé : {winner} ({key} existe déjà)"
+            for old in current:
+                if old != winner:
+                    left[old] = f"doublon laissé : {old} ({key} plus récent)"
+        elif target.exists():
+            kept = key
+        else:
+            first = max(others, key=lambda o: _latest_version(root / o))
+            if _rename(root, first, key, META):
+                lines.append(f"{first} → {key}")
+                kept = key
+            others = [o for o in others if o != first]
+        if kept != key or not target.is_dir():
+            continue
+        for old in others:
+            if _fold(root / old, target):
+                lines.append(f"versions de {old} rangées dans {key}")
+            else:
+                left[old] = f"dossier laissé : {old} (fichiers restants)"
+    return renamed
+
+
+def _migrate_archives(root: Path, info_file: str, key_of, lines: list[str], left: dict[str, str]) -> None:
+    for key, olds in _candidates(root, key_of).items():
+        def newest(old: str) -> int:
+            try:
+                return int(_meta(root / old, info_file).get("newest") or 0)
+            except (TypeError, ValueError):
+                return 0
+
+        for old in sorted(olds, key=lambda o: -newest(o)):
+            if _rename(root, old, key, info_file):
+                lines.append(f"archive de {old} → {key}")
+            else:
+                tag = f"archive:{old}"
+                left[tag] = f"doublon laissé : archive de {old} ({key} existe déjà)"
+
+
+def _report_left(settings: Settings, left: dict[str, str]) -> list[str]:
+    """Lignes des doublons laissés en place, sauf ceux déjà signalés à un démarrage précédent ;
+    la liste des signalés est remplacée par celle d'aujourd'hui (un doublon disparu en sort)."""
+    path = settings.state_dir / STATE_FILE
+    known = _meta(path.parent, path.name).get("reported")
+    reported = {str(t) for t in known} if isinstance(known, list) else set()
+    if reported != set(left):
+        write_atomic(path, json.dumps({"reported": sorted(left)}, indent=2, ensure_ascii=False) + "\n")
+    return [line for tag, line in left.items() if tag not in reported]

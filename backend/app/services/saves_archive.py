@@ -28,7 +28,7 @@ from .saves_store import CURRENT, META, STORE_LOCK, reserve_dir, reserve_meta, r
 ARCHIVES_DIR = ".archives"
 ARCHIVE = "archive.tar.gz"
 INFO = "archive.json"
-_KEPT = ("fingerprint", "newest", "size", "profile", "content", "source", "dir")
+_KEPT = ("fingerprint", "newest", "size", "profile", "content", "source", "dir", "name", "appid")
 
 
 def archive_root(settings: Settings) -> Path:

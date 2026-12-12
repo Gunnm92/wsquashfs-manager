@@ -30,6 +30,9 @@ RESERVE_DIR = "saves-reserve"
 CURRENT = "current.tar.gz"
 META = "meta.json"
 STORE_LOCK = threading.Lock()       # meta.json de la réserve : un écrit à la fois (envoi d'un client, synchro auto)
+# Identité du jeu dans meta.json, gardée d'une version à l'autre : `name` (nom d'affichage, le dossier
+# porte le nom technique) et `appid` (numéro Steam, s'il est connu)
+IDENTITY = ("name", "appid")
 
 
 def reserve_root(settings: Settings) -> Path:
@@ -47,6 +50,14 @@ def reserve_games(settings: Settings) -> list[str]:
         return []
     return sorted(d.name for d in root.iterdir()
                   if d.is_dir() and valid_game(d.name) and (d / CURRENT).is_file())
+
+
+def keep_identity(meta: dict, prior: dict) -> dict:
+    """Recopie dans `meta` l'identité du jeu (IDENTITY) connue dans `prior` ; rend `meta`."""
+    for key in IDENTITY:
+        if prior.get(key) and not meta.get(key):
+            meta[key] = prior[key]
+    return meta
 
 
 def reserve_meta(settings: Settings, game: str) -> dict | None:
@@ -128,6 +139,7 @@ def store_archived(settings: Settings, game: str, part: Path, *, fingerprint: st
     meta = {"fingerprint": fingerprint, "newest": int(newest), "size": int(size), "profile": profile,
             "source": source, "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"), "states": states,
             "content": content}
+    keep_identity(meta, prior)
     # Dossier déclaré : son chemin à partir du HOME du client, transmis à un client qui ne l'a
     # pas déclaré (elle le déclare à la réception). Gardé d'une version à l'autre.
     dir_kept = clean_dir(dir_path) or clean_dir(prior.get("dir"))
@@ -314,6 +326,7 @@ def restore_version(settings: Settings, game: str, name: str) -> dict:
                 meta[key] = prior[key]
             else:
                 meta.pop(key, None)
+        keep_identity(meta, prior)
         meta["restored_from"] = name
         if not meta.get("fingerprint"):
             raise ManagerError(f"version {name} sans empreinte (.json absent) : restauration refusée")

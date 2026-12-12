@@ -58,6 +58,8 @@ def _saves_lanes(params: dict) -> set[str]:
         return _machines(params.get("machines"))
     if op == "restore":
         return {ALL_CLIENTS} if params.get("push") else set()
+    if op == "migrate":
+        return {ALL_CLIENTS}      # renomme les dossiers de la réserve : aucune autre tâche de sauvegardes pendant ce temps
     if op in _ANY_CLIENT_OPS:
         return {ALL_CLIENTS}
     return {ALL_CLIENTS}          # opération inconnue : prudence, tous les clients

@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 
 from ..config import Settings
 from ..models import Task
+from . import saves_migrate
 from .clients import find_machine, open_machine
 from .durable import fsync_dir, publish_new, swap_keep_old, write_atomic
 from .errors import ManagerError
@@ -24,6 +25,7 @@ from .saves_store import (
     META,
     STORE_LOCK,
     conflict_versions,
+    keep_identity,
     new_stamp,
     prune,
     record_state,
@@ -100,6 +102,7 @@ def resolve(settings: Settings, game: str, keep: str, job: Job | None = None) ->
                     "profile": chosen_meta.get("profile"), "source": chosen["source"],
                     "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"), "states": states,
                     "content": chosen["content"]}
+            keep_identity(meta, prior)
             dir_kept = clean_dir(chosen_meta.get("dir")) or clean_dir(prior.get("dir"))
             if game.startswith(DIR_PREFIX) and dir_kept:
                 meta["dir"] = dir_kept
@@ -234,7 +237,8 @@ def pull_auto(settings: Settings, games: list[str] | None, job: Job | None = Non
 
 def run_saves(settings: Settings, task: Task, job: Job) -> str:
     """Gestionnaire de la tâche « saves » (file de tâches, comme la vérification).
-    params : {op: pull|pull_auto|push|push_from|push_auto|delete|resolve|restore|archive, source?, targets?, games (liste ou null = tous)} ;
+    params : {op: pull|pull_auto|push|push_from|push_auto|delete|resolve|restore|archive|migrate, source?, targets?, games (liste ou null = tous)} ;
+    migrate : {} (migration de la réserve vers les noms techniques, soumise au démarrage) ;
     archive : {games (liste), origin (« manuel » ou « auto »)} ;
     delete : {machines (ids), manager (bool), games (liste)} ;
     resolve : {game, keep (« manager », version de conflit ou « client:<id> »), push (bool)}.
@@ -242,6 +246,8 @@ def run_saves(settings: Settings, task: Task, job: Job) -> str:
     échouer la tâche (le détail reste lisible)."""
     p = task.params
     op, games = p.get("op"), p.get("games")
+    if op == "migrate":
+        return _run_migrate(settings, task, job)
     if op == "pull":
         result = pull(settings, p["source"], games, job)
         items = result["results"]
@@ -310,3 +316,15 @@ def run_saves(settings: Settings, task: Task, job: Job) -> str:
         raise ManagerError(f"{len(failed)} échec(s) sur {len(items)} ({label}) : "
                            f"{failed[0]['game']} : {failed[0]['message']}")
     return f"{len(items)} opération(s) réussie(s) {label}"
+
+
+def _run_migrate(settings: Settings, task: Task, job: Job) -> str:
+    """Migration de la réserve vers les noms techniques (saves_migrate) : chaque ligne au journal de
+    la tâche, et la liste dans son message."""
+    lines = saves_migrate.migrate(settings)
+    task.params["result"] = {"lines": lines}
+    for line in lines:
+        job.log(line)
+    if not lines:
+        return "rien à migrer"
+    return "migration vers les noms techniques : " + " ; ".join(lines)
