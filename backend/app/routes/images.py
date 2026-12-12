@@ -339,3 +339,47 @@ def image_trial(info: ImageDep, settings: SettingsDep, queue: QueueDep, body: Tr
     task = task_submit.submit(queue, info, "trial", {"duration": body.duration, "target": target},
                    f"essai {body.duration} s", rebuild=False, night=body.when == "night")
     return {"task": task.id, "target": target}
+
+
+# ------------------------------------------------------------------ suppression
+
+class DeleteIds(BaseModel):
+    ids: list[str] = Field(min_length=1)
+
+
+def _delete_items(settings: Settings, ids: list[str]) -> list[tuple[ImageInfo, dict]]:
+    """Images à supprimer et leur aperçu ; l'état des clients est lu une seule fois. Un dossier de jeu
+    (.pc) a sa propre suppression : 409."""
+    from ..services import image_delete, install
+
+    if settings.mode == "autonome":
+        raise HTTPException(status_code=409, detail="mode autonome : la suppression d'une image parle aux clients")
+    infos = [library_index.require_image(library_index.find_image(settings, i),
+                                         "dossier de jeu : utiliser la suppression des dossiers") for i in dict.fromkeys(ids)]
+    status = install.status(settings)
+    return list(zip(infos, image_delete.preview(settings, infos, status), strict=True))
+
+
+@router.post("/api/image/delete/preview")
+def image_delete_preview(settings: SettingsDep, body: DeleteIds):
+    """Ce que la suppression ferait, image par image (fichiers, clients concernés, refus)."""
+    return {"items": [item | {"id": info.id} for info, item in _delete_items(settings, body.ids)]}
+
+
+@router.post("/api/image/delete")
+def image_delete_submit(settings: SettingsDep, queue: QueueDep, body: DeleteIds):
+    """Supprime les images (tâche « delete » par image) ; une image refusée est listée avec sa raison."""
+    created, skipped = [], []
+    for info, item in _delete_items(settings, body.ids):
+        if item["refusal"]:
+            skipped.append({"id": info.id, "reason": item["refusal"]})
+            continue
+        params = {"game": item["game"], "name": info.name,
+                  "machines": [m["id"] for m in item["installed"]], "offline": [m["id"] for m in item["offline"]]}
+        try:
+            task = task_submit.submit(queue, info, "delete", params, f"Suppression de {info.name}", rebuild=False)
+        except HTTPException as exc:
+            skipped.append({"id": info.id, "reason": str(exc.detail)})
+            continue
+        created.append(task.id)
+    return {"tasks": created, "skipped": skipped}

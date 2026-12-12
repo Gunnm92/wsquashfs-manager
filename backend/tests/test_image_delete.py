@@ -5,9 +5,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from app.models import ImageInfo
 from app.services import archive_watch, image_delete, install, saves_archive, saves_sync
-from tests.test_archive_watch import KEY, clock, settings, watch  # noqa: F401 (fixtures)
+from tests import test_archive_watch as _aw
+from tests.test_archive_watch import KEY
+
+clock, settings, watch = _aw.clock, _aw.settings, _aw.watch      # fixtures partagées
 from tests.test_saves_archive import GAME
 
 
@@ -98,3 +103,66 @@ def test_catch_up_keeps_pending_uninstall_on_failure(settings, watch, monkeypatc
         "name": name, "results": [{"machine_id": "m3", "ok": False, "message": "jeu en cours"}]})
     archive_watch.client_seen(settings, "m3")
     assert image_delete.pending_for(settings, "m3") == [GAME]
+
+
+# ------------------------------------------------------------------ tâche « delete »
+
+def _task(info: ImageInfo, machines=("m1",), offline=("m3",)):
+    from types import SimpleNamespace
+    return SimpleNamespace(image=info.id, image_path=str(info.path), params={
+        "game": KEY, "name": info.name, "machines": list(machines), "offline": list(offline)})
+
+
+def test_run_delete_order(settings, tmp_path, monkeypatch):
+    from app import library_index
+    info = img(tmp_path)
+    old = info.path.with_name(info.path.name + ".old")
+    old.write_bytes(b"o")
+    calls = []
+    monkeypatch.setattr(image_delete, "refusal", lambda s, game, status: "")
+    monkeypatch.setattr(library_index, "refresh_library",
+                        lambda s, force: calls.append(("refresh", info.path.exists())) or [])
+    monkeypatch.setattr(install, "uninstall", lambda s, name, ids, job=None: calls.append(("uninstall", name, ids)) or {
+        "name": name, "results": [{"machine_id": "m1", "ok": True, "message": "désinstallé de SteamBox"}]})
+    monkeypatch.setattr(saves_sync, "archive", lambda s, games, origin, job=None: calls.append(("archive", games, origin)) or {
+        "results": [{"game": KEY, "ok": True, "message": "archivé sur le manager"}]})
+    task = _task(info)
+    image_delete.run_delete(settings, task, None)
+    assert not info.path.exists() and not old.exists()
+    assert calls == [("refresh", False), ("uninstall", GAME, ["m1"]), ("archive", [KEY], "suppression")]
+    assert image_delete.pending_for(settings, "m3") == [GAME]
+    assert [f["name"] for f in task.params["result"]["files"]] == [info.path.name, old.name]
+
+
+def test_run_delete_unreachable_installed_client_becomes_pending(settings, tmp_path, monkeypatch):
+    from app import library_index
+    info = img(tmp_path)
+    monkeypatch.setattr(image_delete, "refusal", lambda s, game, status: "")
+    monkeypatch.setattr(library_index, "refresh_library", lambda s, force: [])
+    monkeypatch.setattr(install, "uninstall", lambda s, name, ids, job=None: {
+        "name": name, "results": [{"machine_id": "m1", "ok": False, "message": "connexion refusée"}]})
+    monkeypatch.setattr(saves_sync, "archive", lambda s, games, origin, job=None: {"results": []})
+    image_delete.run_delete(settings, _task(info, offline=()), None)
+    assert image_delete.pending_for(settings, "m1") == [GAME]
+
+
+def test_run_delete_file_error_stops(settings, tmp_path, monkeypatch):
+    from app.services.errors import ManagerError
+    info = img(tmp_path)
+    calls = []
+    monkeypatch.setattr(image_delete, "refusal", lambda s, game, status: "")
+    monkeypatch.setattr(image_delete, "_unlink", lambda p: (_ for _ in ()).throw(PermissionError("lecture seule")))
+    monkeypatch.setattr(install, "uninstall", lambda *a, **k: calls.append("uninstall"))
+    monkeypatch.setattr(saves_sync, "archive", lambda *a, **k: calls.append("archive"))
+    with pytest.raises(ManagerError, match="lecture seule"):
+        image_delete.run_delete(settings, _task(info), None)
+    assert calls == [] and image_delete.pending_for(settings, "m3") == []
+
+
+def test_run_delete_refused_touches_nothing(settings, tmp_path, monkeypatch):
+    from app.services.errors import ManagerError
+    info = img(tmp_path)
+    monkeypatch.setattr(image_delete, "refusal", lambda s, game, status: "conflit de sauvegardes à départager d'abord")
+    with pytest.raises(ManagerError, match="conflit"):
+        image_delete.run_delete(settings, _task(info), None)
+    assert info.path.exists()

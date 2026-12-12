@@ -617,3 +617,24 @@ def test_frontend_is_served():
     assert page.status_code == 200 and "assets/js/main.js" in page.text
     for path in ("/assets/js/main.js", "/assets/app.css", "/assets/css/tokens.css"):
         assert client.get(path).status_code == 200, path
+
+
+# ------------------------------------------------------------------ suppression d'une image
+
+def test_image_delete_skips_refused_and_queues_others(client, monkeypatch, queue):
+    from app.services import image_delete, install
+    monkeypatch.setattr(deps.settings, "mode", "connecte")
+    monkeypatch.setattr(install, "status", lambda settings, refresh=False: {"machines": [
+        {"id": "m1", "name": "SteamBox", "ok": True, "games": ["jeu.wsquashfs"], "folders": [], "others": []},
+        {"id": "m3", "name": "steamdeck", "ok": False, "games": [], "folders": [], "others": []}]})
+    monkeypatch.setattr(image_delete, "refusal",
+                        lambda s, game, status: "conflit de sauvegardes à départager d'abord" if "arcade" in game else "")
+    client.get("/api/library")
+    library_index.library["arcade/jeu"].save_key = "arcade-jeu"      # clé propre (système arcade)
+    preview = client.post("/api/image/delete/preview", json={"ids": ["windows/jeu"]}).json()["items"]
+    assert preview[0]["installed"] == [{"id": "m1", "name": "SteamBox"}]
+    result = client.post("/api/image/delete", json={"ids": ["windows/jeu", "arcade/jeu"]}).json()
+    assert result["skipped"] == [{"id": "arcade/jeu", "reason": "conflit de sauvegardes à départager d'abord"}]
+    [task_id] = result["tasks"]
+    task = client.get(f"/api/tasks/{task_id}").json()
+    assert task["kind"] == "delete" and task["params"]["machines"] == ["m1"] and task["params"]["offline"] == ["m3"]

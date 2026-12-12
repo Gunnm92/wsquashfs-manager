@@ -19,6 +19,7 @@ from .config import Settings, get_settings, in_night
 from .models import ImageInfo
 from .services import clients as clients_svc
 from .services import gamedb, scan
+from .services.image_delete import run_delete
 from .services.install import run_install
 from .services.operations import (
     run_autorun,
@@ -59,6 +60,7 @@ queue = TaskQueue(
         "relink": lambda task, job: run_relink(settings, task, job),
         "saves": lambda task, job: _saves_task(task, job),
         "install": lambda task, job: connected_task(run_install, settings)(task, job),
+        "delete": lambda task, job: connected_task(run_delete, settings)(task, job),
     },
     concurrency=settings.task_concurrency,
     night_now=lambda: in_night(settings),

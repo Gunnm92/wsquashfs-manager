@@ -33,9 +33,9 @@ def siblings(image: Path) -> list[Path]:
         if p.is_file():
             out.append(p)
     for suffix in _NEIGHBORS:
-        p = neighbor_file(image, suffix)
-        if p is not None and p not in out:
-            out.append(p)
+        found = neighbor_file(image, suffix)
+        if found is not None and found not in out:
+            out.append(found)
     return out
 
 
@@ -146,3 +146,52 @@ def catch_up(settings: Settings, machine_id: str) -> None:
         result = install.uninstall(settings, name, [machine_id])
         if all(r.get("ok") for r in result.get("results", [])):
             drop_pending(settings, name, machine_id)
+
+
+# ------------------------------------------------------------------ tâche « delete »
+
+def _unlink(path: Path) -> None:
+    path.unlink(missing_ok=True)
+
+
+def run_delete(settings: Settings, task, job) -> str:
+    """Tâche « delete » : params {game (clé de réserve), name (nom chez les clients), machines (clients
+    où le jeu est installé), offline (clients hors ligne)}. Refus revérifié, puis fichiers supprimés
+    (un échec arrête tout : ni désinstallation ni archive), bibliothèque relue, désinstallation des
+    clients concernés (injoignable entre-temps : reportée), archivage des sauvegardes (un refus
+    d'archivage n'est pas un échec : l'archivage automatique reprend). Résultat dans params.result."""
+    from .. import library_index
+    from . import install, saves_sync
+    from .errors import ManagerError
+
+    p = task.params
+    game, name = str(p.get("game") or ""), str(p.get("name") or "")
+    machines = [str(i) for i in p.get("machines") or []]
+    offline = [str(i) for i in p.get("offline") or []]
+    image = Path(task.image_path)
+    reason = refusal(settings, game, {"machines": []})       # clients interrogés à l'aperçu ; ici conflit seul
+    if reason:
+        raise ManagerError(reason)
+    files = []
+    for path in siblings(image):
+        size = path.stat().st_size if path.exists() else 0
+        try:
+            _unlink(path)
+        except OSError as exc:
+            raise ManagerError(f"{path.name} : suppression impossible ({exc}) ; clients et sauvegardes non touchés") from exc
+        files.append({"name": path.name, "size": size})
+    library_index.refresh_library(settings, force=False)
+    results: list[dict] = []
+    if machines:
+        done = install.uninstall(settings, name, machines, job)
+        for row in done.get("results", []):
+            if not row.get("ok"):
+                add_pending(settings, name, [str(row.get("machine_id"))])
+                row = {**row, "ok": True, "message": f"{row.get('message')} : désinstallation à son retour"}
+            results.append(row)
+    if offline:
+        add_pending(settings, name, offline)
+    archived = saves_sync.archive(settings, [game], origin="suppression", job=job)
+    results.extend(archived.get("results", []))
+    p["result"] = {"files": files, "results": results}
+    return f"{name} supprimé ({len(files)} fichier(s))"
