@@ -186,6 +186,8 @@ function paintApercu() {
   if (i.attach) launchRows.push(row("Commande pendant le jeu", i.attach, { mono: true }));
   else hiddenFields.push("Commande pendant le jeu");
   if (override.length) launchRows.push(row("Surcharge", `${override.join(", ")} (à ${isDossier(i) ? "reporter" : "inscrire"})`, { action: link("Lancement", () => showTab("autorun")) }));
+  // Plusieurs surcharges voisines possibles (image renommée) : aucune n'est prise, le scan dit lesquelles
+  else if (i.override_note) launchRows.push(row("Surcharge", el("span", { className: "muted", textContent: i.override_note })));
   else if (!isDossier(i)) hiddenFields.push("Surcharge");
 
   const versionText = i.version ? i.version.replace(/^v/i, "") : "sans version";

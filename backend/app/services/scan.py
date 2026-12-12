@@ -22,9 +22,17 @@ from pathlib import Path
 
 from ..config import Settings
 from ..models import ImageInfo, ImageState, ImageType, RunnerKind
-from .autorun import Autorun, decode_autorun, merge_override, neighbor_file, override_path, unquote
+from .autorun import (
+    Autorun,
+    decode_autorun,
+    merge_override,
+    neighbor_file,
+    neighbor_note,
+    override_path,
+    unquote,
+)
 from .durable import write_atomic
-from .saves import game_name, tech_name
+from .saves import game_name, key_system, tech_name
 from .saves_store import context_identities, context_key
 
 _CACHE_DIR = Path.home() / ".cache/wsquashfs-manager"
@@ -352,25 +360,29 @@ def folder_steam_appid(folder: Path) -> str | None:
 
 # ----------------------------------------------------------------- clé du jeu
 
-def key_system(info: ImageInfo) -> str | None:
-    """Système qui préfixe la clé : le dossier roms/<système>/ qui contient directement l'image ou
-    le dossier de jeu (comme gameSystem du lanceur) ; None plus bas."""
-    return info.system if info.system and info.path.parent.name == info.system else None
-
-
 def base_key(info: ImageInfo) -> str:
-    """Nom technique du jeu d'une entrée de la bibliothèque (nom de jeu tiré du fichier, système)."""
-    return tech_name(game_name(info.path.name), key_system(info))
+    """Nom technique du jeu d'une entrée de la bibliothèque (nom de jeu tiré du fichier, système du
+    dossier roms/<système>/ qui la contient : saves.key_system)."""
+    return tech_name(game_name(info.path.name), key_system(info.path))
 
 
 # Clés des jeux du dernier scan, par dossiers roms : has_image y voit une image rattachée par son
 # numéro Steam (son nom technique ne le dit pas). Au pire périmée dans le sens prudent (une image
-# disparue retient l'archivage jusqu'à la relecture suivante, qui précède toute échéance).
+# disparue retient l'archivage jusqu'à la relecture suivante, qui précède toute échéance). Absente
+# avant le premier scan (démarrage) : l'archivage attend (library_scanned).
 _library_keys: dict[tuple[str, ...], set[str]] = {}
+# Chemin → clé du contexte au dernier scan : image_in_use voit un jeu lancé sous la clé rattachée
+# par son numéro Steam
+_path_keys: dict[str, str] = {}
 
 
 def library_keys(settings: Settings) -> set[str]:
     return _library_keys.get(tuple(settings.roms_dirs), set())
+
+
+def library_scanned(settings: Settings) -> bool:
+    """Les clés de la bibliothèque sont connues pour ces dossiers roms (un scan a eu lieu)."""
+    return tuple(settings.roms_dirs) in _library_keys
 
 
 # ----------------------------------------------------------------- état dynamique
@@ -456,17 +468,20 @@ def is_in_use(stem: str, prefixes: set[str], mounts: list[str], cache: Path | No
 
 
 def _game_names(image: Path, key: str = "") -> list[str]:
-    """Noms sous lesquels le lanceur range un jeu en cours : la clé (lanceur à règle de nommage),
-    son nom technique, et le nom exact (lanceur plus ancien)."""
-    system = image.parent.name if image.parent.parent.name == "roms" else None
-    return list(dict.fromkeys(n for n in (key, tech_name(game_name(image.name), system), image.stem) if n))
+    """Noms sous lesquels le lanceur range un jeu en cours : la clé du contexte (lanceur à règle de
+    nommage ; à défaut celle du dernier scan), son nom technique, et le nom exact (lanceur plus
+    ancien)."""
+    key = key or _path_keys.get(str(image), "")
+    names = (key, tech_name(game_name(image.name), key_system(image)), image.stem)
+    return list(dict.fromkeys(n for n in names if n))
 
 
-def image_in_use(image: Path) -> bool:
+def image_in_use(image: Path, key: str = "") -> bool:
     """Test « jeu en cours » à l'instant (avant une reconstruction, avant
-    l'échange final) ; le scan, lui, lit /proc une fois pour toutes."""
+    l'échange final) ; le scan, lui, lit /proc une fois pour toutes. `key` : clé du contexte
+    (ImageInfo.save_key), sinon celle du dernier scan."""
     prefixes, mounts, held = _running_prefixes(), _mount_points(), _held_lock_inodes()
-    return any(is_in_use(n, prefixes, mounts, LAUNCHER_CACHE, held) for n in _game_names(image))
+    return any(is_in_use(n, prefixes, mounts, LAUNCHER_CACHE, held) for n in _game_names(image, key))
 
 
 def _tree_size(root: Path) -> int:
@@ -635,6 +650,7 @@ def _apply_dynamic(settings: Settings, info: ImageInfo, prefixes: set[str],
     # Surcharge <jeu>.wsquashfs.autorun : valeurs effectives (comme le lanceur)
     override = read_override(image)
     info.override = sorted({k for k, _, _ in override.items()}) if override else []
+    info.override_note = neighbor_note(image, ".autorun")
     if override is not None:
         base = _read_autorun_from_image(settings, image)
         _autorun_fields(info, merge_override(Autorun.parse(base) if base else None, override))
@@ -882,4 +898,5 @@ def scan_all(settings: Settings, force: bool = False) -> list[ImageInfo]:
     write_atomic(cache_file, json.dumps({"version": _CACHE_VERSION, "images": new_entries,
                                          "folders": new_folders}, indent=1), durable=False)
     _library_keys[tuple(settings.roms_dirs)] = {info.save_key for info in results}
+    _path_keys.update({str(info.path): info.save_key for info in results})
     return results

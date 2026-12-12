@@ -67,7 +67,7 @@ def old_action(settings: Settings, queue: TaskQueue, image_id: str, action: Call
                                        "dossier : pas d'image, donc pas d'ancienne version (.old)")
     if queue.active_for(info.id):
         raise HTTPException(status_code=409, detail="une tâche est en cours sur cette image")
-    if info.state == ImageState.IN_USE or scan.image_in_use(info.path):
+    if info.state == ImageState.IN_USE or scan.image_in_use(info.path, info.save_key):
         raise HTTPException(status_code=409, detail="jeu en cours d'utilisation")
     try:
         action(info.path)
@@ -83,7 +83,7 @@ def reset_saves(settings: Settings, queue: TaskQueue, image_id: str) -> str:
     renommé."""
     info = library_index.find_image(settings, image_id)
     reason = blocked_reason(queue, info, rebuild=False)
-    if reason is None and scan.image_in_use(info.path):
+    if reason is None and scan.image_in_use(info.path, info.save_key):
         reason = "jeu en cours d'utilisation"
     if reason:
         raise HTTPException(status_code=409, detail=reason)

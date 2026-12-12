@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from pathlib import Path
 
 from .errors import ManagerError
 
@@ -76,6 +77,13 @@ def dedupe(names) -> list[str]:
 
 DIR_PREFIX = "dossier:"         # dossier déclaré sur les clients (agent v8)
 SWITCH_PREFIX = "switch:"       # sauvegarde Eden d'un jeu Switch, par TitleID (agent v8)
+
+
+def key_system(path: Path) -> str | None:
+    """Système qui préfixe la clé d'une image ou d'un dossier de jeu, règle du lanceur (gameSystem) :
+    le dossier qui le contient, s'il est directement dans un dossier `roms` ; None sinon (aucun
+    préfixe, comme « win »)."""
+    return path.parent.name if path.parent.parent.name == "roms" else None
 
 
 def tech_name(name: str, system: str | None = None) -> str:

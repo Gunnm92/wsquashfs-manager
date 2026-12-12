@@ -44,7 +44,7 @@ def client(monkeypatch, queue, tmp_path):
     monkeypatch.setattr(scan, "list_files",
                         lambda settings, image: ["Game", "Game/game.exe"])
     monkeypatch.setattr(scan, "read_autorun_bytes", lambda settings, image: AUTORUN)
-    monkeypatch.setattr(scan, "image_in_use", lambda image: False)
+    monkeypatch.setattr(scan, "image_in_use", lambda image, key="": False)
     library_index.library.clear()
     return TestClient(main.app, headers={"x-wsfs-token": ""})
 

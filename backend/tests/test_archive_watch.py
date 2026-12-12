@@ -50,13 +50,17 @@ def clock():
 
 
 @pytest.fixture
-def settings(tmp_path):
+def settings(tmp_path, monkeypatch):
+    from app.services import scan
     s = make_settings(tmp_path)
     s.mode = "connecte"
     root = tmp_path / "roms"
     (root / "win").mkdir(parents=True)
     (root / "win" / "Autre.wsquashfs").write_bytes(b"img")      # partage monté : pas vide
     s.roms_dirs = [str(root)]
+    monkeypatch.setattr(scan, "_CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(scan, "unsquashfs_cat", lambda settings, image, member: None)
+    scan.scan_all(s)                                             # bibliothèque analysée
     return s
 
 
@@ -349,3 +353,32 @@ def test_game_installed_under_its_image_name_is_not_archived(settings, monkeypat
         {"id": "m1", "name": "steamdeck", "ok": False, "system": "win", "games": [f"{GAME}.wsquashfs"]}]})
     assert saves_sync.archive_refusal(settings, KEY, auto=True) == "installé sur steamdeck"
     assert saves_sync.catch_up_refusal(settings, KEY, "m1") == "jeu installé sur le client"
+
+
+def test_archive_refused_until_the_library_is_scanned(settings, monkeypatch):
+    from app.services import install, scan
+    put_version(settings, KEY, gz("v1"))
+    monkeypatch.setattr(install, "status", lambda s: {"machines": []})
+    monkeypatch.setattr(scan, "_library_keys", {})
+    assert saves_sync.archive_refusal(settings, KEY, auto=True) == "bibliothèque pas encore analysée"
+    scan.scan_all(settings)
+    assert saves_sync.archive_refusal(settings, KEY, auto=True) == ""
+
+
+def test_due_before_the_first_scan_retries_later(settings, watch, clock, monkeypatch):
+    from app.services import scan
+    put_version(settings, KEY, gz("v1"))
+    archive_watch.observe(settings, [])
+    monkeypatch.setattr(scan, "_library_keys", {})
+    live()[0].fire()
+    assert watch == [] and KEY in deadlines(settings)
+    [retry] = live()
+    assert 0 < retry.delay <= archive_watch.NOT_SCANNED_RETRY
+
+
+def test_observe_keeps_an_old_name_of_a_prefixed_system(settings, watch):
+    put_version(settings, "Blade Strangers (APM3)", gz("v1"))
+    (Path(settings.roms_dirs[0]) / "segaalls").mkdir()
+    (Path(settings.roms_dirs[0]) / "segaalls" / "Blade Strangers (APM3).wsquashfs").write_bytes(b"img")
+    archive_watch.observe(settings, [])
+    assert deadlines(settings) == {}

@@ -71,6 +71,7 @@ class ImageInfo(BaseModel):
     has_old: bool = False
     old_size: int = 0              # taille en octets de <image>.old (0 sans .old)
     override: list[str] = Field(default_factory=list)   # clés de <jeu>.wsquashfs.autorun
+    override_note: str | None = None   # plusieurs surcharges voisines possibles : aucune prise (règle des voisins)
     state: ImageState = ImageState.OK
 
 

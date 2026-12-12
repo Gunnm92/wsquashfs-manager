@@ -28,12 +28,13 @@ from ..config import Settings
 from . import saves_archive, scan
 from .durable import write_atomic
 from .errors import ManagerError
-from .saves import DIR_PREFIX, SWITCH_PREFIX, tech_name
+from .saves import DIR_PREFIX, SWITCH_PREFIX, game_name, tech_name
 from .saves_store import reserve_games
 
 log = logging.getLogger("wsquashfs-manager")
 
 ARCHIVE_DELAY = 86400                   # secondes entre la disparition de l'image et l'archivage
+NOT_SCANNED_RETRY = 300                 # secondes : échéance revérifiée tant que la bibliothèque n'est pas analysée
 WATCH_FILE = "archive-watch.json"
 
 _lock = threading.RLock()
@@ -135,7 +136,7 @@ def roms_readable(settings: Settings) -> bool:
 
 def observe(settings: Settings, images: list) -> None:
     """Relecture de la bibliothèque : échéances posées, annulées, archives restaurées."""
-    from .saves_status import pc_keys  # import ici : saves_status importe ce module
+    from .saves_status import pc_keys, present_in  # import ici : saves_status importe ce module
 
     with _lock:
         if not _ctx or settings.mode != "connecte" or not roms_readable(settings):
@@ -143,10 +144,12 @@ def observe(settings: Settings, images: list) -> None:
         # Clés des images de la bibliothèque (rattachement par numéro Steam compris), plus ce que voit
         # has_image (jeux PC de tous les dossiers roms) : la même règle, par clé, décide de l'échéance,
         # de l'archivage et de la restauration
-        keys = {info.save_key or scan.base_key(info) for info in images} | pc_keys(settings)
+        keys, bare = pc_keys(settings)
+        keys |= {info.save_key or scan.base_key(info) for info in images}
+        bare |= {tech_name(game_name(Path(info.path).name)) for info in images}
 
         def present(game: str) -> bool:
-            return game in keys or tech_name(game) in keys
+            return present_in(game, keys, bare)
 
         data = _load(settings)
         before = dict(data)
@@ -188,6 +191,11 @@ def _due(game: str) -> None:
                 _save(settings, data)
         return
     reason = saves_sync.archive_refusal(settings, game, auto=True)
+    if reason == saves_sync.NOT_SCANNED:       # démarrage : revérifié après la première analyse
+        with _lock:
+            if _ctx:
+                _arm(game, _ctx["now"]() + NOT_SCANNED_RETRY)
+        return
     if reason:
         log.info("archives : %s pas encore archivé (%s)", game, reason)
         return

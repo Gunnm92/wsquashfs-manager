@@ -416,3 +416,64 @@ def test_local_saves_found_by_key_then_exact_name(lib, tmp_path):
     by_id = {i.id: i for i in scan.scan_all(lib, force=True)}
     assert by_id["win/Split Fiction"].saves_size == 10
     assert by_id["win/Old Game"].saves_size == 5
+
+
+# ------------------------------------------------------------------ relecture (fix round 1)
+
+def test_ambiguous_override_is_reported_on_the_image(lib, tmp_path):
+    from app.services import scan
+    win = tmp_path / "roms" / "win"
+    (win / "jeu.wsquashfs").write_bytes(b"")
+    (win / "Jeu.wsquashfs.autorun").write_bytes(b"DXVK=0\r\n")
+    (win / "Jeu [PAL].wsquashfs.autorun").write_bytes(b"VKD3D=0\r\n")
+    info = {i.id: i for i in scan.scan_all(lib, force=True)}["win/jeu"]
+    assert info.override == []
+    assert info.override_note and "Jeu.wsquashfs.autorun" in info.override_note \
+        and "Jeu [PAL].wsquashfs.autorun" in info.override_note and "jeu.wsquashfs.autorun" in info.override_note
+    (win / "Jeu [PAL].wsquashfs.autorun").unlink()
+    info = {i.id: i for i in scan.scan_all(lib, force=True)}["win/jeu"]
+    assert info.override == ["DXVK"] and info.override_note is None
+
+
+def test_override_of_a_sibling_image_is_never_taken(lib, tmp_path):
+    from app.services.autorun import override_path
+    win = tmp_path / "roms" / "win"
+    v10, v11 = win / "Jeu (v1.0).wsquashfs", win / "Jeu (v1.1).wsquashfs"
+    v10.write_bytes(b"")
+    v11.write_bytes(b"")
+    (win / "Jeu (v1.0).wsquashfs.autorun").write_bytes(b"DXVK=0\r\n")
+    assert override_path(v11) == win / "Jeu (v1.1).wsquashfs.autorun"      # pas celle de v1.0
+    assert override_path(v10) == win / "Jeu (v1.0).wsquashfs.autorun"
+    v10.unlink()                                                           # image renommée : sa surcharge suit
+    v11.rename(win / "jeu.wsquashfs")
+    assert override_path(win / "jeu.wsquashfs") == win / "Jeu (v1.0).wsquashfs.autorun"
+
+
+def test_image_in_use_under_its_context_key(lib, tmp_path, monkeypatch):
+    from app.services import scan
+    _reserve(lib, "oldname", appid="42")
+    (tmp_path / "roms" / "win" / "New Name.pc").mkdir()
+    (tmp_path / "roms" / "win" / "New Name.pc" / "steam_appid.txt").write_text("42")
+    [info] = scan.scan_all(lib, force=True)
+    monkeypatch.setattr(scan, "_running_prefixes", lambda: {"/x/wsquashfs/wine/oldname/pfx"})
+    monkeypatch.setattr(scan, "_mount_points", list)
+    monkeypatch.setattr(scan, "_held_lock_inodes", set)
+    assert scan.image_in_use(info.path)                     # clé retenue par le dernier scan
+    assert scan.image_in_use(info.path, info.save_key)
+
+
+def test_has_image_for_an_old_name_of_a_prefixed_system(lib, tmp_path):
+    from app.services import saves_status
+    (tmp_path / "roms" / "segaalls").mkdir()
+    (tmp_path / "roms" / "segaalls" / "Blade Strangers (APM3).wsquashfs").write_bytes(b"")
+    assert saves_status.has_image(lib, "Blade Strangers (APM3)")     # ancien nom laissé en place
+    assert saves_status.has_image(lib, "segaallsbladestrangers")
+    assert not saves_status.has_image(lib, "bladestrangers")         # une clé : la version PC, absente
+
+
+def test_key_system_shared_rule(tmp_path):
+    from app.services.saves import key_system
+    assert key_system(tmp_path / "roms" / "segaalls" / "Jeu.wsquashfs") == "segaalls"
+    assert key_system(tmp_path / "roms" / "win" / "Jeu.pc") == "win"
+    assert key_system(tmp_path / "roms" / "win" / "sous" / "Jeu.wsquashfs") is None
+    assert key_system(tmp_path / "ailleurs" / "Jeu.wsquashfs") is None

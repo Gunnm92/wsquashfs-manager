@@ -18,13 +18,10 @@ premier mot.
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
-
-log = logging.getLogger("wsquashfs-manager")
 
 # Clés connues du lanceur / Batocera (SPEC § 2.2).
 KNOWN_KEYS = {
@@ -315,38 +312,48 @@ def apply_ops(current: Autorun | None, ops: list[dict], name: str,
 # fusionne variable par variable (merge_env_layer du lanceur, 06/11) :
 # NOM=valeur ajoute ou remplace, -NOM retire, ENV= vide retire tout.
 
-_warned_neighbors: set[tuple[str, str]] = set()
-
-
-def neighbor_file(image: Path, suffix: str) -> Path | None:
-    """Voisin `<image><suffix>` (surcharge `.autorun`, `.keys`…), comme neighborFile du lanceur : au nom
-    exact, sinon le seul voisin du même dossier et du même type (.wsquashfs ou .pc) dont le nom de jeu
-    a le même nom technique : renommer l'image seule ne perd pas sa surcharge. Plusieurs candidats :
-    aucun (une mauvaise surcharge lancerait le jeu avec les réglages d'un autre), signalé au journal.
-    None sans voisin."""
+def neighbor_candidates(image: Path, suffix: str) -> list[Path]:
+    """Voisins `<image><suffix>` possibles (surcharge `.autorun`, `.keys`…), comme neighborFile du
+    lanceur : le fichier au nom exact seul s'il existe ; sinon les voisins du même dossier et du même
+    type (.wsquashfs ou .pc) dont le nom de jeu a le même nom technique, sauf ceux d'une autre image
+    présente (`Jeu (v1.0).wsquashfs.autorun` n'est pas à `Jeu (v1.1).wsquashfs`)."""
     from .saves import game_name, tech_name
 
     exact = image.with_name(image.name + suffix)
     if exact.is_file():
-        return exact
+        return [exact]
     ext = image.suffix.lower()
     if ext not in (".wsquashfs", ".pc"):
-        return None
+        return []
     want = tech_name(game_name(image.name))
     try:
         entries = sorted(image.parent.iterdir())
     except OSError:
+        return []
+    out = []
+    for e in entries:
+        base = e.name[:-len(suffix)] if e.name.endswith(suffix) else ""
+        if (base and Path(base).suffix.lower() == ext and tech_name(game_name(base)) == want
+                and e.is_file() and not (image.parent / base).exists()):
+            out.append(e)
+    return out
+
+
+def neighbor_file(image: Path, suffix: str) -> Path | None:
+    """Voisin retenu (neighbor_candidates) : un seul candidat ; plusieurs, aucun (une mauvaise
+    surcharge lancerait le jeu avec les réglages d'un autre : neighbor_note le signale). None sans
+    voisin."""
+    found = neighbor_candidates(image, suffix)
+    return found[0] if len(found) == 1 else None
+
+
+def neighbor_note(image: Path, suffix: str) -> str | None:
+    """Signalement de plusieurs voisins possibles (aucun n'est pris), None sinon."""
+    found = neighbor_candidates(image, suffix)
+    if len(found) < 2:
         return None
-    found = [e for e in entries
-             if e.name.endswith(suffix) and Path(e.name[:-len(suffix)]).suffix.lower() == ext
-             and e.is_file() and tech_name(game_name(e.name[:-len(suffix)])) == want]
-    if len(found) == 1:
-        return found[0]
-    if found and (str(image), suffix) not in _warned_neighbors:
-        _warned_neighbors.add((str(image), suffix))
-        log.warning("plusieurs %s possibles pour %s (%s) : aucun n'est pris, renommer le bon en %s",
-                    suffix, image.name, ", ".join(e.name for e in found), exact.name)
-    return None
+    return (f"Plusieurs {suffix} possibles ({', '.join(e.name for e in found)}) : aucun n'est pris, "
+            f"renommer le bon en {image.name}{suffix}")
 
 
 def override_path(image: Path) -> Path:

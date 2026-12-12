@@ -127,11 +127,14 @@ def test_archive_json_is_readable(settings):
 
 
 @pytest.fixture
-def roms(tmp_path, settings):
-    """Bibliothèque vide (roms/win) : le jeu n'a plus d'image."""
+def roms(tmp_path, settings, monkeypatch):
+    """Bibliothèque vide (roms/win), déjà analysée : le jeu n'a plus d'image."""
+    from app.services import scan
     root = tmp_path / "roms"
     (root / "win").mkdir(parents=True)
     settings.roms_dirs = [str(root)]
+    monkeypatch.setattr(scan, "_CACHE_DIR", tmp_path / "cache")
+    scan.scan_all(settings)
     return root
 
 

@@ -508,6 +508,9 @@ def _installed_name(entry: str) -> str:
     return entry
 
 
+NOT_SCANNED = "bibliothèque pas encore analysée"
+
+
 def _installed(game: str, machine: dict) -> bool:
     """Le jeu est installé sur ce client (images, dossiers .pc, jeux des autres systèmes), comparé par
     clé : nom exact, ou même nom technique, avec ou sans le système du client (au moindre doute,
@@ -528,13 +531,15 @@ def _installed(game: str, machine: dict) -> bool:
 def archive_refusal(settings: Settings, game: str, auto: bool) -> str:
     """"" si le jeu peut être archivé, sinon la raison affichée. `auto` (archivage automatique) : un
     client joignable dont la liste des sauvegardes ne répond pas retient l'archivage."""
-    from . import install, saves_status  # import ici : saves_status importe ce module
+    from . import install, saves_status, scan  # import ici : saves_status importe ce module
 
     # Dossier déclaré ou jeu Switch : pas d'image, mais ses sauvegardes vivent hors des jeux PC
     if game.startswith((DIR_PREFIX, SWITCH_PREFIX)):
         return "seuls les jeux PC s'archivent"
     if not archive_watch.roms_readable(settings):        # une image absente ne prouve rien
         return "bibliothèque illisible (partage démonté ?)"
+    if not scan.library_scanned(settings):     # démarrage : une image rattachée par son numéro Steam n'est pas encore connue
+        return NOT_SCANNED
     if saves_status.has_image(settings, game):
         return "image présente dans la bibliothèque"
     if not (reserve_dir(settings, game) / CURRENT).is_file():
