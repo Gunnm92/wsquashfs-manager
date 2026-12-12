@@ -42,9 +42,22 @@ def folders(settings) -> list[str]:
     return sorted(p.name for p in saves_store.reserve_root(settings).iterdir() if not p.name.startswith("."))
 
 
+def readable_roms(settings, tmp_path, *images: str) -> None:
+    """Bibliothèque lisible (roms/win non vide) avec ces images (chemins relatifs à roms/)."""
+    roms = tmp_path / "roms"
+    (roms / "win").mkdir(parents=True, exist_ok=True)
+    (roms / "win" / "Autre jeu.wsquashfs").write_bytes(b"img")
+    for image in images:
+        (roms / image).parent.mkdir(parents=True, exist_ok=True)
+        (roms / image).write_bytes(b"img")
+    settings.roms_dirs = [str(roms)]
+
+
 @pytest.fixture
 def settings(tmp_path):
-    return make_settings(tmp_path)
+    settings = make_settings(tmp_path)
+    readable_roms(settings, tmp_path)
+    return settings
 
 
 def test_migrate_renames_reserve_and_keeps_display_name(settings):
@@ -144,6 +157,7 @@ def test_migrate_is_idempotent(settings):
 
 def test_migrate_task_is_journaled(tmp_path, monkeypatch):
     settings = make_settings(tmp_path)
+    readable_roms(settings, tmp_path)
     put_version(settings, "Split Fiction", gz("v1"))
     queue = TaskQueue(settings.state_dir / "tasks.json", deps.queue.handlers)
     monkeypatch.setattr(deps, "settings", settings)
@@ -212,3 +226,54 @@ def test_migrate_key_folder_with_only_states_does_not_block(settings):
     aside = [p for p in d.iterdir() if p.name.startswith("meta-") and p.name.endswith(".json")]
     assert len(aside) == 1 and json.loads(aside[0].read_text())["states"] == {"m9": "e" * 64}
     assert saves_migrate.migrate(settings) == []
+
+
+def test_migrate_key_follows_the_launcher_system_rule(tmp_path):
+    # Le système qui préfixe la clé est le dossier de l'image directement sous un dossier « roms »
+    # (règle du lanceur, key_system) : un dossier de système donné seul, hors de roms/, n'en donne pas ;
+    # roms/segaalls en donne un
+    settings = make_settings(tmp_path)
+    alone = tmp_path / "bibliotheque" / "arcadepc"
+    alone.mkdir(parents=True)
+    (alone / "Foo.wsquashfs").write_bytes(b"img")
+    (tmp_path / "roms" / "segaalls").mkdir(parents=True)
+    (tmp_path / "roms" / "segaalls" / "Blade Strangers (APM3).wsquashfs").write_bytes(b"img")
+    settings.roms_dirs = [str(alone), str(tmp_path / "roms")]
+    put_version(settings, "Foo", gz("f"))
+    put_version(settings, "Blade Strangers (APM3)", gz("b"))
+
+    lines = saves_migrate.migrate(settings)
+
+    assert sorted(lines) == ["Blade Strangers (APM3) → segaallsbladestrangers", "Foo → foo"]
+    assert folders(settings) == ["foo", "segaallsbladestrangers"]
+
+
+def test_migrate_waits_for_a_readable_library(tmp_path):
+    # Partage pas encore monté au démarrage : aucun système connu, rien n'est renommé (une réserve
+    # arcade prendrait pour toujours la clé de la version PC) ; reprise dès que la bibliothèque est lisible
+    settings = make_settings(tmp_path)
+    settings.roms_dirs = [str(tmp_path / "roms")]               # absent
+    put_version(settings, "Blade Strangers (APM3)", gz("b"))
+    resumed = []
+    saves_migrate.on_resume(lambda: resumed.append(1))
+    try:
+        assert saves_migrate.migrate(settings) == [saves_migrate.POSTPONED]
+        assert folders(settings) == ["Blade Strangers (APM3)"]
+        saves_migrate.resume(settings)
+        assert resumed == []                                    # toujours illisible
+        (tmp_path / "roms" / "segaalls").mkdir(parents=True)
+        (tmp_path / "roms" / "segaalls" / "Blade Strangers (APM3).wsquashfs").write_bytes(b"img")
+        saves_migrate.resume(settings)
+        saves_migrate.resume(settings)
+        assert resumed == [1]                                   # une seule reprise
+        assert saves_migrate.migrate(settings) == ["Blade Strangers (APM3) → segaallsbladestrangers"]
+    finally:
+        saves_migrate.on_resume(None)
+
+
+def test_migrate_never_chooses_between_two_prefixed_systems(tmp_path):
+    settings = make_settings(tmp_path)
+    readable_roms(settings, tmp_path, "segaalls/Jeu.wsquashfs", "type-x2/Jeu.wsquashfs")
+    put_version(settings, "Jeu", gz("j"))
+    assert saves_migrate.migrate(settings) == []
+    assert folders(settings) == ["Jeu"]

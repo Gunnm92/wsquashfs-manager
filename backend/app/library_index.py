@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 from .config import Settings
 from .models import ImageInfo, ImageState
-from .services import archive_watch, scan
+from .services import archive_watch, saves_migrate, scan
 from .services.tasks import TaskQueue
 
 log = logging.getLogger("wsquashfs-manager")
@@ -27,8 +27,8 @@ DOSSIER_RECONSTRUCTION = "dossier : pas d'image à reconstruire"
 
 def refresh_library(settings: Settings, force: bool) -> list[ImageInfo]:
     """Rescanne les dossiers roms/ et remplace l'index. Chaque relecture alimente l'archivage
-    automatique des sauvegardes (image disparue ou revenue) ; une erreur de ce côté ne fait jamais
-    échouer la relecture."""
+    automatique des sauvegardes (image disparue ou revenue) et reprend une migration de la réserve
+    reportée ; une erreur de ce côté ne fait jamais échouer la relecture."""
     images = scan.scan_all(settings, force=force)
     with library_lock:
         library.clear()
@@ -37,6 +37,10 @@ def refresh_library(settings: Settings, force: bool) -> list[ImageInfo]:
         archive_watch.observe(settings, images)
     except Exception:  # un archivage impossible ne bloque pas la bibliothèque
         log.exception("archives : relecture de la bibliothèque non prise en compte")
+    try:
+        saves_migrate.resume(settings)          # migration reportée faute de bibliothèque lisible
+    except Exception:  # la relecture de la bibliothèque n'échoue jamais pour la migration
+        log.exception("migration des sauvegardes : reprise impossible")
     return images
 
 

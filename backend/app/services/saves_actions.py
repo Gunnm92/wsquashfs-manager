@@ -343,4 +343,6 @@ def _run_migrate(settings: Settings, task: Task, job: Job) -> str:
         job.log(line)
     if not lines:
         return "rien à migrer"
+    if lines == [saves_migrate.POSTPONED]:
+        return saves_migrate.POSTPONED
     return "migration vers les noms techniques : " + " ; ".join(lines)

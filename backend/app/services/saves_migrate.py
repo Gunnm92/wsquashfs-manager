@@ -15,13 +15,20 @@ Rien n'est effacé :
   dossier gardé (renommés s'ils existent déjà, jamais écrasés), puis son dossier retiré s'il est
   vide. La limite des 3 versions s'applique ensuite, au fil des envois.
 
-Les noms `dossier:` et `switch:` ne changent pas. Une deuxième passe ne fait rien."""
+Les noms `dossier:` et `switch:` ne changent pas. Une deuxième passe ne fait rien.
+
+Le système d'un nom vient de l'image de ce nom exact dans la bibliothèque, à la règle du lanceur
+(saves.key_system : le dossier de l'image directement sous un dossier `roms`). Bibliothèque
+illisible (partage pas encore monté) : rien n'est renommé, la migration attend qu'elle le soit
+(resume, à chaque relecture de la bibliothèque) ou le prochain démarrage."""
 
 from __future__ import annotations
 
 import json
 import os
 import re
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from ..config import Settings
@@ -31,18 +38,55 @@ from .saves_store import CONFLICT_RE, CURRENT, META, STORE_LOCK, archives_in, re
 
 STATE_FILE = "saves-migration.json"     # doublons déjà signalés : une ligne au journal, pas à chaque démarrage
 _STAMP = re.compile(r"^\d{8}-\d{6}")
+POSTPONED = "migration reportée : bibliothèque illisible (partage démonté ?), reprise dès qu'elle est lisible"
+
+_postponed: set[Path] = set()           # dossiers d'état dont la migration attend la bibliothèque
+_postponed_lock = threading.Lock()
+_resume: Callable[[], None] | None = None
+
+
+def on_resume(submit: Callable[[], None] | None) -> None:
+    """Fonction appelée pour relancer une migration reportée (démarrage : soumission d'une tâche)."""
+    global _resume
+    _resume = submit
+
+
+def resume(settings: Settings) -> None:
+    """Relecture de la bibliothèque : une migration reportée est relancée (une fois) dès que la
+    bibliothèque est lisible."""
+    from .archive_watch import roms_readable  # import ici : archive_watch importe saves_status
+
+    with _postponed_lock:
+        if settings.state_dir not in _postponed or _resume is None or not roms_readable(settings):
+            return
+        _postponed.discard(settings.state_dir)
+    _resume()
 
 
 def migrate(settings: Settings) -> list[str]:
     """Migre la réserve, les archives et les échéances ; rend les lignes du journal (renommages,
-    versions rangées, doublons laissés en place), [] s'il n'y a rien à faire."""
+    versions rangées, doublons laissés en place), [] s'il n'y a rien à faire, [POSTPONED] si la
+    bibliothèque est illisible (rien n'est touché)."""
     from . import archive_watch, saves_archive
-    from .saves_status import game_systems  # import ici : saves_status importe ce qui en dépend
+    from .saves_status import exact_keys  # import ici : saves_status importe ce qui en dépend
 
-    systems = game_systems(settings)
+    if not archive_watch.roms_readable(settings):
+        with _postponed_lock:
+            _postponed.add(settings.state_dir)
+        return [POSTPONED]
+    with _postponed_lock:
+        _postponed.discard(settings.state_dir)
+    exact = exact_keys(settings, ttl=0)
 
     def key_of(name: str) -> str:
-        return tech_name(name, systems.get(name))
+        # clé de la seule image de ce nom exact (système compris, règle du lanceur) ; aucune image :
+        # nom technique sans système ; même nom sous plusieurs systèmes : celui sans système s'il en
+        # est (« win » d'abord), sinon le dossier reste à son nom (aucun choix entre deux jeux)
+        keys = exact.get(name, set())
+        if len(keys) == 1:
+            return next(iter(keys))
+        bare = tech_name(name)
+        return bare if not keys or bare in keys else name
 
     lines: list[str] = []
     left: dict[str, str] = {}           # doublon laissé en place → ligne du journal

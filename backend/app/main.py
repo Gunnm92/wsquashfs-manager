@@ -33,7 +33,7 @@ from .routes import config as config_routes
 from .routes import (
     settings as settings_routes,
 )
-from .services import archive_watch
+from .services import archive_watch, saves_migrate
 from .services.tasks import QueueLocked
 
 logger = logging.getLogger("wsquashfs-manager")
@@ -47,6 +47,7 @@ async def lifespan(_app: FastAPI):
         raise SystemExit(f"wsquashfs-manager déjà lancé : {exc}") from exc
     deps.queue.load()
     deps.queue.start()
+    saves_migrate.on_resume(background.submit_migrate)   # migration reportée : reprise à la relecture
     background.submit_migrate()        # avant la synchro auto : la réserve passe aux noms techniques
     purge = threading.Thread(target=background.purge_loop, name="purge-old", daemon=True)
     purge.start()
