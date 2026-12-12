@@ -136,8 +136,11 @@ def _has_current(folder: Path) -> bool:
 
 def _rename(root: Path, old: str, new: str, info_file: str) -> bool:
     """Renomme `root/old` en `root/new` si `new` est libre ; le nom d'affichage (`name`) est
-    inscrit d'abord dans le fichier d'informations s'il existe (un arrêt entre les deux ne perd
-    rien : la passe suivante renomme)."""
+    inscrit d'abord dans le fichier d'informations (un arrêt entre les deux ne perd rien : la passe
+    suivante renomme). Un dossier de la réserve sans meta.json (versions datées seules) en reçoit un
+    qui ne porte que ce nom : sans copie courante, il n'en est pas une (reserve_games, current_*),
+    et une réception, un état ou une restauration gardent le nom (keep_identity). Une archive sans
+    archive.json n'en reçoit pas : elle passerait pour complète (is_archived)."""
     source, target = root / old, root / new
     if target.exists():
         return False
@@ -146,6 +149,8 @@ def _rename(root: Path, old: str, new: str, info_file: str) -> bool:
         if info and not info.get("name"):
             info["name"] = old
             write_atomic(source / info_file, json.dumps(info, indent=2, ensure_ascii=False) + "\n")
+    elif info_file == META:
+        write_atomic(source / META, json.dumps({"name": old}, indent=2, ensure_ascii=False) + "\n")
     os.rename(source, target)
     fsync_dir(root)
     return True

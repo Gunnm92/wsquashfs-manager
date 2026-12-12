@@ -312,3 +312,24 @@ def test_migrate_runs_before_tasks_reloaded_at_start(tmp_path, monkeypatch):
         assert "Split Fiction → splitfiction" in migrations[0].log[-1]
         assert ran.wait(10)
     assert seen == [True]
+
+
+def test_migrate_keeps_the_name_of_a_folder_without_meta(settings):
+    # Dossier sans meta.json (versions datées seules, copie retirée du manager) : son nom devient le
+    # nom d'affichage de la clé (meta.json écrit avant le renommage), jamais perdu
+    from app.services import saves_keys
+
+    put_dated(settings, "Split Fiction", "20240101-120000", gz("vieux"))
+
+    assert saves_migrate.migrate(settings) == ["Split Fiction → splitfiction"]
+
+    assert saves_store.reserve_meta(settings, "splitfiction") == {"name": "Split Fiction"}
+    assert saves_keys.label(settings, "splitfiction") == "Split Fiction"
+    assert saves_store.reserve_games(settings) == []                # toujours sans copie courante
+    assert saves_store.current_fingerprint(settings, "splitfiction") == ""
+    saves_store.record_state(settings, "splitfiction", "m1", "f" * 64)
+    put_version(settings, "splitfiction", gz("neuf"))               # une réception garde le nom
+    meta = saves_store.reserve_meta(settings, "splitfiction")
+    assert meta["name"] == "Split Fiction" and meta["states"] == {"m1": "f" * 64}
+    assert saves_store.reserve_games(settings) == ["splitfiction"]
+    assert saves_store.archives(settings, "splitfiction") == ["20240101-120000"]
