@@ -174,16 +174,16 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
 
         def store(part: Path, size: int) -> tuple[dict, dict | None]:
             """Décision et rangement de l'archive reçue : (réponse, synchro auto à lancer ou None)."""
-            if saves_archive.is_archived(settings, game):
-                # Jeu archivé : la copie d'un client en retard est ignorée sans erreur, rien n'est
-                # recréé dans la réserve (sa suppression lui sera redemandée)
-                return {"fingerprint": fingerprint, "archived": "", "same": True}, None
             # Taille des fichiers de sauvegarde et date du plus récent, envoyées par le lanceur (comme
             # les donne la liste d'un agent : elles départagent les conflits) ; à défaut, l'archive
             # et l'heure de réception.
             files_size = _int_or(files_size_header, size)
             newest = _int_or(newest_header, int(time.time()))
             with saves_store.STORE_LOCK:      # un envoi à la fois dans la réserve (pas d'entrelacement)
+                if saves_archive.is_archived(settings, game):
+                    # Jeu archivé (vérifié sous le verrou que prend l'archivage) : la copie d'un client
+                    # en retard est ignorée sans erreur, rien n'est recréé dans la réserve
+                    return {"fingerprint": fingerprint, "archived": "", "same": True}, None
                 meta = saves_store.reserve_meta(settings, game) or {}
                 current = saves_store.current_fingerprint(settings, game)
                 action = saves_sync.decide(

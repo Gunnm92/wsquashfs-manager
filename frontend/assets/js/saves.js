@@ -112,6 +112,8 @@ export function archiveReason(g) {
   if (imageIds().has(g.game)) return "Image présente dans la bibliothèque";
   if (!g.reserve) return "Pas de copie sur le manager : l'y envoyer d'abord";
   if (g.conflicts?.length || g.machines.some((s) => s.action === "conflit")) return "En conflit : choisis la version à garder avec « Départager… »";
+  const ahead = g.machines.find((s) => s.action === "remonter");
+  if (ahead) return `Copie plus récente sur ${ahead.name} : l'envoyer au manager d'abord`;
   return "";
 }
 

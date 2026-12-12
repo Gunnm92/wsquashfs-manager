@@ -100,7 +100,7 @@ def stop() -> None:
         _online.clear()
 
 
-def _roms_readable(settings: Settings) -> bool:
+def roms_readable(settings: Settings) -> bool:
     """Tous les dossiers roms existent et ne sont pas vides (un partage démonté laisse un dossier
     vide) ; sinon aucune conclusion sur les images absentes."""
     dirs = settings.roms_dirs
@@ -112,12 +112,18 @@ def _roms_readable(settings: Settings) -> bool:
 
 def observe(settings: Settings, images: list) -> None:
     """Relecture de la bibliothèque : échéances posées, annulées, archives restaurées."""
-    from .saves_status import _loose_name  # import ici : saves_status importe ce module
+    from .saves_status import (  # import ici : saves_status importe ce module
+        _loose_name,
+        _systems_scan,
+    )
 
     with _lock:
-        if not _ctx or settings.mode != "connecte" or not _roms_readable(settings):
+        if not _ctx or settings.mode != "connecte" or not roms_readable(settings):
             return
-        names = {info.name for info in images}
+        # Images de la bibliothèque, plus ce que voit has_image (images .squashfs, tous les dossiers
+        # roms) : la même définition décide de l'échéance, de l'archivage et de la restauration
+        found = _systems_scan(settings, ttl=0)
+        names = {info.name for info in images} | set(found["map"])
         loose = {_loose_name(n) for n in names}
 
         def present(game: str) -> bool:
@@ -190,6 +196,10 @@ def _catch_up(settings: Settings, machine_id: str, overdue: list[str]) -> None:
 
     for entry in saves_archive.archived_games(settings):
         if machine_id not in entry["pending"]:
+            continue
+        kept = saves_sync.catch_up_refusal(settings, entry["game"], machine_id)
+        if kept:
+            log.warning("archives : copie de %s gardée sur le client %s (%s)", entry["game"], machine_id, kept)
             continue
         done = saves_sync._archive_delete(settings, entry["game"], machine_id)
         if not done.get("pending"):

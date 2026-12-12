@@ -12,6 +12,7 @@ import pytest
 
 from app.models import ImageInfo
 from app.services import archive_watch, saves_archive, saves_store, saves_sync
+from app.services.errors import ManagerError
 from tests.test_saves import agents, associate, machine_ids, make_settings  # noqa: F401 (fixture)
 from tests.test_saves_archive import GAME, gz, put_version
 
@@ -191,6 +192,7 @@ def test_client_seen_retries_pending_deletes_once_back(settings, watch, monkeypa
         return {"pending": False, "ok": True}
 
     monkeypatch.setattr(saves_sync, "_archive_delete", fake_delete)
+    monkeypatch.setattr(saves_sync, "catch_up_refusal", lambda s, game, machine_id: "")   # copie inchangée
     archive_watch.client_seen(settings, "m1")
     assert calls == [(GAME, "m1")]
     assert saves_archive.archived_games(settings)[0]["pending"] == ["m2"]
@@ -254,3 +256,28 @@ def test_saves_status_reports_clients_to_the_watch(agents, settings, monkeypatch
     saves_status._unreachable.clear()
     saves_status.status(settings)
     assert lost == [deck_id]
+
+
+def test_squashfs_image_counts_as_present(settings, watch):
+    put_version(settings, GAME, gz("v1"))
+    (Path(settings.roms_dirs[0]) / "win" / f"{GAME}.squashfs").write_bytes(b"img")
+    archive_watch.observe(settings, [])
+    assert deadlines(settings) == {}
+
+
+def test_background_sync_reports_clients_to_the_watch(agents, settings, monkeypatch):  # noqa: F811
+    deck = agents("steamdeck", version="16")
+    associate(settings, deck)
+    deck_id = machine_ids(settings)["steamdeck"]
+    calls = []
+    monkeypatch.setattr(archive_watch, "client_seen", lambda s, i: calls.append(("seen", i)))
+    monkeypatch.setattr(archive_watch, "client_lost", lambda i: calls.append(("lost", i)))
+    saves_sync.sync_auto(settings)
+    assert calls == [("seen", deck_id)]
+
+    def down(*a, **kw):
+        raise ManagerError("injoignable")
+
+    monkeypatch.setattr(saves_sync, "open_machine", down)
+    saves_sync.sync_auto(settings)
+    assert calls[-1] == ("lost", deck_id)

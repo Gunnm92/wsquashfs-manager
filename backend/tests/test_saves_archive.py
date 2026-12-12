@@ -305,3 +305,79 @@ def test_sync_auto_does_not_pull_an_archived_game(agents, settings):  # noqa: F8
     saves_sync.sync_auto(settings)
     assert saves_store.reserve_games(settings) == []
     assert [e for e in deck["st"]["log"] if e["method"] == "GET" and e["path"] == "/v1/saves/tar"] == []
+
+
+# ------------------------------------------------------------------ relecture finale : garde-fous
+
+def test_archive_refused_when_a_client_copy_is_ahead(agents, settings, roms, monkeypatch):  # noqa: F811
+    deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"), newest=1000)
+    deck["st"]["games"][GAME] = {"data": gz("plus récente"), "profile": None, "newest": 5000, "size": 12}
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    assert saves_sync.archive_refusal(settings, GAME, auto=False) == "copie plus récente sur steamdeck : l'envoyer au manager d'abord"
+    [result] = saves_sync.archive(settings, [GAME], "manuel")["results"]
+    assert not result["ok"] and GAME in deck["st"]["games"] and not saves_archive.is_archived(settings, GAME)
+
+
+def test_archive_refused_when_the_library_is_unreadable(agents, settings, roms, monkeypatch):  # noqa: F811
+    _deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    (roms / "win").rmdir()                                   # partage démonté : dossier vide
+    assert saves_sync.archive_refusal(settings, GAME, auto=False) == "bibliothèque illisible (partage démonté ?)"
+    assert saves_sync.archive_refusal(settings, GAME, auto=True) == "bibliothèque illisible (partage démonté ?)"
+
+
+def test_catch_up_keeps_a_client_that_played_since(agents, settings, roms, monkeypatch):  # noqa: F811
+    from app.services import archive_watch
+
+    deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    deck["st"]["busy"].add(GAME)                              # suppression reportée
+    saves_sync.archive(settings, [GAME], "manuel")
+    assert saves_archive.archived_games(settings)[0]["pending"] == [deck_id]
+    deck["st"]["busy"].clear()
+    deck["st"]["games"][GAME] = {"data": gz("partie continuée"), "profile": None, "newest": 9000, "size": 16}
+    archive_watch._catch_up(settings, deck_id, [])
+    assert GAME in deck["st"]["games"]                        # sa progression n'est pas effacée
+    assert saves_archive.archived_games(settings)[0]["pending"] == [deck_id]
+
+
+def test_catch_up_erases_an_unchanged_client(agents, settings, roms, monkeypatch):  # noqa: F811
+    from app.services import archive_watch
+
+    deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    deck["st"]["busy"].add(GAME)
+    saves_sync.archive(settings, [GAME], "manuel")
+    deck["st"]["busy"].clear()
+    archive_watch._catch_up(settings, deck_id, [])
+    assert GAME not in deck["st"]["games"] and saves_archive.archived_games(settings)[0]["pending"] == []
+
+
+def test_archive_excludes_the_background_sync(agents, settings, roms, monkeypatch):  # noqa: F811
+    _deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    held = []
+    real = saves_archive.store_archive
+
+    def store(settings, game, origin):
+        held.append((saves_sync.BEHIND_LOCK.locked(), saves_store.STORE_LOCK.locked()))
+        return real(settings, game, origin)
+
+    monkeypatch.setattr(saves_archive, "store_archive", store)
+    saves_sync.archive(settings, [GAME], "manuel")
+    assert held == [(True, False)]
+    assert not saves_sync.BEHIND_LOCK.locked()
+
+
+def test_put_checks_archived_under_the_store_lock(mapi, monkeypatch):  # noqa: F811
+    client, _settings, headers_a, _ = mapi
+    seen = []
+    real = saves_archive.is_archived
+    monkeypatch.setattr(saves_archive, "is_archived", lambda s, g: seen.append(saves_store.STORE_LOCK.locked()) or real(s, g))
+    put_tar(client, headers_a, gz("v"), game=GAME)
+    assert seen and all(seen)

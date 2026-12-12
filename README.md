@@ -155,11 +155,16 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
   (`DELETE /v1/saves/tar?discard=1`, agent 16 : sans copie de secours sur le
   client ; avant l'agent 16, suppression normale) et réserve du jeu (courante,
   versions datées et de conflit). Refusé si l'image est présente, sans copie
-  sur le manager, en conflit, si le jeu est installé sur un client, et pour les
-  dossiers déclarés et jeux Switch. **Automatique** 24 h après la disparition
+  sur le manager, en conflit, si le jeu est installé sur un client, si un
+  client a une copie plus récente que le manager, si la bibliothèque est
+  illisible (partage démonté), et pour les dossiers déclarés et jeux Switch.
+  Un client injoignable n'est effacé à son retour que si sa copie n'a pas
+  changé depuis son dernier échange (sinon elle reste, « à faire »). **Automatique** 24 h après la disparition
   constatée par une lecture de la bibliothèque (délai mémorisé dans
   `state_dir/archive-watch.json`, aucune boucle de surveillance ; jamais si le
-  dossier roms est illisible ou vide, ni tant qu'un client ne répond pas).
+  dossier roms est illisible ou vide, ni tant qu'un client ne répond pas ; le
+  retour d'un client est vu par la synchro automatique et par l'onglet
+  Sauvegardes). Pendant un archivage, la synchro automatique attend.
   **Restauration** automatique quand l'image revient. Un client qui renvoie un
   jeu archivé est ignoré (réponse `same`). Un client injoignable est effacé à
   son retour.

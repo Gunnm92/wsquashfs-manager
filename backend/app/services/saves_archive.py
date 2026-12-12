@@ -47,6 +47,11 @@ def _info(settings: Settings, game: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def archive_info(settings: Settings, game: str) -> dict | None:
+    """Informations de l'archive d'un jeu (archive.json) ; None sans archive lisible."""
+    return _info(settings, game)
+
+
 def _write_info(settings: Settings, game: str, info: dict) -> None:
     write_atomic(_folder(settings, game) / INFO, json.dumps(info, indent=2, ensure_ascii=False) + "\n")
 
@@ -77,7 +82,15 @@ def archived_games(settings: Settings) -> list[dict]:
 def store_archive(settings: Settings, game: str, origin: str) -> dict:
     """Copie la version courante de la réserve dans l'archive du jeu (remplace une archive
     existante) ; rend les informations enregistrées. ManagerError sans version courante. Une
-    erreur d'écriture laisse la réserve intacte et aucune archive partielle."""
+    erreur d'écriture laisse la réserve intacte et aucune archive partielle. Sous STORE_LOCK : aucun
+    envoi d'un client ne remplace la version courante pendant la copie (après, il est refusé).
+    `states` (empreinte de chaque client au dernier échange) sert au rattrapage des clients
+    injoignables : une copie qui a changé depuis n'est pas effacée."""
+    with STORE_LOCK:
+        return _store_archive(settings, game, origin)
+
+
+def _store_archive(settings: Settings, game: str, origin: str) -> dict:
     source = reserve_dir(settings, game) / CURRENT
     meta = reserve_meta(settings, game) or {}
     if not source.is_file():
@@ -86,7 +99,8 @@ def store_archive(settings: Settings, game: str, origin: str) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     part, target = folder / f"{ARCHIVE}.part", folder / ARCHIVE
     info = {key: meta[key] for key in _KEPT if key in meta}
-    info.update(archived_at=int(time.time()), origin=origin, pending=[])
+    info.update(archived_at=int(time.time()), origin=origin, pending=[],
+                states=dict(meta["states"]) if isinstance(meta.get("states"), dict) else {})
     try:
         shutil.copyfile(source, part)
         if target.exists():

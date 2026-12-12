@@ -21,7 +21,7 @@ import time
 
 from ..config import Settings
 from ..models import Task, TaskStatus
-from . import saves_archive
+from . import archive_watch, saves_archive
 from .agent import AgentHost, SavesBusy
 from .clients import machine_label, machine_rows, open_machine
 from .durable import append_line
@@ -369,7 +369,9 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
             host = open_machine(settings, row["id"], timeout=15)
             info = host.info()
         except ManagerError:
+            archive_watch.client_lost(row["id"])
             continue                # injoignable, ou sans certificat : ignorée sans bruit
+        archive_watch.client_seen(settings, row["id"])     # retour d'un client : suppressions reportées
         if not isinstance(info, dict) or not info.get("auto"):
             continue                # synchro auto désactivée sur le client : jamais modifiée
         try:
@@ -514,6 +516,8 @@ def archive_refusal(settings: Settings, game: str, auto: bool) -> str:
     # Dossier déclaré ou jeu Switch : pas d'image, mais ses sauvegardes vivent hors des jeux PC
     if game.startswith((DIR_PREFIX, SWITCH_PREFIX)):
         return "seuls les jeux PC s'archivent"
+    if not archive_watch.roms_readable(settings):        # une image absente ne prouve rien
+        return "bibliothèque illisible (partage démonté ?)"
     if saves_status.has_image(settings, game):
         return "image présente dans la bibliothèque"
     if not (reserve_dir(settings, game) / CURRENT).is_file():
@@ -527,7 +531,56 @@ def archive_refusal(settings: Settings, game: str, auto: bool) -> str:
             return f"installé sur {machine['name']}"
         if auto and not machine.get("ok"):
             return f"client injoignable : {machine['name']}"
+        if machine.get("ok"):
+            ahead = _client_ahead(settings, game, machine, auto)
+            if ahead:
+                return ahead
     return ""
+
+
+def _client_ahead(settings: Settings, game: str, machine: dict, auto: bool) -> str:
+    """Raison de refus si la copie du client a changé depuis son dernier échange avec le manager
+    (l'archive, qui garde la version du manager, la perdrait) ; "" sinon. Liste illisible : refus
+    en automatique ; en manuel, le client est traité comme injoignable (suppression reportée,
+    revérifiée au rattrapage)."""
+    try:
+        listing = present_listing(open_machine(settings, machine["id"], timeout=15).saves_list(timeout=15))
+    except ManagerError:
+        return f"client injoignable : {machine['name']}" if auto else ""
+    entry = listing.get(game)
+    if entry and _decision(settings, game, {"id": machine["id"]}, entry) not in ("à jour", "descendre"):
+        return f"copie plus récente sur {machine['name']} : l'envoyer au manager d'abord"
+    return ""
+
+
+def catch_up_refusal(settings: Settings, game: str, machine_id: str) -> str:
+    """Rattrapage d'une suppression reportée : "" si la copie du client peut être effacée (absente,
+    ou inchangée depuis son dernier échange avec le manager, ou identique à l'archive) ; sinon la
+    raison (jeu installé, copie modifiée, liste illisible)."""
+    from . import install  # import ici : install importe ce module
+
+    for machine in install.status(settings)["machines"]:
+        if machine.get("id") != machine_id:
+            continue
+        names = [*machine.get("games", []), *machine.get("folders", []),
+                 *(o.get("name", "") for o in machine.get("others", []))]
+        if game in {_installed_name(n) for n in names}:
+            return "jeu installé sur le client"
+    try:
+        listing = present_listing(open_machine(settings, machine_id, timeout=15).saves_list(timeout=15))
+    except ManagerError as exc:
+        return str(exc)
+    entry = listing.get(game)
+    if not entry:
+        return ""
+    info = saves_archive.archive_info(settings, game) or {}
+    raw = info.get("states")
+    states: dict = raw if isinstance(raw, dict) else {}
+    action = decide(str(states.get(machine_id) or entry.get("state") or ""), str(entry.get("fingerprint") or ""),
+                    str(info.get("fingerprint") or ""),
+                    client_newest=int(entry.get("newest") or 0), manager_newest=int(info.get("newest") or 0),
+                    client_content=str(entry.get("content") or ""), manager_content=str(info.get("content") or ""))
+    return "" if action in ("à jour", "descendre") else "copie modifiée depuis l'archivage"
 
 
 def _archive_delete(settings: Settings, game: str, machine_id: str) -> dict:
@@ -566,24 +619,32 @@ def archive(settings: Settings, games: list[str], origin: str, job: Job | None =
     for i, game in enumerate(wanted):
         _check(job)
         _progress(job, f"archivage {i + 1}/{len(wanted)} : {game}", i, len(wanted))
-        reason = archive_refusal(settings, game, auto=origin == "auto")
-        if reason:
-            results.append(note(game, reason) | {"ok": False})
-            continue
-        try:
-            saves_archive.store_archive(settings, game, origin)
-        except (ManagerError, OSError) as exc:
-            results.append(note(game, f"archive impossible : {exc}") | {"ok": False})
-            continue
-        pending = []
-        for row in machine_rows(settings):
-            done = _archive_delete(settings, game, row["id"])
-            if done.pop("pending"):
-                pending.append(row["id"])
-            results.append(done)
-        if pending:
-            saves_archive.set_pending(settings, game, pending)
-        saves_archive.drop_reserve(settings, game)
-        results.append(note(game, "archivé sur le manager") | {"machine": "Manager", "machine_id": "manager"})
+        # Pas de passage de la synchro automatique pendant l'archivage d'un jeu : elle travaille sur
+        # des listes lues avant, et pourrait remonter une copie dans la réserve après son effacement
+        with BEHIND_LOCK:
+            results.extend(_archive_one(settings, game, origin))
     _progress(job, "archivé", len(wanted), len(wanted))
     return {"results": results}
+
+
+def _archive_one(settings: Settings, game: str, origin: str) -> list[dict]:
+    """Un jeu : refus, ou copie unique puis suppression sur chaque client et dans la réserve."""
+    reason = archive_refusal(settings, game, auto=origin == "auto")
+    if reason:
+        return [note(game, reason) | {"ok": False}]
+    try:
+        saves_archive.store_archive(settings, game, origin)
+    except (ManagerError, OSError) as exc:
+        return [note(game, f"archive impossible : {exc}") | {"ok": False}]
+    results: list[dict] = []
+    pending = []
+    for row in machine_rows(settings):
+        done = _archive_delete(settings, game, row["id"])
+        if done.pop("pending"):
+            pending.append(row["id"])
+        results.append(done)
+    if pending:
+        saves_archive.set_pending(settings, game, pending)
+    saves_archive.drop_reserve(settings, game)
+    results.append(note(game, "archivé sur le manager") | {"machine": "Manager", "machine_id": "manager"})
+    return results
