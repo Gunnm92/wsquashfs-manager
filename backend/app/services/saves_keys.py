@@ -68,6 +68,7 @@ class Resolver:
             if appid and not self.identities.get(key):
                 self.identities[key] = appid
         _, self.by_bare = saves_status.pc_names(settings)
+        self.by_exact = saves_status.exact_keys(settings)
         # Contextes sans image (archivés, ou image retirée) : leur nom d'affichage rattache aussi le nom
         # d'un ancien agent (« Blade Strangers » → segaallsbladestrangers)
         self.aliases: dict[str, str] = {}
@@ -102,9 +103,16 @@ class Resolver:
                 self.identities[key] = appid
 
     def _name_key(self, name: str) -> str:
-        """Nom technique d'un nom donné, rattaché à la seule clé préfixée qui porte ce nom technique
-        sans son système si la clé nue n'est pas connue."""
+        """Clé d'un nom donné : une clé connue reste elle-même ; le nom exact d'une seule image (clé de
+        son système : « Blade Strangers (APM3) » sous roms/segaalls → segaallsbladestrangers, jamais
+        la clé de la version PC) ; sinon son nom technique, rattaché à la seule clé préfixée qui porte
+        ce nom technique sans son système si la clé nue n'est pas connue."""
         key = tech_name(name)
+        if key == name and key in self.known:
+            return key
+        exact = self.by_exact.get(name, set())
+        if len(exact) == 1:
+            return next(iter(exact))
         if key in self.known:
             return key
         others = [k for k in self.by_bare.get(key, ()) if k != key]

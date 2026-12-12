@@ -113,7 +113,7 @@ def label_of(game: str, listings: list[dict | None]) -> str:
 _SYSTEM_EXTS = (".wsquashfs", ".squashfs")
 IMAGE_TTL_DEFAULT = 15              # secondes : relevé des noms d'images (pc_names)
 _systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set(), "bare": set(),
-                        "keys": {}, "names": {}, "by_bare": {}}
+                        "keys": {}, "names": {}, "by_bare": {}, "by_exact": {}}
 _systems_lock = threading.Lock()
 
 
@@ -177,6 +177,13 @@ def pc_names(settings: Settings, ttl: float = IMAGE_TTL_DEFAULT) -> tuple[dict[s
     return dict(found["names"]), {bare: set(keys) for bare, keys in found["by_bare"].items()}
 
 
+def exact_keys(settings: Settings, ttl: float = IMAGE_TTL_DEFAULT) -> dict[str, set[str]]:
+    """Nom de jeu exact d'une image `.wsquashfs` ou d'un dossier `.pc` → clés qui le portent (une par
+    système : « Blade Strangers (APM3) » sous roms/segaalls → segaallsbladestrangers)."""
+    found = _systems_scan(settings, ttl=ttl)
+    return {name: set(keys) for name, keys in found["by_exact"].items()}
+
+
 def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
     roots = tuple(settings.roms_roots or settings.roms_dirs)
     with _systems_lock:
@@ -191,6 +198,7 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
         keys: dict[str, str] = {}       # clé (système compris) de toute image → système
         names_: dict[str, str] = {}     # clé d'un jeu PC → nom de jeu exact (« win » d'abord)
         by_bare: dict[str, set[str]] = {}   # nom technique sans système → clés des jeux PC
+        by_exact: dict[str, set[str]] = {}  # nom de jeu exact d'un jeu PC → clés (une par système)
 
         def scan_dir(path: str, system: str) -> None:
             try:
@@ -208,6 +216,7 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
                     pc.add(key)
                     bare.add(tech_name(name))
                     by_bare.setdefault(tech_name(name), set()).add(key)
+                    by_exact.setdefault(name, set()).add(key)
                     if key not in names_ or system == "win":
                         names_[key] = name
                 for name in names:
@@ -226,7 +235,7 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
             for system_dir in systems:
                 scan_dir(system_dir.path, system_dir.name)
         cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose, pc=pc, bare=bare,
-                     keys=keys, names=names_, by_bare=by_bare)
+                     keys=keys, names=names_, by_bare=by_bare, by_exact=by_exact)
         return cache
 
 

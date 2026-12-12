@@ -2699,3 +2699,20 @@ def test_alias_never_overrides_an_explicit_appid_or_a_known_key(tmp_path):
     assert resolver.key_of("splitfictionfriendspass") == "splitfiction"
     assert resolver.key_of("splitfictionfriendspass", "77") == "splitfictionfriendspass"   # autre numéro : pas l'alias
     assert resolver.key_of("Other Game") == "othergame"                     # nom technique d'une clé existante
+
+
+def test_old_agent_arcade_and_pc_names_stay_separate(tmp_path):
+    # Version PC (roms/win) et version arcade (roms/segaalls, « (APM3) ») du même jeu : même nom
+    # technique sans système. Le nom exact d'une image désigne sa clé : jamais la clé de l'autre
+    settings = make_settings(tmp_path)
+    library(settings, tmp_path, "Blade Strangers.wsquashfs")
+    arcade = tmp_path / "roms" / "segaalls"
+    arcade.mkdir()
+    (arcade / "Blade Strangers (APM3).wsquashfs").write_bytes(b"img")
+    resolver = saves_keys.Resolver(settings)
+    grouped = resolver.group({"Blade Strangers": {"newest": 100}, "Blade Strangers (APM3)": {"newest": 200}})
+    assert {k: v["client"] for k, v in grouped.items()} == {
+        "bladestrangers": "Blade Strangers", "segaallsbladestrangers": "Blade Strangers (APM3)"}
+    assert resolver.key_of("Blade Strangers (APM3)") == "segaallsbladestrangers"
+    assert resolver.key_of("Blade Strangers") == "bladestrangers"
+    assert resolver.key_of("bladestrangers") == "bladestrangers"            # une clé reste elle-même
