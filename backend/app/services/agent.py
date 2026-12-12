@@ -191,6 +191,15 @@ class AgentRejected(ManagerError):
     """L'agent refuse la demande (HTTP 400) ; son message est dans str(exc)."""
 
 
+class RenameConflict(ManagerError):
+    """Renommage refusé par l'agent (409) ; `detail` est le motif de l'agent : « jeu monté ou en cours »,
+    « envoi en cours », « cible déjà présente », « contexte déjà présent sous la nouvelle clé »."""
+
+    def __init__(self, detail: str):
+        super().__init__(detail)
+        self.detail = detail
+
+
 class InstallOffset(ManagerError):
     """PUT refusé : le décalage ne correspond pas à ce que l'agent a reçu (409 « décalage »)."""
 
@@ -460,17 +469,18 @@ class AgentHost:
     # Routes /v1/games/* (services/install.py) : jeton seul, comme /v1/info.
 
     def _games(self, method: str, path: str, *, timeout: float, conflict: str | None = None,
-               **kwargs) -> httpx.Response:
+               typed_conflict: bool = False, **kwargs) -> httpx.Response:
         headers = {**self._head(), **kwargs.pop("headers", {})}
         try:
             response = self.client.request(method, path, timeout=timeout, headers=headers, **kwargs)
         except httpx.HTTPError as exc:
             raise self._unreachable(exc) from exc
         if response.status_code >= 400:
-            raise self._games_error(response, conflict)
+            raise self._games_error(response, conflict, typed_conflict)
         return response
 
-    def _games_error(self, response: httpx.Response, conflict: str | None) -> ManagerError:
+    def _games_error(self, response: httpx.Response, conflict: str | None,
+                     typed_conflict: bool = False) -> ManagerError:
         if response.status_code == 401:
             return ManagerError(TOKEN_REFUSED)
         data, detail = _error_body(response)
@@ -479,6 +489,8 @@ class AgentHost:
         if response.status_code == 409:
             if detail == "décalage":
                 return InstallOffset(int(data.get("part_size") or 0))
+            if typed_conflict:                   # motif gardé tel quel (renommage)
+                return RenameConflict(detail or "conflit sur le client")
             if conflict:
                 return ManagerError(conflict)
             if "envoi" in detail:
@@ -530,7 +542,7 @@ class AgentHost:
         {renamed, moved, from_key, to_key}. 400 : nom refusé ; 409 : le détail de l'agent est gardé
         (« jeu monté ou en cours », « envoi en cours », « cible déjà présente », « contexte déjà présent
         sous la nouvelle clé ») ; 500 : copie illisible."""
-        return self._games("POST", "/v1/games/rename", timeout=timeout,
+        return self._games("POST", "/v1/games/rename", timeout=timeout, typed_conflict=True,
                            json={"from": src, "to": dst, "folder": folder}).json()
 
     # ---------------------------------------------------------- réglages communs
