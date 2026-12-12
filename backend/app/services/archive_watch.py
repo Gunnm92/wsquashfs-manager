@@ -198,7 +198,9 @@ def client_seen(settings: Settings, machine_id: str) -> None:
 
 
 def _catch_up(settings: Settings, machine_id: str, overdue: list[str]) -> None:
-    from . import saves_sync
+    from . import image_delete, saves_sync
+
+    image_delete.catch_up(settings, machine_id)        # images supprimées : désinstaller d'abord
 
     for entry in saves_archive.archived_games(settings):
         if machine_id not in entry["pending"]:

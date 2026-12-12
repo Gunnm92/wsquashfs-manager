@@ -1,0 +1,148 @@
+"""Suppression d'une image de la bibliothèque (onglet Images).
+
+Conception : docs/superpowers/specs/2026-12-12-suppression-image-design.md. L'image et ses voisins
+(`.old`, `.sb-old`, surcharge `.autorun`, `.keys`) sont supprimés définitivement ; le jeu est
+désinstallé des seuls clients où il est installé (un client hors ligne : à son retour, jamais un
+échec) ; ses sauvegardes sont archivées aussitôt (restaurables si l'image revient). Rien n'est
+supprimé si un conflit de sauvegardes ou un client en avance l'interdit.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from pathlib import Path
+
+from ..config import Settings
+from ..models import ImageInfo
+from .autorun import neighbor_file
+from .durable import write_atomic
+
+PENDING_FILE = "uninstall_pending.json"
+# Voisins exacts (« <image><suffixe> ») puis voisins retenus par la règle des voisins du lanceur
+_EXACT = (".old", ".sb-old")
+_NEIGHBORS = (".autorun", ".keys")
+_lock = threading.Lock()
+
+
+def siblings(image: Path) -> list[Path]:
+    """L'image puis ses voisins présents : `.old`, `.sb-old`, surcharge `.autorun`, `.keys`."""
+    out = [image] if image.exists() else []
+    for suffix in _EXACT:
+        p = image.with_name(image.name + suffix)
+        if p.is_file():
+            out.append(p)
+    for suffix in _NEIGHBORS:
+        p = neighbor_file(image, suffix)
+        if p is not None and p not in out:
+            out.append(p)
+    return out
+
+
+def _installed(info: ImageInfo, machine: dict) -> bool:
+    """Le jeu de l'image est installé sur ce client : par sa clé, ou par son nom de jeu (une image
+    rattachée par son numéro Steam garde son propre nom chez les clients)."""
+    from .saves_sync import _installed as installed
+
+    return installed(info.save_key or info.name, machine) or installed(info.name, machine)
+
+
+def refusal(settings: Settings, game: str, status: dict) -> str:
+    """"" si les sauvegardes du jeu peuvent partir en archive après suppression de l'image ; sinon la
+    raison. Seuls les clients joignables sont interrogés (un client hors ligne est revérifié à son
+    retour par le rattrapage des archives)."""
+    from . import saves_sync
+
+    if saves_sync.conflict_versions(settings, game):
+        return "conflit de sauvegardes à départager d'abord"
+    for machine in status.get("machines", []):
+        if machine.get("ok"):
+            ahead = saves_sync._client_ahead(settings, game, machine, False)
+            if ahead:
+                return ahead
+    return ""
+
+
+def preview(settings: Settings, images: list[ImageInfo], status: dict) -> list[dict]:
+    """Par image : fichiers supprimés (taille), clients où le jeu est installé, clients hors ligne
+    (on ne sait pas s'ils l'ont : désinstallation à leur retour), sauvegardes à archiver, refus.
+    `status` : install.status, lu une fois par l'appelant."""
+    from .saves_store import reserve_dir
+
+    out = []
+    for info in images:
+        game = info.save_key or info.name
+        files = []
+        for p in siblings(info.path):
+            try:
+                size = p.stat().st_size
+            except OSError:
+                size = 0
+            files.append({"name": p.name, "size": size})
+        machines = status.get("machines", [])
+        out.append({
+            "name": info.name, "game": game, "files": files,
+            "installed": [{"id": m["id"], "name": m["name"]} for m in machines
+                          if m.get("ok") and _installed(info, m)],
+            "offline": [{"id": m["id"], "name": m["name"]} for m in machines if not m.get("ok")],
+            "saves": reserve_dir(settings, game).is_dir(),
+            "refusal": refusal(settings, game, status),
+        })
+    return out
+
+
+# ------------------------------------------------------------------ désinstallations reportées
+
+def _path(settings: Settings) -> Path:
+    return settings.state_dir / PENDING_FILE
+
+
+def _load(settings: Settings) -> dict[str, list[str]]:
+    try:
+        data = json.loads(_path(settings).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): [str(i) for i in v] for k, v in data.items() if isinstance(v, list)} \
+        if isinstance(data, dict) else {}
+
+
+def _save(settings: Settings, data: dict[str, list[str]]) -> None:
+    write_atomic(_path(settings), json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def add_pending(settings: Settings, name: str, machine_ids: list[str]) -> None:
+    """Désinstallation de `name` (nom de jeu chez les clients) à faire au retour de ces clients."""
+    with _lock:
+        data = _load(settings)
+        ids = data.setdefault(name, [])
+        ids.extend(i for i in machine_ids if i not in ids)
+        _save(settings, data)
+
+
+def pending_for(settings: Settings, machine_id: str) -> list[str]:
+    """Jeux à désinstaller de ce client à son retour, dans l'ordre d'inscription."""
+    with _lock:
+        return [name for name, ids in _load(settings).items() if machine_id in ids]
+
+
+def drop_pending(settings: Settings, name: str, machine_id: str) -> None:
+    with _lock:
+        data = _load(settings)
+        ids = [i for i in data.get(name, []) if i != machine_id]
+        if ids:
+            data[name] = ids
+        else:
+            data.pop(name, None)
+        _save(settings, data)
+
+
+def catch_up(settings: Settings, machine_id: str) -> None:
+    """Retour d'un client : désinstallations reportées (gardées en attente si elles échouent, jeu en
+    cours par exemple). Appelé avant le rattrapage des archives : une copie encore installée
+    retiendrait l'effacement de ses sauvegardes archivées."""
+    from . import install
+
+    for name in pending_for(settings, machine_id):
+        result = install.uninstall(settings, name, [machine_id])
+        if all(r.get("ok") for r in result.get("results", [])):
+            drop_pending(settings, name, machine_id)
