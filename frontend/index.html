@@ -752,6 +752,17 @@
     <button class="btn danger" id="id-run"><svg class="ico sm"><use href="#i-trash"/></svg>Supprimer</button></div>
 </dialog>
 
+<dialog id="dlg-image-rename" class="small">
+  <div class="dlg-head"><h2>Renommer</h2>
+    <button class="iconbtn" data-close title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  <label class="field">Nouveau nom<input id="ir-name" autocomplete="off" spellcheck="false"></label>
+  <div id="ir-preview"></div>
+  <p class="dlg-intro sd-note">Les fichiers sont renommés sur le disque. Les sauvegardes suivent, et les clients où le jeu est installé sont renommés aussi.</p>
+  <div class="dlg-foot"><span class="spacer"></span>
+    <button class="btn secondary" data-close>Annuler</button>
+    <button class="btn primary" id="ir-run" disabled><svg class="ico sm"><use href="#i-pen"/></svg>Renommer</button></div>
+</dialog>
+
 <dialog id="dlg-archive-delete" class="small">
   <div class="dlg-head"><h2>Supprimer l'archive</h2>
     <button class="iconbtn" data-close title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>

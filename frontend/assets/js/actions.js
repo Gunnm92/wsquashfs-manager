@@ -2,6 +2,7 @@
 
 import { openCover, openCoverLot } from "./art-choice.js";
 import { openImageDelete } from "./image-delete.js";
+import { openImageRename } from "./image-rename.js";
 import { openInstall } from "./install-dialog.js";
 import { isWsq, selectedIds } from "./install.js";
 import { api } from "./api.js";
@@ -160,6 +161,7 @@ export function init() {
     ] : [];
     openMenuNode($("d-more").parentElement, [
       menuItem("Modifier l'autorun", "pen", () => { showTab("autorun"); if (state.tab === "autorun") setAutorunEdit(true); }),
+      menuItem("Renommer…", "pen", () => openImageRename(i)),
       ...imageOnly,
       ...folderOnly,
       ...(connected() ? [setUnavailable(menuItem("Copier les sauvegardes", "save", () => copySaves()), trialReason() || (i.saves_present ? "" : NO_SAVES))] : []),

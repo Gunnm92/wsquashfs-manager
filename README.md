@@ -373,6 +373,17 @@ arrête tout), bibliothèque relue, jeu désinstallé des seuls clients concern�
 (un client hors ligne : à son retour, `uninstall_pending.json`), puis sauvegardes
 archivées. Mode Connecté seulement ; les dossiers `.pc` ont leur propre suppression.
 
+## Renommer une image
+
+`POST /api/image/rename/preview {id, name}` montre le renommage avant de le lancer :
+fichiers (ancien → nouveau), cas (retouche de forme ou numéro Steam : tout suit ;
+changement de nom : sauvegardes déplacées d'une clé à l'autre), clients renommés,
+clients hors ligne, lanceurs à mettre à jour, ou la raison du refus. `POST
+/api/image/rename {id, name}` crée une tâche `rename` (409 si refusé, ou si une tâche
+est déjà en cours sur l'image) : fichiers renommés, sauvegardes suivies, clients
+renommés (un client hors ligne à son retour), puis bibliothèque relue. Le menu `…`
+de la fiche propose « Renommer… » pour une image comme pour un dossier `.pc`.
+
 ## Configuration
 
 Variables `WSQUASHFS_MGR_*` (ou fichier `backend/.env`) :
