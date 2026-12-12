@@ -163,22 +163,6 @@ class TaskQueue:
         self._save()
         return task
 
-    def run_inline(self, kind: str, params: dict, title: str = "") -> Task:
-        """Exécute une tâche tout de suite, dans le fil de l'appelant, et la garde au journal comme les
-        autres. Pour le démarrage, avant `start` : elle passe avant les tâches relues par `load`."""
-        if kind not in self.handlers:
-            raise ValueError(f"type de tâche inconnu : {kind}")
-        now = time.time()
-        task = Task(id=secrets.token_hex(6), kind=kind, title=title, params=params,
-                    status=TaskStatus.RUNNING, created_at=now, started_at=now, log=["Démarrée"])
-        job = Job(on_progress=functools.partial(self._progress, task),
-                  on_log=functools.partial(self._log, task))
-        with self._cond:
-            self._tasks[task.id] = task
-            self._jobs[task.id] = job
-        self.run_one(task, job)
-        return self.get(task.id) or task
-
     def active_for(self, image: str) -> Task | None:
         with self._cond:
             return next((t for t in self._tasks.values()
