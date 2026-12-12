@@ -146,6 +146,9 @@ def _client_info(settings: Settings, machine_id: str) -> dict | None:
         return None
     except ManagerError:
         return {}
+    except ValueError:                          # 200 au corps non JSON : version inconnue, client joignable
+        log.warning("réponse illisible de /v1/info du client %s", machine_id)
+        return {}
     return info if isinstance(info, dict) else {}
 
 

@@ -232,6 +232,28 @@ def test_unknown_version_keeps_queue(settings, monkeypatch):
     assert image_rename.pending_for(settings, "m3") == [AB, BC]
 
 
+def test_client_info_unreadable_body_is_unknown_version(settings, monkeypatch, caplog):
+    """/v1/info répond 200 avec un corps non JSON : version inconnue ({}), pas d'exception."""
+    host = FakeHost([])
+    host.info = lambda *a, **k: (_ for _ in ()).throw(ValueError("Expecting value"))
+    use_host(monkeypatch, host)
+    with caplog.at_level(logging.WARNING):
+        assert image_rename._client_info(settings, "m3") == {}
+    assert "réponse illisible de /v1/info du client m3" in caplog.text
+
+
+def test_unreadable_info_still_replays_every_row(settings, monkeypatch):
+    """Un /v1/info illisible ne fait pas perdre les lignes suivantes de la file."""
+    image_rename.add_pending(settings, "m3", "A", "B", False)
+    image_rename.add_pending(settings, "m3", "C", "D", False)
+    host = FakeHost([None, None])
+    host.info = lambda *a, **k: (_ for _ in ()).throw(ValueError("Expecting value"))
+    use_host(monkeypatch, host)
+    image_rename.catch_up(settings, "m3")
+    assert host.calls == [("A", "B", False), ("C", "D", False)]
+    assert image_rename.pending_for(settings, "m3") == []
+
+
 def test_catch_up_is_not_reentrant(settings, monkeypatch):
     image_rename.add_pending(settings, "m3", "A", "B", False)
     image_rename.add_pending(settings, "m3", "B", "C", False)
