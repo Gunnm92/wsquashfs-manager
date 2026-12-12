@@ -11,18 +11,25 @@ import logging
 import httpx
 import pytest
 
+from app import library_index
 from app.services import (
     archive_watch,
     clients,
     image_delete,
     image_rename,
+    install,
     saves,
     saves_archive,
     saves_store,
     saves_sync,
     scan,
 )
-from app.services.agent import AgentHost, AgentRejected, AgentUnreachable, RenameConflict
+from app.services.agent import (
+    AgentHost,
+    AgentRejected,
+    AgentUnreachable,
+    RenameConflict,
+)
 from app.services.errors import ManagerError
 from tests import test_archive_watch as _aw
 from tests.test_agent import make_cert
@@ -38,11 +45,18 @@ XY = {"from": "X", "to": "Y", "folder": False}
 
 
 class FakeHost:
-    """AgentHost factice : games_rename lève la prochaine réponse de `replies` (exception, ou None)."""
+    """AgentHost factice : games_rename lève la prochaine réponse de `replies` (exception, ou None) ;
+    info() rend la version et les jeux lancés (`version`, `playing`)."""
 
     def __init__(self, replies):
         self.replies = list(replies)
         self.calls: list[tuple[str, str, bool]] = []
+        self.version = 18
+        self.playing: list[str] = []
+
+    def info(self, *args, **kwargs):
+        return {"version": str(self.version),
+                "playing": [{"game": g, "since": "2026-12-12T10:00:00Z"} for g in self.playing]}
 
     def games_rename(self, src, dst, folder, timeout=120):
         self.calls.append((src, dst, folder))
@@ -52,14 +66,28 @@ class FakeHost:
         return {"renamed": True, "moved": False, "from_key": src, "to_key": dst}
 
 
-def use_host(monkeypatch, host, version: int = 18) -> None:
-    monkeypatch.setattr(clients, "find_machine", lambda s, machine_id: {"id": machine_id, "version": version})
+def use_host(monkeypatch, host, version: int = 18, playing=()) -> None:
+    """Client factice : la version et les jeux lancés viennent de son /v1/info."""
+    if isinstance(host, FakeHost):
+        host.version, host.playing = version, list(playing)
+    monkeypatch.setattr(clients, "find_machine", lambda s, machine_id: {"id": machine_id})
     monkeypatch.setattr(clients, "open_machine", lambda s, machine_id, timeout=3600: host)
 
 
-def wire(tmp_path, settings, monkeypatch, replies, version: int = 18) -> list[dict]:
+def use_versions(monkeypatch, versions: dict, playing=()) -> None:
+    """Un client factice par identifiant de client : version (défaut 18) et jeux lancés."""
+    def open_one(s, machine_id, timeout=3600):
+        host = FakeHost([])
+        host.version, host.playing = versions.get(machine_id, 18), list(playing)
+        return host
+    monkeypatch.setattr(clients, "find_machine", lambda s, machine_id: {"id": machine_id})
+    monkeypatch.setattr(clients, "open_machine", open_one)
+
+
+def wire(tmp_path, settings, monkeypatch, replies, version: int | None = 18, playing=()) -> list[dict]:
     """Vrai AgentHost (mapping des erreurs réel) dont le transport rend `replies` (statut, corps) dans
-    l'ordre. Renvoie la liste des corps de requête reçus."""
+    l'ordre, pour les POST seulement. GET /v1/info rend `version` et `playing` ; version None : agent
+    sans /v1/info (404 sans détail). Renvoie la liste des corps de requête POST reçus."""
     cert, _ = make_cert(tmp_path)
     host = AgentHost(settings, 5, pem=cert.read_text(), url="https://agent.test", token="jeton",
                      client_id="cafe" * 8)
@@ -67,13 +95,18 @@ def wire(tmp_path, settings, monkeypatch, replies, version: int = 18) -> list[di
     pending = list(replies)
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/v1/info":
+            if version is None:
+                return httpx.Response(404, text="404 page not found")
+            return httpx.Response(200, json={"version": str(version),
+                                             "playing": [{"game": g, "since": "x"} for g in playing]})
         sent.append(json.loads(request.content))
         status, body = pending.pop(0)
         return httpx.Response(status, json=body)
 
     host.client = httpx.Client(base_url="https://agent.test", headers={"Authorization": "Bearer jeton"},
                                transport=httpx.MockTransport(handler))
-    use_host(monkeypatch, host, version)
+    use_host(monkeypatch, host)
     return sent
 
 
@@ -177,14 +210,17 @@ def test_context_conflict_drops_entry(settings, monkeypatch):
     assert image_rename.pending_for(settings, "m3") == []
 
 
-def test_old_agent_drops_pending(settings, monkeypatch):
+def test_known_old_agent_keeps_the_whole_queue(settings, monkeypatch, caplog):
+    """Agent 17 connu (/v1/info) : aucun appel, la file reste entière (le lanceur sera mis à jour)."""
     image_rename.add_pending(settings, "m3", "A", "B", False)
     image_rename.add_pending(settings, "m3", "B", "C", False)
     host = FakeHost([])
     use_host(monkeypatch, host, version=17)
-    image_rename.catch_up(settings, "m3")
+    with caplog.at_level(logging.INFO):
+        image_rename.catch_up(settings, "m3")
     assert host.calls == []
-    assert image_rename.pending_for(settings, "m3") == []
+    assert image_rename.pending_for(settings, "m3") == [AB, BC]
+    assert "lanceur à mettre à jour" in caplog.text
 
 
 def test_unknown_version_keeps_queue(settings, monkeypatch):
@@ -279,6 +315,23 @@ def test_wire_400_drops_entry(settings, tmp_path, monkeypatch):
     assert image_rename.pending_for(settings, "m3") == []
 
 
+def test_wire_404_without_version_is_pending_at_run_time(settings, tmp_path, monkeypatch):
+    """Agent sans /v1/info (version inconnue) qui répond 404 au renommage : attente, ligne ok."""
+    sent = wire(tmp_path, settings, monkeypatch, [(404, None)], version=None)
+    row = image_rename._rename_client(settings, "m1", GAME, "Jeu Nouveau", False)
+    assert len(sent) == 1
+    assert row["ok"] is True and row["message"] == "lanceur à mettre à jour : renommé après sa mise à jour"
+    assert image_rename.pending_for(settings, "m1") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
+
+
+def test_wire_replay_404_without_version_keeps_queue(settings, tmp_path, monkeypatch):
+    image_rename.add_pending(settings, "m1", "A", "B", False)
+    sent = wire(tmp_path, settings, monkeypatch, [(404, None)], version=None)
+    image_rename.catch_up(settings, "m1")
+    assert len(sent) == 1
+    assert image_rename.pending_for(settings, "m1") == [AB]
+
+
 def test_wire_400_is_an_agent_rejection(settings, tmp_path, monkeypatch):
     """Le 400 du renommage reste un AgentRejected (refus définitif), le 409 un RenameConflict."""
     cert, _ = make_cert(tmp_path)
@@ -301,6 +354,21 @@ def test_catch_up_runs_before_uninstall(settings, monkeypatch):
     monkeypatch.setattr(image_delete, "catch_up", lambda s, machine_id: calls.append(("uninstall", machine_id)))
     archive_watch._catch_up(settings, "m3", [])
     assert calls == [("rename", "m3"), ("uninstall", "m3")]
+
+
+def test_uninstall_of_a_pending_rename_target_waits(settings, monkeypatch):
+    """A→B en attente (client occupé) et désinstallation de B en attente : B n'est pas désinstallé
+    avant que A→B ne soit rejoué ; la désinstallation reste en attente."""
+    image_rename.add_pending(settings, "m1", "A", "B", False)
+    image_delete.add_pending(settings, "B", ["m1"])
+    use_host(monkeypatch, FakeHost([RenameConflict("jeu monté ou en cours")]))
+    uninstalls = []
+    monkeypatch.setattr(install, "uninstall",
+                        lambda s, name, ids, *a, **k: uninstalls.append(name) or {"results": [{"ok": False}]})
+    image_rename.catch_up(settings, "m1")
+    image_delete.catch_up(settings, "m1")
+    assert uninstalls == []
+    assert image_delete.pending_for(settings, "m1") == ["B"]
 
 
 def test_failing_rename_catch_up_does_not_stop_uninstall(settings, monkeypatch):
@@ -391,12 +459,41 @@ def test_plan_refuses_target_on_disk_running_old_and_conflict(settings, tmp_path
 
 def test_plan_targets_only_installed_clients(settings, tmp_path, monkeypatch):
     quiet(monkeypatch)
+    use_versions(monkeypatch, {"m4": 17})
     status = {"machines": [M_OK, M_AIBOX, M_OFF, M_OLD]}
     plan = image_rename.plan(settings, img(tmp_path), "Jeu Nouveau", status)
     assert plan["installed"] == [{"id": "m1", "name": "SteamBox", "version": 18},
                                  {"id": "m4", "name": "ancien", "version": 17}]
     assert plan["offline"] == [{"id": "m3", "name": "steamdeck"}]
     assert plan["old_agents"] == [{"id": "m4", "name": "ancien"}]
+    assert plan["other_copies"] == []
+
+
+def test_plan_reads_version_from_info_not_from_machine_row(settings, tmp_path, monkeypatch):
+    """Production : la ligne de status n'a pas de version ; l'agent annonce 17 dans /v1/info."""
+    quiet(monkeypatch)
+    use_versions(monkeypatch, {"m1": 17})
+    row = {k: v for k, v in M_OK.items() if k != "version"}
+    plan = image_rename.plan(settings, img(tmp_path), "Jeu Nouveau", {"machines": [row]})
+    assert plan["installed"] == [{"id": "m1", "name": "SteamBox", "version": 17}]
+    assert plan["old_agents"] == [{"id": "m1", "name": "SteamBox"}]
+
+
+def test_plan_refuses_a_game_playing_on_a_client(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    use_host(monkeypatch, FakeHost([]), playing=[GAME])
+    refusal = image_rename.plan(settings, img(tmp_path), "Jeu Nouveau", {"machines": [M_OK]})["refusal"]
+    assert refusal == "jeu en cours sur SteamBox"
+
+
+def test_plan_unreachable_installed_client_is_offline(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    host = FakeHost([])
+    host.info = lambda *a, **k: (_ for _ in ()).throw(AgentUnreachable("injoignable"))
+    use_host(monkeypatch, host)
+    plan = image_rename.plan(settings, img(tmp_path), "Jeu Nouveau", {"machines": [M_OK]})
+    assert plan["installed"] == []
+    assert plan["offline"] == [{"id": "m1", "name": "SteamBox"}]
 
 
 def test_rename_files_with_neighbours(settings, tmp_path):
@@ -551,6 +648,46 @@ def test_plan_refuses_neighbour_target_already_present(settings, tmp_path, monke
     assert info.path.exists()
 
 
+def test_plan_refuses_when_another_copy_shares_the_context(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    monkeypatch.setattr(scan, "library_scanned", lambda s: True)
+    monkeypatch.setattr(scan, "library_keys", lambda s: set())
+    monkeypatch.setattr(library_index, "library", {})          # index vide : pas d'entrée d'un autre test
+    info = img(tmp_path, name="Jeu (v1.0)", key="jeu")
+    other = img(tmp_path, name="Jeu (v1.1)", key="jeu")
+    monkeypatch.setitem(library_index.library, info.id, info)
+    monkeypatch.setitem(library_index.library, other.id, other)
+    plan = image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})
+    assert plan["refusal"] == "sauvegardes partagées avec « Jeu (v1.1) » : renommer ou supprimer d'abord l'autre copie"
+
+
+def test_plan_refuses_folder_pc_sharing_the_context_of_an_image(settings, tmp_path, monkeypatch):
+    """Jeu.pc à côté de Jeu.wsquashfs : même contexte. L'index est indexé par identifiant (système/nom),
+    donc la copie .pc, de même identifiant, est entrée sous une autre clé dans ce test."""
+    quiet(monkeypatch)
+    monkeypatch.setattr(scan, "library_scanned", lambda s: True)
+    monkeypatch.setattr(scan, "library_keys", lambda s: set())
+    monkeypatch.setattr(library_index, "library", {})
+    info = img(tmp_path, key=KEY)
+    folder = img(tmp_path, folder=True, key=KEY)
+    monkeypatch.setitem(library_index.library, "pc-" + info.id, folder)
+    refusal = image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"]
+    assert refusal == f"sauvegardes partagées avec « {GAME} » : renommer ou supprimer d'abord l'autre copie"
+
+
+def test_plan_targets_exact_installed_name_and_lists_other_copies(settings, tmp_path, monkeypatch):
+    """Clients : seul le nom exact (<nom>.wsquashfs, ou <nom>.pc) reçoit la demande ; une copie de même clé
+    installée sous un autre nom est listée à part, sans demande."""
+    quiet(monkeypatch)
+    use_versions(monkeypatch, {})
+    exact = {"id": "m1", "name": "SteamBox", "ok": True, "games": ["Jeu (v1.0).wsquashfs"], "folders": [], "others": []}
+    fuzzy = {"id": "m5", "name": "autre", "ok": True, "games": ["Jeu (v1.1).wsquashfs"], "folders": [], "others": []}
+    plan = image_rename.plan(settings, img(tmp_path, name="Jeu (v1.0)", key="jeu"), "Jeu Nouveau",
+                             {"machines": [exact, fuzzy]})
+    assert [r["id"] for r in plan["installed"]] == ["m1"]
+    assert plan["other_copies"] == [{"id": "m5", "name": "autre"}]
+
+
 def test_plan_folder_pc(settings, tmp_path, monkeypatch):
     quiet(monkeypatch)
     info = img(tmp_path, folder=True)
@@ -590,13 +727,27 @@ def rtask(info, installed=("m1",), offline=("m3",), new: str = "Jeu Nouveau"):
         "from_key": KEY, "to_key": KEY, "installed": list(installed), "offline": list(offline)})
 
 
+def rstatus(folder: bool = False, installed=("m1",), offline=("m3",)) -> dict:
+    """État des clients (install.status) : les clients `installed` ont le jeu, les `offline` sont hors ligne."""
+    entry = f"{GAME}.pc" if folder else f"{GAME}.wsquashfs"
+    rows = [{"id": i, "name": i, "ok": True, "games": [] if folder else [entry],
+             "folders": [entry] if folder else [], "others": []} for i in installed]
+    rows += [{"id": i, "name": i, "ok": False, "games": [], "folders": [], "others": []} for i in offline]
+    return {"machines": rows}
+
+
+def _row(task, machine_id: str) -> dict:
+    """Ligne de résultat d'un client (params.result.results)."""
+    return next(r for r in task.params["result"]["results"] if r["id"] == machine_id)
+
+
 def rsetup(settings, tmp_path, monkeypatch, host=None, replies=(None,), version: int = 18, folder=False):
     """Image (ou dossier) de bibliothèque, analyse et refus neutralisés, clients factices ; renvoie
     (info, journal des appels, hôte)."""
-    from app import library_index
     info = img(tmp_path, folder=folder)
     calls: list = []
     quiet(monkeypatch)
+    monkeypatch.setattr(install, "status", lambda s, refresh=False: rstatus(folder))
     monkeypatch.setattr(scan, "library_scanned", lambda s: True)       # changement de contexte : analyse faite
     monkeypatch.setattr(scan, "library_keys", lambda s: set())
     monkeypatch.setattr(library_index, "find_image", lambda s, image_id: info)
@@ -669,19 +820,30 @@ def test_run_rename_unreachable_becomes_pending(settings, tmp_path, monkeypatch)
     task = rtask(info, installed=("m1",), offline=())
     image_rename.run_rename(settings, task, None)
     assert image_rename.pending_for(settings, "m1") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
-    [row] = task.params["result"]["results"]
+    row = _row(task, "m1")
     assert row["id"] == "m1" and row["ok"] is True and "à son retour" in row["message"]
+
+
+@pytest.mark.parametrize("busy", ["jeu monté ou en cours", "envoi en cours"])
+def test_run_rename_busy_client_is_pending_not_failed(settings, tmp_path, monkeypatch, busy):
+    info, _calls, _host = rsetup(settings, tmp_path, monkeypatch, replies=[RenameConflict(busy)])
+    task = rtask(info, installed=("m1",), offline=())
+    image_rename.run_rename(settings, task, None)
+    assert (tmp_path / "roms" / "win" / "Jeu Nouveau.wsquashfs").is_file()    # pas de retour arrière
+    assert image_rename.pending_for(settings, "m1") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
+    row = _row(task, "m1")
+    assert row["ok"] is True and row["message"] == "jeu en cours : renommé à son retour"
 
 
 def test_run_rename_client_refusal_is_a_failed_row_without_rollback(settings, tmp_path, monkeypatch):
     info, _calls, _host = rsetup(settings, tmp_path, monkeypatch,
-                               replies=[RenameConflict("jeu monté ou en cours")])
+                               replies=[RenameConflict("cible déjà présente")])
     task = rtask(info, installed=("m1",), offline=())
     image_rename.run_rename(settings, task, None)
     assert (tmp_path / "roms" / "win" / "Jeu Nouveau.wsquashfs").is_file()    # pas de retour arrière
     assert image_rename.pending_for(settings, "m1") == []
-    [row] = task.params["result"]["results"]
-    assert row["ok"] is False and row["message"] == "jeu monté ou en cours"
+    row = _row(task, "m1")
+    assert row["ok"] is False and row["message"] == "cible déjà présente"
 
 
 def test_run_rename_old_agent_notes(settings, tmp_path, monkeypatch):
@@ -689,9 +851,9 @@ def test_run_rename_old_agent_notes(settings, tmp_path, monkeypatch):
     task = rtask(info, installed=("m1",), offline=())
     image_rename.run_rename(settings, task, None)
     assert host.calls == []                                   # agent 17 : aucun appel
-    [row] = task.params["result"]["results"]
-    assert row["ok"] is True and "lanceur à mettre à jour" in row["message"]
-    assert "garde l'ancien nom" in row["message"]
+    row = _row(task, "m1")
+    assert row["ok"] is True and row["message"] == "lanceur à mettre à jour : renommé après sa mise à jour"
+    assert image_rename.pending_for(settings, "m1") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
 
 
 def test_run_rename_autonome_renames_without_clients(settings, tmp_path, monkeypatch):
@@ -735,6 +897,38 @@ def test_run_rename_uses_runtime_keys_and_kind(settings, tmp_path, monkeypatch):
     assert seen == [(KEY, "jeunouveau")]                       # clés relues, pas celles de la demande
     assert host.calls == [(GAME, "Jeu Nouveau", True)]         # dossier .pc relu
     assert task.params["result"]["moved"] is True
+
+
+def test_run_rename_recomputes_clients_at_run_time(settings, tmp_path, monkeypatch):
+    """Les clients de la demande sont périmés : c'est l'état lu au lancement qui compte."""
+    info, _calls, host = rsetup(settings, tmp_path, monkeypatch, replies=[None])
+    monkeypatch.setattr(install, "status", lambda s, refresh=False: rstatus(installed=("m5",), offline=("m3",)))
+    task = rtask(info, installed=("m1",), offline=())
+    image_rename.run_rename(settings, task, None)
+    assert host.calls == [(GAME, "Jeu Nouveau", False)]        # m5 seul, m1 (périmé) n'est pas appelé
+    assert image_rename.pending_for(settings, "m1") == []
+    assert image_rename.pending_for(settings, "m3") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
+    assert [r["id"] for r in task.params["result"]["results"]] == ["m5", "m3"]
+
+
+class RecordingJob:
+    def __init__(self):
+        self.logs: list[str] = []
+
+    def log(self, message: str) -> None:
+        self.logs.append(message)
+
+
+def test_run_rename_summary_counts_outcomes_and_logs_each_row(settings, tmp_path, monkeypatch):
+    info, _calls, _host = rsetup(settings, tmp_path, monkeypatch,
+                                 replies=[None, RenameConflict("cible déjà présente")])
+    monkeypatch.setattr(install, "status", lambda s, refresh=False: rstatus(installed=("m1", "m4"), offline=("m3",)))
+    task = rtask(info, installed=(), offline=())
+    job = RecordingJob()
+    result = image_rename.run_rename(settings, task, job)
+    assert result.endswith("; 1 client(s) renommé(s), 1 en attente, 1 en échec")
+    assert len(job.logs) == 3 and job.logs[0].startswith("m1 : ")
+    assert job.logs[1] == "m4 : cible déjà présente" and "à son retour" in job.logs[2]
 
 
 def test_run_rename_result_carries_new_id(settings, tmp_path, monkeypatch):

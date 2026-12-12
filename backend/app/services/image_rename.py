@@ -1,11 +1,11 @@
 """Renommage d'une image ou d'un dossier de jeu (onglet Images) : attente des clients hors ligne.
 
-Un client qui n'est pas joignable au moment du renommage reçoit le renommage à son retour, dans
-l'ordre où il a été demandé (une file par client). Seul un refus définitif (400, 409 « cible déjà
-présente » ou « contexte déjà présent ») abandonne une attente, et avec elle les attentes suivantes qui
-partaient du nom qu'elle devait donner. Tout autre échec (client occupé, injoignable, erreur, agent
-trop ancien) arrête le rejeu de ce client et garde la file. Un agent d'une version connue plus ancienne
-que RENAME_VERSION abandonne toute sa file.
+Un client qui n'est pas joignable au moment du renommage, ou qui joue le jeu, ou qui a un agent plus
+ancien que RENAME_VERSION, reçoit le renommage à son retour, dans l'ordre où il a été demandé (une file
+par client). Seul un refus définitif (400, 409 « cible déjà présente » ou « contexte déjà présent »)
+abandonne une attente, et avec elle les attentes suivantes qui partaient du nom qu'elle devait donner.
+Tout autre échec (client occupé, injoignable, erreur, agent trop ancien) arrête le rejeu de ce client et
+garde la file. La version d'un agent et ses jeux lancés viennent de son /v1/info (`_client_info`).
 """
 
 from __future__ import annotations
@@ -27,6 +27,8 @@ _running: set[str] = set()              # clients dont un rejeu est en cours (no
 BUSY = ("jeu monté ou en cours", "envoi en cours")
 REFUSED = ("cible déjà présente",)
 REFUSED_PREFIX = ("contexte déjà présent",)
+OLD_AGENT_NOTE = "lanceur à mettre à jour : renommé après sa mise à jour"
+BUSY_NOTE = "jeu en cours : renommé à son retour"
 
 
 def _path(settings: Settings) -> Path:
@@ -118,13 +120,6 @@ def _drop_refused(settings: Settings, machine_id: str, entry: dict, reason: str)
                     later["from"], later["to"], machine_id, entry["from"], entry["to"])
 
 
-def _drop_all(settings: Settings, machine_id: str) -> None:
-    with _lock:
-        data = _load(settings)
-        data.pop(machine_id, None)
-        _save(settings, data)
-
-
 def catch_up(settings: Settings, machine_id: str) -> None:
     """Retour d'un client : rejoue ses renommages dans l'ordre. Un seul rejeu par client à la fois
     (un appel concurrent est ignoré). S'arrête et garde la file sur tout échec non définitif."""
@@ -139,6 +134,21 @@ def catch_up(settings: Settings, machine_id: str) -> None:
             _running.discard(machine_id)
 
 
+def _client_info(settings: Settings, machine_id: str) -> dict | None:
+    """/v1/info du client (`version`, `playing` : jeux lancés) ; None s'il est injoignable à l'instant,
+    {} si l'information manque (agent sans /v1/info, jeton refusé...)."""
+    from . import clients
+    from .agent import AgentUnreachable
+
+    try:
+        info = clients.open_machine(settings, machine_id, timeout=15).info()
+    except AgentUnreachable:
+        return None
+    except ManagerError:
+        return {}
+    return info if isinstance(info, dict) else {}
+
+
 def _replay(settings: Settings, machine_id: str) -> None:
     from . import clients
     from .agent import RENAME_VERSION, AgentRejected, AgentUnreachable, RenameConflict
@@ -148,13 +158,14 @@ def _replay(settings: Settings, machine_id: str) -> None:
     if not pending_for(settings, machine_id):
         return
     try:
-        machine = clients.find_machine(settings, machine_id)
+        clients.find_machine(settings, machine_id)
     except KeyError:
         return                                  # client retiré : ses attentes restent sans effet
-    version = agent_version(machine)
-    if 0 < version < RENAME_VERSION:            # version connue et trop ancienne : inutile d'insister
-        log.warning("renommages en attente abandonnés sur le client %s : agent trop ancien", machine_id)
-        _drop_all(settings, machine_id)
+    info = _client_info(settings, machine_id)
+    if info is None:
+        return                                  # hors ligne : la file attend son retour
+    if 0 < agent_version(info) < RENAME_VERSION:
+        log.info("renommages en attente gardés sur le client %s : lanceur à mettre à jour", machine_id)
         return
     host = clients.open_machine(settings, machine_id)
     while pending := pending_for(settings, machine_id):
@@ -235,6 +246,24 @@ def _pairs(info, new_name: str) -> list[tuple[Path, Path]]:
     return out
 
 
+def _sharer(info, key: str):
+    """Autre élément de la bibliothèque (image ou dossier .pc) qui a le contexte `key` ; None sinon."""
+    from .. import library_index
+
+    with library_index.library_lock:
+        items = list(library_index.library.values())
+    return next((other for other in items if other.path != info.path and other.save_key == key), None)
+
+
+def _installed_exact(info, machine: dict) -> bool:
+    """Copie installée sous ce nom exact chez le client : `<nom>.wsquashfs`, ou `<nom>.pc` pour un dossier."""
+    from .install import EXT
+
+    if info.kind == "folder":
+        return f"{info.name}.pc" in machine.get("folders", [])
+    return f"{info.name}{EXT}" in machine.get("games", [])
+
+
 def _refusal(settings: Settings, info, new_name: str, from_key: str, to_key: str,
              pairs: list[tuple[Path, Path]]) -> str:
     """Premier motif qui interdit le renommage (dans l'ordre de la spec) ; "" sinon."""
@@ -253,6 +282,9 @@ def _refusal(settings: Settings, info, new_name: str, from_key: str, to_key: str
     if to_key != from_key:                                # le contexte bouge : on vérifie sa place
         if not scan.library_scanned(settings):            # sans analyse, une clé prise passerait inaperçue
             return "bibliothèque pas encore analysée : réessayer après l'analyse"
+        other = _sharer(info, from_key)
+        if other is not None:                             # l'autre copie perdrait son contexte
+            return f"sauvegardes partagées avec « {other.name} » : renommer ou supprimer d'abord l'autre copie"
         if to_key in scan.library_keys(settings):
             return f"contexte déjà utilisé par une autre image : {to_key}"
         if reserve_dir(settings, to_key).is_dir():
@@ -270,9 +302,12 @@ def _refusal(settings: Settings, info, new_name: str, from_key: str, to_key: str
 
 def plan(settings: Settings, info, new_name: str, status: dict) -> dict:
     """Aperçu d'un renommage d'image ou de dossier .pc : fichiers, contexte (clé d'origine et d'arrivée),
-    clients où le jeu est installé, hors ligne, agents trop anciens, refus. Rien n'est modifié."""
-    from . import image_delete, saves, saves_keys
+    clients où le jeu est installé (nom exact ; une lecture de /v1/info chacun), hors ligne (ou injoignable
+    à l'instant), copies de même clé sous un autre nom, lanceurs trop anciens, refus (jeu lancé sur un
+    client compris). Rien n'est modifié."""
+    from . import image_delete, saves
     from .agent import RENAME_VERSION
+    from .saves_keys import agent_version
 
     from_key = info.save_key or saves.tech_name(info.name, info.system)
     if saves.tech_name(new_name, info.system) == saves.tech_name(info.name, info.system):
@@ -284,18 +319,39 @@ def plan(settings: Settings, info, new_name: str, status: dict) -> dict:
     valid = _valid_new(new_name)
     pairs = _pairs(info, new_name) if valid and new_name != info.name else []
     refusal = _refusal(settings, info, new_name, from_key, to_key, pairs)
-    machines = status.get("machines", [])
-    installed: list[dict] = [{"id": str(m["id"]), "name": str(m.get("name", "")), "version": saves_keys.agent_version(m)}
-                 for m in machines if m.get("ok") and image_delete._installed(info, m)]
+    installed: list[dict] = []
+    offline: list[dict] = []
+    other_copies: list[dict] = []
+    old_agents: list[dict] = []
+    playing_on = ""
+    for m in status.get("machines", []):
+        mid, mname = str(m["id"]), str(m.get("name", ""))
+        if not m.get("ok"):
+            offline.append({"id": mid, "name": mname})
+            continue
+        if not _installed_exact(info, m):                 # une copie de même clé, sous un autre nom : non visée
+            if image_delete._installed(info, m):
+                other_copies.append({"id": mid, "name": mname})
+            continue
+        client = _client_info(settings, mid)              # une lecture par client installé
+        if client is None:                                # injoignable à l'instant : hors ligne
+            offline.append({"id": mid, "name": mname})
+            continue
+        version = agent_version(client)
+        installed.append({"id": mid, "name": mname, "version": version})
+        if 0 < version < RENAME_VERSION:
+            old_agents.append({"id": mid, "name": mname})
+        plays = client.get("playing") or []
+        if not playing_on and any(isinstance(g, dict) and g.get("game") == info.name for g in plays):
+            playing_on = mname
+    if not refusal and playing_on:
+        refusal = f"jeu en cours sur {playing_on}"
     return {
         "name": info.name, "new_name": new_name, "folder": info.kind == "folder",
         "files": [{"from": src.name, "to": dst.name} for src, dst in pairs],
         "from_key": from_key, "to_key": to_key, "case": case,
-        "installed": installed,
-        "offline": [{"id": str(m["id"]), "name": str(m.get("name", ""))} for m in machines if not m.get("ok")],
-        "old_agents": [{"id": row["id"], "name": row["name"]} for row in installed
-                       if 0 < row["version"] < RENAME_VERSION],
-        "refusal": refusal,
+        "installed": installed, "offline": offline, "other_copies": other_copies,
+        "old_agents": old_agents, "refusal": refusal,
     }
 
 
@@ -421,44 +477,62 @@ def _label(settings: Settings, machine_id: str) -> str:
         return machine_id
 
 
+def _later(settings: Settings, machine_id: str, name: str, new_name: str, folder: bool, row: dict,
+           message: str) -> dict:
+    """Renommage gardé pour le retour du client : ligne ok, en attente."""
+    add_pending(settings, machine_id, name, new_name, folder)
+    return {**row, "ok": True, "state": "pending", "message": message}
+
+
 def _rename_client(settings: Settings, machine_id: str, name: str, new_name: str, folder: bool) -> dict:
-    """Renommage sur un client où le jeu est installé : une ligne de résultat, sans retour arrière."""
+    """Renommage sur un client où le jeu est installé : une ligne de résultat (état renamed, pending ou
+    failed), sans retour arrière. Injoignable, jeu monté ou en cours, lanceur trop ancien : à son retour."""
     from . import clients
-    from .agent import RENAME_VERSION, AgentUnreachable
+    from .agent import OLD_AGENT_MESSAGE, RENAME_VERSION, AgentUnreachable, RenameConflict
     from .saves_keys import agent_version
 
     label = _label(settings, machine_id)
     row = {"id": machine_id, "name": label}
     try:
-        machine = clients.find_machine(settings, machine_id)
+        clients.find_machine(settings, machine_id)
     except KeyError:
-        return {**row, "ok": False, "message": "client introuvable"}
-    version = agent_version(machine)
-    if 0 < version < RENAME_VERSION:                      # version connue trop ancienne : son nom reste
-        return {**row, "ok": True, "message": f"lanceur à mettre à jour : {label} garde l'ancien nom"}
+        return {**row, "ok": False, "state": "failed", "message": "client introuvable"}
+    info = _client_info(settings, machine_id)
+    if info is None:
+        return _later(settings, machine_id, name, new_name, folder, row, f"{label} : renommage à son retour")
+    if 0 < agent_version(info) < RENAME_VERSION:          # lanceur trop ancien : son nom reste jusqu'à la mise à jour
+        return _later(settings, machine_id, name, new_name, folder, row, OLD_AGENT_NOTE)
     try:
         clients.open_machine(settings, machine_id).games_rename(name, new_name, folder)
     except AgentUnreachable:
-        add_pending(settings, machine_id, name, new_name, folder)
-        return {**row, "ok": True, "message": f"{label} : renommage à son retour"}
-    except ManagerError as exc:                           # refus de l'agent, erreur : ligne en échec
-        return {**row, "ok": False, "message": str(exc)}
-    return {**row, "ok": True, "message": f"renommé sur {label}"}
+        return _later(settings, machine_id, name, new_name, folder, row, f"{label} : renommage à son retour")
+    except RenameConflict as exc:
+        if exc.detail in BUSY:                            # jeu monté, lancé ou envoi en cours : à son retour
+            return _later(settings, machine_id, name, new_name, folder, row, BUSY_NOTE)
+        return {**row, "ok": False, "state": "failed", "message": exc.detail}
+    except ManagerError as exc:
+        if str(exc) == OLD_AGENT_MESSAGE:                 # agent sans la route (404) : lanceur à mettre à jour
+            return _later(settings, machine_id, name, new_name, folder, row, OLD_AGENT_NOTE)
+        return {**row, "ok": False, "state": "failed", "message": str(exc)}
+    return {**row, "ok": True, "state": "renamed", "message": f"renommé sur {label}"}
 
 
 def run_rename(settings: Settings, task, job) -> str:
-    """Tâche « rename » : params {name, new_name, folder, from_key, to_key, installed (clients où le jeu
-    est installé), offline (clients hors ligne)}. Refus et clés relus au lancement, sans interroger les
-    clients ; puis fichiers renommés, contexte déplacé (les fichiers reviennent si cela échoue),
-    bibliothèque relue (une erreur n'arrête pas la suite), renommage sur les clients (injoignable, ou
-    mode autonome : à leur retour). Résultat dans params.result, avec le nouvel identifiant de l'image."""
+    """Tâche « rename » : params {name, new_name, folder, from_key, to_key, installed, offline}. Refus,
+    clés et clients relus au lancement (un seul relevé des clients, sauf en mode autonome où aucun
+    client n'est joint et où les clients des paramètres font foi) ; puis fichiers renommés, contexte
+    déplacé (les fichiers reviennent si cela échoue), bibliothèque relue (une erreur n'arrête pas la
+    suite), renommage sur les clients (injoignable, jeu en cours, lanceur ancien : à leur retour).
+    Résultat dans params.result, avec le nouvel identifiant de l'image."""
     from .. import library_index
-    from . import scan
+    from . import install, scan
 
     p = task.params
     new_name = str(p.get("new_name") or "")
     info = library_index.find_image(settings, task.image)
-    current = plan(settings, info, new_name, {"machines": []})       # clés et nature relues maintenant
+    autonome = settings.mode == "autonome"
+    status = {"machines": []} if autonome else install.status(settings)
+    current = plan(settings, info, new_name, status)                # clés, nature, clients et refus relus
     if current["refusal"]:
         raise ManagerError(current["refusal"])
     name, from_key, to_key, folder = info.name, current["from_key"], current["to_key"], current["folder"]
@@ -480,26 +554,31 @@ def run_rename(settings: Settings, task, job) -> str:
         library_index.refresh_library(settings, force=False)
     except Exception:                                     # le renommage est fait : les clients restent à prévenir
         log.exception("bibliothèque non relue après le renommage de %s", name)
-    installed = [str(i) for i in p.get("installed") or []]
-    offline = [str(i) for i in p.get("offline") or []]
     rows: list[dict] = []
-    if settings.mode == "autonome":                       # pas de client à joindre : à leur retour
-        for machine_id in installed + offline:
-            add_pending(settings, machine_id, name, new_name, folder)
+    if autonome:                                          # pas de client à joindre : à leur retour
+        for machine_id in [str(i) for i in p.get("installed") or []] + [str(i) for i in p.get("offline") or []]:
             label = _label(settings, machine_id)
-            rows.append({"id": machine_id, "name": label, "ok": True, "message": f"{label} : renommage à son retour"})
+            rows.append(_later(settings, machine_id, name, new_name, folder, {"id": machine_id, "name": label},
+                               f"{label} : renommage à son retour"))
     else:
-        for machine_id in installed:
-            row = _rename_client(settings, machine_id, name, new_name, folder)
-            rows.append(row)
-            if job is not None:
-                job.log(f"{row['name']} : {row['message']}")
-        for machine_id in offline:
-            add_pending(settings, machine_id, name, new_name, folder)
-            label = _label(settings, machine_id)
-            rows.append({"id": machine_id, "name": label, "ok": True, "message": f"{label} : renommage à son retour"})
+        for m in current["installed"]:
+            rows.append(_rename_client(settings, m["id"], name, new_name, folder))
+        for m in current["offline"]:
+            label = _label(settings, m["id"])
+            rows.append(_later(settings, m["id"], name, new_name, folder, {"id": m["id"], "name": label},
+                               f"{label} : renommage à son retour"))
+    if job is not None:
+        for row in rows:
+            job.log(f"{row['name']} : {row['message']}")
+        for copy in current["other_copies"]:
+            job.log(f"{copy['name']} : copie installée sous un autre nom : non renommée")
     target = _target(info, new_name)
     new_id = scan.folder_id(target, info.system) if folder else scan.image_id(target, info.system)
     p["result"] = {"id": new_id, "files": [{"from": src.name, "to": dst.name} for src, dst in pairs],
                    "moved": from_key != to_key, "results": rows}
-    return f"{name} renommé en {new_name} ({len(pairs)} fichier(s))"
+    summary = f"{name} renommé en {new_name} ({len(pairs)} fichier(s))"
+    if rows:
+        count = {state: sum(1 for r in rows if r["state"] == state) for state in ("renamed", "pending", "failed")}
+        summary += (f" ; {count['renamed']} client(s) renommé(s), {count['pending']} en attente, "
+                    f"{count['failed']} en échec")
+    return summary

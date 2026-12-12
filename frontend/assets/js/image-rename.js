@@ -1,6 +1,7 @@
 // image-rename.js — Renommage d'une image ou d'un dossier de jeu (#dlg-image-rename) : l'aperçu du serveur
 // liste les fichiers renommés, le cas (la clé des sauvegardes change ou non), les clients renommés, les
-// clients hors ligne (à leur retour) et les lanceurs à mettre à jour ; un nom refusé l'est avec sa raison.
+// clients hors ligne (à leur retour), les lanceurs à mettre à jour et les autres copies non renommées ; un nom
+// refusé l'est avec sa raison.
 
 import { api } from "./api.js";
 import { $, el, icon, state, toast } from "./core.js";
@@ -37,7 +38,8 @@ function previewNodes(p) {
   ];
   if (renamed.length) rows.push(line("monitor", "Clients renommés", names(renamed)));
   if (p.offline.length) rows.push(line("clock", "Hors ligne", `${names(p.offline)} : renommé à leur retour`));
-  if (p.old_agents.length) rows.push(line("alert", "Lanceur à mettre à jour", `${names(p.old_agents)} : garde l'ancien nom`));
+  if (p.old_agents.length) rows.push(line("alert", names(p.old_agents), "lanceur à mettre à jour : renommé après sa mise à jour"));
+  if (p.other_copies.length) rows.push(line("alert", names(p.other_copies), "copie installée sous un autre nom : non renommée"));
   return [el("ul", { className: "sa-erase" }, ...rows)];
 }
 
