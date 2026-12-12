@@ -62,8 +62,11 @@ Calculé depuis le nom du jeu (déjà sans `.wsquashfs` / `.pc`) :
    chasse ramenées à leurs lettres) ;
 4. ne garder que les caractères de catégorie `L*` (lettres, toutes écritures : un titre japonais ne
    devient pas vide) ou `Nd` (chiffres) — définition identique des deux côtés ;
-5. résultat vide (ex. `(2025)`, `!!!`) : `jeu-` suivi des 8 premiers caractères hexadécimaux du
+5. résultat vide (ex. `(2025)`, `!!!`) : `jeu` suivi des 8 premiers caractères hexadécimaux du
    SHA-256 du nom du jeu en UTF-8 — jamais de caractère spécial dans un nom de dossier.
+
+**Idempotence** : le nom technique d'un nom technique est lui-même (l'agent et le manager se
+renvoient ces noms) ; d'où aucun séparateur : seulement des lettres minuscules et des chiffres.
 
 *Choix du constructeur (relecture)* : minuscules simples plutôt que casefold, catégories Unicode
 explicites, repli haché : c'est ce qui se code à l'identique en Go et en Python. Les cas du contrat
@@ -73,8 +76,8 @@ Exemples : `Split Fiction`, `split-fiction`, `SPLIT_FICTION`, `Split Fiction (20
 `splitfiction` ; `Pokémon Écarlate [PAL]` → `pokemonecarlate`.
 
 **Système** : un jeu dont l'image (ou le dossier `.pc`) est dans un autre système que `win` a un
-nom technique préfixé par ce système : `segaalls-bladestrangers`, `win` sans préfixe
-(`bladestrangers`). Raison : l'essai sur la bibliothèque (2026-12-12) a montré des versions arcade et
+nom technique préfixé par le nom technique de ce système, accolé : `segaallsbladestrangers`,
+`win` sans préfixe (`bladestrangers`). Raison : l'essai sur la bibliothèque (2026-12-12) a montré des versions arcade et
 PC d'un même jeu (Blade Strangers, Darius Burst, Cotton Rock'n'Roll, Nosferatu Lilinor) qui se
 seraient fusionnées. Temporaire (ces systèmes passent en `.squashfs`, hors du lanceur) : rien de
 plus qu'un préfixe ; déplacer une image d'un système à l'autre la sépare de son contexte, sauf
@@ -98,7 +101,7 @@ Pour un jeu donné (image lancée, liste de la bibliothèque, nom reçu d'un cli
 
 1. **numéro Steam** connu et porté par **un seul** contexte → ce contexte ;
 2. sinon le contexte du **nom technique**, si son numéro est inconnu ou le même ;
-3. sinon un nouveau contexte : au nom technique, ou à `<nom technique>-<numéro>` si le contexte du
+3. sinon un nouveau contexte : au nom technique, ou à `<nom technique><numéro>` si le contexte du
    nom technique porte **un autre numéro** (deux jeux différents au même nom simplifié : pas de
    faux positif ; le manager le signale).
 
