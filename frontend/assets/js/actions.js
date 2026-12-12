@@ -1,6 +1,7 @@
 // actions.js — Vérification, essai et sauvegardes de la fiche, info-bulle.
 
 import { openCover, openCoverLot } from "./art-choice.js";
+import { openImageDelete } from "./image-delete.js";
 import { openInstall } from "./install-dialog.js";
 import { isWsq, selectedIds } from "./install.js";
 import { api } from "./api.js";
@@ -147,6 +148,7 @@ export function init() {
       menuItem("Nouvelle version…", "upload", () => showTab("version")),
       setUnavailable(menuItem("Supprimer l'ancienne version", "archive-x", () => oldAction("validate", `Supprimer définitivement l'ancienne version de « ${i.name} » (.old) ?`)), i.has_old ? "" : NO_OLD),
       setUnavailable(menuItem("Restaurer l'ancienne version", "undo", () => oldAction("restore", "Remettre l'ancienne version à la place de l'image actuelle (.old) ? La reconstruction sera perdue.")), i.has_old ? "" : NO_OLD),
+      ...(connected() && isWsq(i) ? [menuItem("Supprimer l'image…", "trash", () => openImageDelete([i]), { danger: true })] : []),
     ];
     // Dossier de jeu : compression en image .wsquashfs, puis suppression du dossier (image vérifiée avant)
     const f = isDossier(i) ? folderOf(i.id) : null;

@@ -67,7 +67,7 @@ export function dropDetail() {
   return true;
 }
 
-function closeDetail() {
+export function closeDetail() {
   if (!leaveEdit()) return;
   // Sortie en glissement ; la colonne de la liste ne reprend sa place qu'à la fin
   sheet().close();

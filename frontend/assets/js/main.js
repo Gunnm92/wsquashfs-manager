@@ -27,6 +27,7 @@ import { init as initSelbar } from "./selbar.js";
 import { init as initWhen } from "./when.js";
 import { init as initInstallDialog } from "./install-dialog.js";
 import { init as initConfig } from "./config.js";
+import { init as initImageDelete } from "./image-delete.js";
 
 import { api } from "./api.js";
 import { $, state, storage } from "./core.js";
@@ -68,6 +69,7 @@ initWhen();
 initInstallDialog();
 initInstall();
 initConfig();
+initImageDelete();
 
 (async () => {
   fillWhen();

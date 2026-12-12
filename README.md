@@ -362,6 +362,17 @@ raccourci de lancement reste à ajouter à la main.
 - **Agent trop ancien** (404/405 sans détail) : `wsquashfs-launcher --update`
   sur le client, puis relancer son agent.
 
+## Supprimer une image
+
+`POST /api/image/delete/preview {ids}` montre, par image, ce qui partirait :
+fichiers (l'image, `.old`, `.sb-old`, surcharge `.autorun`, `.keys`), clients où
+le jeu est installé, clients hors ligne, sauvegardes, ou la raison du refus
+(conflit, client joignable en avance). `POST /api/image/delete {ids}` crée une
+tâche `delete` par image acceptée : fichiers supprimés définitivement (un échec
+arrête tout), bibliothèque relue, jeu désinstallé des seuls clients concernés
+(un client hors ligne : à son retour, `uninstall_pending.json`), puis sauvegardes
+archivées. Mode Connecté seulement ; les dossiers `.pc` ont leur propre suppression.
+
 ## Configuration
 
 Variables `WSQUASHFS_MGR_*` (ou fichier `backend/.env`) :

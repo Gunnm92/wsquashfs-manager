@@ -126,6 +126,8 @@ def test_run_delete_order(settings, tmp_path, monkeypatch):
         "name": name, "results": [{"machine_id": "m1", "ok": True, "message": "désinstallé de SteamBox"}]})
     monkeypatch.setattr(saves_sync, "archive", lambda s, games, origin, job=None: calls.append(("archive", games, origin)) or {
         "results": [{"game": KEY, "ok": True, "message": "archivé sur le manager"}]})
+    from tests.test_saves_archive import gz, put_version
+    put_version(settings, KEY, gz("v1"))                         # sauvegardes sur le manager
     task = _task(info)
     image_delete.run_delete(settings, task, None)
     assert not info.path.exists() and not old.exists()
@@ -166,3 +168,15 @@ def test_run_delete_refused_touches_nothing(settings, tmp_path, monkeypatch):
     with pytest.raises(ManagerError, match="conflit"):
         image_delete.run_delete(settings, _task(info), None)
     assert info.path.exists()
+
+
+def test_run_delete_without_saves_skips_archive(settings, tmp_path, monkeypatch):
+    from app import library_index
+    info = img(tmp_path)
+    calls = []
+    monkeypatch.setattr(image_delete, "refusal", lambda s, game, status: "")
+    monkeypatch.setattr(library_index, "refresh_library", lambda s, force: [])
+    monkeypatch.setattr(saves_sync, "archive", lambda *a, **k: calls.append("archive"))
+    task = _task(info, machines=(), offline=())
+    image_delete.run_delete(settings, task, None)
+    assert calls == [] and task.params["result"]["results"] == []

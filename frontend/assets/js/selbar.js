@@ -4,6 +4,7 @@
 import { $, setUnavailable } from "./core.js";
 import { inst, isWsq, presentOn, removableFrom, selectedImages } from "./install.js";
 import { coverFolders, deleteFolders, openPack, selectedFolders, toPack } from "./pack.js";
+import { openImageDelete } from "./image-delete.js";
 import { busy, saveGameOf } from "./saves.js";
 import { syncGames, syncMoves } from "./saves-ops.js";
 
@@ -42,6 +43,7 @@ export function paintSelectionActions() {
   const uninstall = !wsq.length ? "Aucune image .wsquashfs dans la sélection"
     : !wsq.some((i) => removableFrom(i).length) ? "Aucune image sélectionnée n'est dans le dossier d'installation d'un client joignable" : "";
   setUnavailable($("btn-inst-uninstall"), uninstall);
+  setUnavailable($("btn-image-delete"), wsq.length ? "" : "Aucune image .wsquashfs dans la sélection");
 }
 
 export function init() {
@@ -49,4 +51,5 @@ export function init() {
   $("btn-pack").onclick = () => openPack(selectedFolders().filter(toPack));
   $("btn-folder-cover").onclick = () => coverFolders(selectedFolders());
   $("btn-folder-delete").onclick = () => deleteFolders(selectedFolders());
+  $("btn-image-delete").onclick = () => openImageDelete(selectedImages().filter(isWsq));
 }

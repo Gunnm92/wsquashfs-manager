@@ -165,6 +165,7 @@
       <span class="sep"></span>
       <button class="iconbtn bare lg" id="btn-inst-install" data-connected title="Installer sur…" aria-label="Copier les images sélectionnées (.wsquashfs) dans le dossier des jeux des clients associés"><span data-aico="install"></span></button>
       <button class="iconbtn bare lg" id="btn-inst-uninstall" data-connected title="Désinstaller de…" aria-label="Retirer les images sélectionnées (.wsquashfs) des clients associés ; elles restent dans la bibliothèque"><span data-aico="eject"></span></button>
+      <button class="iconbtn bare lg" id="btn-image-delete" data-connected title="Supprimer les images…" aria-label="Supprimer les images sélectionnées (.wsquashfs) : fichiers effacés, jeu désinstallé des clients, sauvegardes archivées"><svg class="ico"><use href="#i-trash"/></svg></button>
       <span class="sep" data-folder-actions hidden></span>
       <button class="btn soft" id="btn-pack" data-folder-actions hidden title="Analyse chaque dossier sélectionné et propose un autorun justifié, puis le compresse en image .wsquashfs"><svg class="ico sm"><use href="#i-package"/></svg>Compresser…</button>
       <button class="iconbtn bare lg" id="btn-folder-cover" data-folder-actions hidden title="Illustrations des dossiers" aria-label="Illustration de chaque dossier sélectionné : écrite dans le dossier, intégrée à la compression"><svg class="ico"><use href="#i-image"/></svg></button>
@@ -739,6 +740,16 @@
   <div class="dlg-foot"><span class="spacer"></span>
     <button class="btn secondary" data-close>Annuler</button>
     <button class="btn primary" id="sa-run"><svg class="ico sm"><use href="#i-archive"/></svg>Archiver</button></div>
+</dialog>
+
+<dialog id="dlg-image-delete" class="small">
+  <div class="dlg-head"><h2>Supprimer l'image</h2>
+    <button class="iconbtn" data-close title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  <div id="id-items"></div>
+  <p class="dlg-intro sd-note">Les fichiers sont supprimés définitivement (pas de corbeille). Les sauvegardes, elles, sont gardées en archive par le manager.</p>
+  <div class="dlg-foot"><span class="spacer"></span>
+    <button class="btn secondary" data-close>Annuler</button>
+    <button class="btn danger" id="id-run"><svg class="ico sm"><use href="#i-trash"/></svg>Supprimer</button></div>
 </dialog>
 
 <dialog id="dlg-archive-delete" class="small">

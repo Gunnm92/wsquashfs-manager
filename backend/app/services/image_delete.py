@@ -191,7 +191,10 @@ def run_delete(settings: Settings, task, job) -> str:
             results.append(row)
     if offline:
         add_pending(settings, name, offline)
-    archived = saves_sync.archive(settings, [game], origin="suppression", job=job)
-    results.extend(archived.get("results", []))
+    from .saves_store import reserve_dir
+
+    if reserve_dir(settings, game).is_dir():               # rien sur le manager : rien à archiver
+        archived = saves_sync.archive(settings, [game], origin="suppression", job=job)
+        results.extend(archived.get("results", []))
     p["result"] = {"files": files, "results": results}
     return f"{name} supprimé ({len(files)} fichier(s))"
