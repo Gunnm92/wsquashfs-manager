@@ -28,6 +28,7 @@ import { init as initWhen } from "./when.js";
 import { init as initInstallDialog } from "./install-dialog.js";
 import { init as initConfig } from "./config.js";
 import { init as initImageDelete } from "./image-delete.js";
+import { init as initImageRename } from "./image-rename.js";
 
 import { api } from "./api.js";
 import { $, state, storage } from "./core.js";
@@ -70,6 +71,7 @@ initInstallDialog();
 initInstall();
 initConfig();
 initImageDelete();
+initImageRename();
 
 (async () => {
   fillWhen();

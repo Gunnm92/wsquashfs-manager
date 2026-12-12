@@ -74,6 +74,7 @@ def agent_cert_path(settings: Settings) -> Path:
 # Hôte : nom ou IPv4, ou adresse IPv6 entre crochets ([fe80::1], comme l'écrit le lanceur)
 PAIR_CODE_RE = re.compile(r"^wsq://([A-Za-z0-9_-]+)@(\[[\w:.%-]+\]|[^\s/:@#\[\]]+):(\d+)#([0-9A-Fa-f]{64})$")
 DISCARD_VERSION = 16            # premier agent qui sait supprimer sans archive de sécurité (discard=1)
+RENAME_VERSION = 18             # premier agent qui renomme une image installée et le contexte du jeu
 PAIR_VERSION = 7                # premier agent qui échange le secret du code contre un jeton durable
 PAIR_EXPIRED = ("code d'association expiré ou déjà utilisé : relancer « wsquashfs-launcher --pair » "
                 "sur le client, puis coller le nouveau code")
@@ -188,6 +189,15 @@ class AgentUnreachable(ManagerError):
 
 class AgentRejected(ManagerError):
     """L'agent refuse la demande (HTTP 400) ; son message est dans str(exc)."""
+
+
+class RenameConflict(ManagerError):
+    """Renommage refusé par l'agent (409) ; `detail` est le motif de l'agent : « jeu monté ou en cours »,
+    « envoi en cours », « cible déjà présente », « contexte déjà présent sous la nouvelle clé »."""
+
+    def __init__(self, detail: str):
+        super().__init__(detail)
+        self.detail = detail
 
 
 class InstallOffset(ManagerError):
@@ -459,17 +469,18 @@ class AgentHost:
     # Routes /v1/games/* (services/install.py) : jeton seul, comme /v1/info.
 
     def _games(self, method: str, path: str, *, timeout: float, conflict: str | None = None,
-               **kwargs) -> httpx.Response:
+               typed_conflict: bool = False, **kwargs) -> httpx.Response:
         headers = {**self._head(), **kwargs.pop("headers", {})}
         try:
             response = self.client.request(method, path, timeout=timeout, headers=headers, **kwargs)
         except httpx.HTTPError as exc:
             raise self._unreachable(exc) from exc
         if response.status_code >= 400:
-            raise self._games_error(response, conflict)
+            raise self._games_error(response, conflict, typed_conflict)
         return response
 
-    def _games_error(self, response: httpx.Response, conflict: str | None) -> ManagerError:
+    def _games_error(self, response: httpx.Response, conflict: str | None,
+                     typed_conflict: bool = False) -> ManagerError:
         if response.status_code == 401:
             return ManagerError(TOKEN_REFUSED)
         data, detail = _error_body(response)
@@ -478,6 +489,8 @@ class AgentHost:
         if response.status_code == 409:
             if detail == "décalage":
                 return InstallOffset(int(data.get("part_size") or 0))
+            if typed_conflict:                   # motif gardé tel quel (renommage)
+                return RenameConflict(detail or "conflit sur le client")
             if conflict:
                 return ManagerError(conflict)
             if "envoi" in detail:
@@ -523,6 +536,14 @@ class AgentHost:
         return self._games("DELETE", "/v1/games/file", timeout=timeout,
                            conflict="jeu monté ou en cours : suppression refusée",
                            params={"name": name}).json()
+
+    def games_rename(self, src: str, dst: str, folder: bool, timeout: float = 120) -> dict:
+        """Renomme le jeu installé (image, ou dossier `.pc`) et son contexte →
+        {renamed, moved, from_key, to_key}. 400 : nom refusé ; 409 : le détail de l'agent est gardé
+        (« jeu monté ou en cours », « envoi en cours », « cible déjà présente », « contexte déjà présent
+        sous la nouvelle clé ») ; 500 : copie illisible."""
+        return self._games("POST", "/v1/games/rename", timeout=timeout, typed_conflict=True,
+                           json={"from": src, "to": dst, "folder": folder}).json()
 
     # ---------------------------------------------------------- réglages communs
     # Routes /v1/config* (services/machine_config.py) : fichiers ~/.config/wsquashfs/ du client.

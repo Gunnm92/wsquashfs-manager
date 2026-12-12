@@ -189,6 +189,7 @@ def test_every_queue_handler_receives_settings_task_job(tmp_path, monkeypatch):
         "cover": "run_cover", "pack": "run_pack", "update": "run_update",
         "trial": "run_trial", "runner": "run_runner", "relink": "run_relink",
         "saves": "run_saves", "install": "run_install", "delete": "run_delete",
+        "rename": "run_rename",
     }
     assert set(deps.queue.handlers) == set(fonctions)
     for nom in fonctions.values():

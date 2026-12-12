@@ -10,6 +10,7 @@ supprimé si un conflit de sauvegardes ou un client en avance l'interdit.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from pathlib import Path
 
@@ -22,6 +23,7 @@ PENDING_FILE = "uninstall_pending.json"
 # Voisins exacts (« <image><suffixe> ») puis voisins retenus par la règle des voisins du lanceur
 _EXACT = (".old", ".sb-old")
 _NEIGHBORS = (".autorun", ".keys")
+log = logging.getLogger(__name__)
 _lock = threading.Lock()
 
 
@@ -152,10 +154,14 @@ def catch_up(settings: Settings, machine_id: str) -> None:
     """Retour d'un client : désinstallations reportées (gardées en attente si elles échouent, jeu en
     cours par exemple). Appelé avant le rattrapage des archives : une copie encore installée
     retiendrait l'effacement de ses sauvegardes archivées."""
-    from . import install, scan
+    from . import image_rename, install, scan
 
     back = set(scan.library_names(settings).values())
+    renaming_to = {entry["to"] for entry in image_rename.pending_for(settings, machine_id)}
     for name in pending_for(settings, machine_id):
+        if name in renaming_to:                    # un renommage en attente vise ce nom : d'abord lui
+            log.info("désinstallation de %s reportée : renommage en attente sur le client %s", name, machine_id)
+            continue
         if name in back:                           # l'image est revenue : le jeu reste installé
             drop_pending(settings, name, machine_id)
             continue

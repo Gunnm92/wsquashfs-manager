@@ -638,3 +638,72 @@ def test_image_delete_skips_refused_and_queues_others(client, monkeypatch, queue
     [task_id] = result["tasks"]
     task = client.get(f"/api/tasks/{task_id}").json()
     assert task["kind"] == "delete" and task["params"]["machines"] == ["m1"] and task["params"]["offline"] == ["m3"]
+
+
+# ------------------------------------------------------------------ renommage d'une image
+
+def test_image_rename_route_preview_and_submit(client, monkeypatch, queue):
+    from app.services import install, saves_sync
+    monkeypatch.setattr(deps.settings, "mode", "connecte")
+    monkeypatch.setattr(install, "status", lambda settings, refresh=False: {"machines": [
+        {"id": "m1", "name": "SteamBox", "ok": True, "games": ["jeu.wsquashfs"], "folders": [], "others": []},
+        {"id": "m3", "name": "steamdeck", "ok": False, "games": [], "folders": [], "others": []}]})
+    monkeypatch.setattr(saves_sync, "conflict_versions", lambda s, game: [])
+    client.get("/api/library")
+    preview = client.post("/api/image/rename/preview", json={"id": "windows/jeu", "name": "Jeu"}).json()
+    assert preview["id"] == "windows/jeu" and preview["refusal"] == ""
+    assert preview["installed"] == [{"id": "m1", "name": "SteamBox", "version": 0}]
+    assert preview["offline"] == [{"id": "m3", "name": "steamdeck"}]
+    result = client.post("/api/image/rename", json={"id": "windows/jeu", "name": "Jeu"}).json()
+    task = client.get(f"/api/tasks/{result['task']}").json()
+    assert task["kind"] == "rename" and task["params"]["installed"] == ["m1"]
+    assert task["params"]["offline"] == ["m3"] and task["params"]["new_name"] == "Jeu"
+    # une seconde demande sur la même image : tâche déjà en attente
+    again = client.post("/api/image/rename", json={"id": "windows/jeu", "name": "Jeu"})
+    assert again.status_code == 409 and "une tâche est déjà" in again.json()["detail"]
+
+
+def test_image_rename_refusal_is_409(client, monkeypatch, queue):
+    from app.services import install
+    monkeypatch.setattr(deps.settings, "mode", "connecte")
+    monkeypatch.setattr(install, "status", lambda settings, refresh=False: {"machines": []})
+    client.get("/api/library")
+    r = client.post("/api/image/rename", json={"id": "windows/jeu", "name": "jeu"})
+    assert r.status_code == 409 and r.json()["detail"] == "nom identique"
+    assert queue.list() == []
+
+
+def test_image_rename_autonome_skips_clients(client, monkeypatch, queue):
+    from app.services import install, saves_sync
+
+    def no_status(*a, **k):
+        raise AssertionError("mode autonome : les clients ne sont pas interrogés")
+    monkeypatch.setattr(deps.settings, "mode", "autonome")
+    monkeypatch.setattr(install, "status", no_status)
+    monkeypatch.setattr(saves_sync, "conflict_versions", lambda s, game: [])
+    client.get("/api/library")
+    preview = client.post("/api/image/rename/preview", json={"id": "windows/jeu", "name": "Jeu"}).json()
+    assert preview["installed"] == [] and preview["offline"] == []
+    result = client.post("/api/image/rename", json={"id": "windows/jeu", "name": "Jeu"}).json()
+    assert client.get(f"/api/tasks/{result['task']}").json()["params"]["installed"] == []
+
+
+def test_folder_rename_is_accepted_and_other_kinds_refused(folders_client, monkeypatch, queue):
+    from fastapi import HTTPException
+
+    from app import task_submit
+    from app.services import install, saves_sync, scan
+    monkeypatch.setattr(deps.settings, "mode", "connecte")
+    monkeypatch.setattr(install, "status", lambda settings, refresh=False: {"machines": []})
+    monkeypatch.setattr(scan, "library_scanned", lambda settings: True)
+    monkeypatch.setattr(saves_sync, "conflict_versions", lambda s, game: [])
+    folders_client.get("/api/library")
+    preview = folders_client.post("/api/image/rename/preview", json={"id": "win/Jeu.pc", "name": "Jeu v2"}).json()
+    assert preview["folder"] is True and preview["refusal"] == ""
+    result = folders_client.post("/api/image/rename", json={"id": "win/Jeu.pc", "name": "Jeu v2"}).json()
+    task = folders_client.get(f"/api/tasks/{result['task']}").json()
+    assert task["kind"] == "rename" and task["params"]["folder"] is True
+    # le garde-fou des dossiers reste pour les autres actions
+    target = library_index.library["win/Jeu.pc"]
+    with pytest.raises(HTTPException, match="dossier"):
+        task_submit.submit(queue, target, "delete", {}, "x", rebuild=False)
