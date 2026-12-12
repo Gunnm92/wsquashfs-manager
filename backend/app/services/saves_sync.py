@@ -603,7 +603,8 @@ def _archive_delete(settings: Settings, game: str, machine_id: str) -> dict:
         return result
     except ManagerError:
         # Client hors ligne : le cas normal (le Steam Deck ne se connecte presque jamais), pas un échec
-        result.update(ok=True, deferred=True, message=f"{label} hors ligne : suppression à son retour", pending=True)
+        result.update(ok=True, deferred=True, message=f"{label} hors ligne : suppression à son retour", pending=True,
+                      offline=True)
         return result
     removed = int(reply.get("removed") or 0)
     result.update(ok=True, message=f"supprimée sur {label}" if removed else f"rien à supprimer sur {label}")
@@ -635,6 +636,10 @@ def _archive_one(settings: Settings, game: str, origin: str) -> list[dict]:
     reason = archive_refusal(settings, game, auto=origin == "auto")
     if reason:
         return [note(game, reason) | {"ok": False}]
+    # Clients qui ont déjà eu une copie de ce jeu (synchronisés au moins une fois) : un client hors
+    # ligne sans copie connue n'a rien à supprimer (le Deck n'a que quelques jeux)
+    meta = reserve_meta(settings, game) or {}
+    known = {*(meta.get("states") or {}), *(meta.get("synced") or {})}
     try:
         saves_archive.store_archive(settings, game, origin)
     except (ManagerError, OSError) as exc:
@@ -643,6 +648,8 @@ def _archive_one(settings: Settings, game: str, origin: str) -> list[dict]:
     pending = []
     for row in machine_rows(settings):
         done = _archive_delete(settings, game, row["id"])
+        if done.pop("offline", False) and row["id"] not in known:
+            continue
         if done.pop("pending"):
             pending.append(row["id"])
         results.append(done)

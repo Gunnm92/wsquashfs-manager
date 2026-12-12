@@ -206,6 +206,7 @@ def test_auto_archive_does_not_wait_for_offline_clients(agents, settings, roms, 
     # supprimée à son retour, seulement si le jeu n'y est pas installé et que sa copie n'a pas changé
     _deck, deck_id = deck_with_game(agents, settings)
     put_version(settings, GAME, gz("v1"))
+    saves_store.record_state(settings, GAME, deck_id, "f" * 64)
     set_saves_machine_field(settings, deck_id, "url", "https://127.0.0.1:9")    # éteint
     installed(monkeypatch, [(deck_id, "steamdeck", False, [])])
     assert saves_sync.archive_refusal(settings, GAME, auto=True) == ""
@@ -217,6 +218,7 @@ def test_auto_archive_does_not_wait_for_offline_clients(agents, settings, roms, 
 def test_manual_archive_marks_unreachable_clients_pending(agents, settings, roms, monkeypatch):  # noqa: F811
     _deck, deck_id = deck_with_game(agents, settings)
     put_version(settings, GAME, gz("v1"))
+    saves_store.record_state(settings, GAME, deck_id, "f" * 64)              # le Deck a déjà eu une copie
     set_saves_machine_field(settings, deck_id, "url", "https://127.0.0.1:9")    # éteint
     installed(monkeypatch, [(deck_id, "steamdeck", False, [])])
     assert saves_sync.archive_refusal(settings, GAME, auto=False) == ""
@@ -453,3 +455,15 @@ def test_client_upload_during_the_copy_waits_then_is_ignored(mapi, monkeypatch):
     archive = saves_archive.archive_root(settings) / GAME / saves_archive.ARCHIVE
     assert archive.read_bytes() == gz("v1")
     assert (saves_store.reserve_dir(settings, GAME) / saves_store.CURRENT).read_bytes() == gz("v1")
+
+
+def test_offline_client_that_never_had_the_game_is_left_out(agents, settings, roms, monkeypatch):  # noqa: F811
+    # Le Deck n'a que quelques jeux : hors ligne et jamais synchronisé pour ce jeu, rien à lui demander
+    _deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    set_saves_machine_field(settings, deck_id, "url", "https://127.0.0.1:9")    # éteint
+    installed(monkeypatch, [(deck_id, "steamdeck", False, [])])
+    results = saves_sync.archive(settings, [GAME], "manuel")["results"]
+    assert saves_archive.is_archived(settings, GAME)
+    assert saves_archive.archived_games(settings)[0]["pending"] == []
+    assert [r for r in results if r["machine_id"] == deck_id] == []

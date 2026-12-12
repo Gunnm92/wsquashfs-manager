@@ -8,6 +8,7 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ## TASK-022 — 2026-12-12
 **What:** Archivage : un client hors ligne (le Steam Deck, presque toujours) n'est plus un échec ni attendu par l'automatique ; suppression reportée à son retour.
 **Decisions:** Sûr grâce au rattrapage revérifié (jeu installé ou copie modifiée → gardée).
+**Outcome:** Un client hors ligne qui n'a jamais eu de copie du jeu (jamais synchronisé) n'est pas concerné du tout.
 
 ---
 
