@@ -383,3 +383,41 @@ def image_delete_submit(settings: SettingsDep, queue: QueueDep, body: DeleteIds)
             continue
         created.append(task.id)
     return {"tasks": created, "skipped": skipped}
+
+
+# ------------------------------------------------------------------ renommage
+
+class RenameBody(BaseModel):
+    id: str
+    name: str
+
+
+def _rename_plan(settings: Settings, body: RenameBody) -> tuple[ImageInfo, dict]:
+    """Image ou dossier de jeu à renommer et son aperçu. Clients lus une fois ; en mode autonome, aucun
+    (le renommage reste permis, sans client)."""
+    from ..services import image_rename, install
+
+    info = library_index.find_image(settings, body.id)
+    status = {"machines": []} if settings.mode == "autonome" else install.status(settings)
+    return info, image_rename.plan(settings, info, body.name, status)
+
+
+@router.post("/api/image/rename/preview")
+def image_rename_preview(settings: SettingsDep, body: RenameBody):
+    """Ce que le renommage ferait : fichiers, contexte, clients concernés, refus."""
+    info, item = _rename_plan(settings, body)
+    return item | {"id": info.id}
+
+
+@router.post("/api/image/rename")
+def image_rename_submit(settings: SettingsDep, queue: QueueDep, body: RenameBody):
+    """Renomme l'image ou le dossier (tâche « rename ») ; refus ou tâche en cours : 409 avec la raison."""
+    info, item = _rename_plan(settings, body)
+    if item["refusal"]:
+        raise HTTPException(status_code=409, detail=item["refusal"])
+    params = {"name": info.name, "new_name": body.name, "folder": item["folder"],
+              "from_key": item["from_key"], "to_key": item["to_key"],
+              "installed": [m["id"] for m in item["installed"]], "offline": [m["id"] for m in item["offline"]]}
+    task = task_submit.submit(queue, info, "rename", params, f"Renommage de {info.name} en {body.name}",
+                              rebuild=False)
+    return {"task": task.id}

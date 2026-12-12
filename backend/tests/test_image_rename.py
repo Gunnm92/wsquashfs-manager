@@ -579,3 +579,124 @@ def test_bookkeeping_failure_after_move_is_logged_not_raised(settings, watch, mo
     assert not saves_store.reserve_dir(settings, KEY).exists()
     assert saves_store.reserve_meta(settings, "jeunouveau")["name"] == "Jeu Nouveau"
     assert "désinstallations reportées de" in caplog.text
+
+
+# ------------------------------------------------------------------ tâche « rename »
+
+def rtask(info, installed=("m1",), offline=("m3",), new: str = "Jeu Nouveau"):
+    from types import SimpleNamespace
+    return SimpleNamespace(image=info.id, image_path=str(info.path), params={
+        "name": info.name, "new_name": new, "folder": info.kind == "folder",
+        "from_key": KEY, "to_key": KEY, "installed": list(installed), "offline": list(offline)})
+
+
+def rsetup(settings, tmp_path, monkeypatch, host=None, replies=(None,), version: int = 18, folder=False):
+    """Image (ou dossier) de bibliothèque, analyse et refus neutralisés, clients factices ; renvoie
+    (info, journal des appels, hôte)."""
+    from app import library_index
+    info = img(tmp_path, folder=folder)
+    calls: list = []
+    quiet(monkeypatch)
+    monkeypatch.setattr(library_index, "find_image", lambda s, image_id: info)
+    monkeypatch.setattr(library_index, "refresh_library", lambda s, force: calls.append("refresh") or [])
+    real_files, real_context = image_rename.rename_files, image_rename.move_context
+    monkeypatch.setattr(image_rename, "rename_files",
+                        lambda i, new: calls.append("files") or real_files(i, new))
+    monkeypatch.setattr(image_rename, "move_context",
+                        lambda *a: calls.append("context") or real_context(*a))
+    host = host or FakeHost(replies)
+    use_host(monkeypatch, host, version)
+    return info, calls, host
+
+
+def test_run_rename_order(settings, tmp_path, monkeypatch):
+    info, calls, host = rsetup(settings, tmp_path, monkeypatch)
+    task = rtask(info, installed=("m1",), offline=("m3",))
+    result = image_rename.run_rename(settings, task, None)
+    assert calls == ["files", "context", "refresh"]          # clients après le disque et la bibliothèque
+    assert host.calls == [(GAME, "Jeu Nouveau", False)]
+    assert (tmp_path / "roms" / "win" / "Jeu Nouveau.wsquashfs").is_file()
+    assert not info.path.exists()
+    assert image_rename.pending_for(settings, "m3") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
+    out = task.params["result"]
+    assert out["files"] == [{"from": f"{GAME}.wsquashfs", "to": "Jeu Nouveau.wsquashfs"}]
+    assert out["moved"] is False
+    assert [r["id"] for r in out["results"]] == ["m1", "m3"] and all(r["ok"] for r in out["results"])
+    assert "Jeu Nouveau" in result
+
+
+def test_run_rename_file_error_rolls_back(settings, tmp_path, monkeypatch):
+    from app.services.errors import ManagerError
+    info, calls, host = rsetup(settings, tmp_path, monkeypatch)
+
+    def refuse(src, dst):
+        raise PermissionError("lecture seule")
+    monkeypatch.setattr(image_rename, "_move", refuse)
+    with pytest.raises(ManagerError, match="lecture seule"):
+        image_rename.run_rename(settings, rtask(info), None)
+    assert calls == ["files"] and host.calls == []           # rien d'autre n'a été appelé
+    assert info.path.exists()
+    assert image_rename.pending_for(settings, "m3") == []
+
+
+def test_run_rename_context_error_moves_files_back(settings, tmp_path, monkeypatch):
+    from app.services.errors import ManagerError
+    info, calls, host = rsetup(settings, tmp_path, monkeypatch)
+
+    def failing_context(*args):
+        raise ManagerError("déplacement du contexte impossible")
+    monkeypatch.setattr(image_rename, "move_context", failing_context)
+    with pytest.raises(ManagerError, match="contexte"):
+        image_rename.run_rename(settings, rtask(info), None)
+    assert info.path.exists() and not (tmp_path / "roms" / "win" / "Jeu Nouveau.wsquashfs").exists()
+    assert calls == ["files"] and host.calls == []
+
+
+def test_run_rename_refused_touches_nothing(settings, tmp_path, monkeypatch):
+    from app.services.errors import ManagerError
+    info, calls, host = rsetup(settings, tmp_path, monkeypatch)
+    monkeypatch.setattr(scan, "image_in_use", lambda image, key="": True)
+    with pytest.raises(ManagerError, match="jeu en cours"):
+        image_rename.run_rename(settings, rtask(info), None)
+    assert calls == [] and host.calls == [] and info.path.exists()
+
+
+def test_run_rename_unreachable_becomes_pending(settings, tmp_path, monkeypatch):
+    info, _calls, _host = rsetup(settings, tmp_path, monkeypatch,
+                               replies=[AgentUnreachable("connexion refusée")])
+    task = rtask(info, installed=("m1",), offline=())
+    image_rename.run_rename(settings, task, None)
+    assert image_rename.pending_for(settings, "m1") == [{"from": GAME, "to": "Jeu Nouveau", "folder": False}]
+    [row] = task.params["result"]["results"]
+    assert row["id"] == "m1" and row["ok"] is True and "à son retour" in row["message"]
+
+
+def test_run_rename_client_refusal_is_a_failed_row_without_rollback(settings, tmp_path, monkeypatch):
+    info, _calls, _host = rsetup(settings, tmp_path, monkeypatch,
+                               replies=[RenameConflict("jeu monté ou en cours")])
+    task = rtask(info, installed=("m1",), offline=())
+    image_rename.run_rename(settings, task, None)
+    assert (tmp_path / "roms" / "win" / "Jeu Nouveau.wsquashfs").is_file()    # pas de retour arrière
+    assert image_rename.pending_for(settings, "m1") == []
+    [row] = task.params["result"]["results"]
+    assert row["ok"] is False and row["message"] == "jeu monté ou en cours"
+
+
+def test_run_rename_old_agent_notes(settings, tmp_path, monkeypatch):
+    info, _calls, host = rsetup(settings, tmp_path, monkeypatch, version=17)
+    task = rtask(info, installed=("m1",), offline=())
+    image_rename.run_rename(settings, task, None)
+    assert host.calls == []                                   # agent 17 : aucun appel
+    [row] = task.params["result"]["results"]
+    assert row["ok"] is True and "lanceur à mettre à jour" in row["message"]
+    assert "garde l'ancien nom" in row["message"]
+
+
+def test_run_rename_autonome_renames_without_clients(settings, tmp_path, monkeypatch):
+    info, _calls, host = rsetup(settings, tmp_path, monkeypatch)
+    monkeypatch.setattr(settings, "mode", "autonome")
+    task = rtask(info, installed=("m1",), offline=("m3",))
+    image_rename.run_rename(settings, task, None)
+    assert (tmp_path / "roms" / "win" / "Jeu Nouveau.wsquashfs").is_file()
+    assert host.calls == [] and image_rename.pending_for(settings, "m3") == []
+    assert task.params["result"]["results"] == []

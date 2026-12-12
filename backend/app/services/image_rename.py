@@ -408,3 +408,85 @@ def move_context(settings: Settings, from_key: str, to_key: str, old_name: str, 
             saves_store.add_aliases(settings, to_key, {old_name})
         except OSError as exc:
             log.error("alias %s non noté pour %s : %s", old_name, to_key, exc)
+
+
+# ------------------------------------------------------------------ tâche « rename »
+
+def _label(settings: Settings, machine_id: str) -> str:
+    from . import clients
+
+    try:
+        return str(clients.find_machine(settings, machine_id).get("name") or machine_id)
+    except KeyError:
+        return machine_id
+
+
+def _rename_client(settings: Settings, machine_id: str, name: str, new_name: str, folder: bool) -> dict:
+    """Renommage sur un client où le jeu est installé : une ligne de résultat, sans retour arrière."""
+    from . import clients
+    from .agent import RENAME_VERSION, AgentUnreachable
+    from .saves_keys import agent_version
+
+    label = _label(settings, machine_id)
+    row = {"id": machine_id, "name": label}
+    try:
+        machine = clients.find_machine(settings, machine_id)
+    except KeyError:
+        return {**row, "ok": False, "message": "client introuvable"}
+    version = agent_version(machine)
+    if 0 < version < RENAME_VERSION:                      # version connue trop ancienne : son nom reste
+        return {**row, "ok": True, "message": f"lanceur à mettre à jour : {label} garde l'ancien nom"}
+    try:
+        clients.open_machine(settings, machine_id).games_rename(name, new_name, folder)
+    except AgentUnreachable:
+        add_pending(settings, machine_id, name, new_name, folder)
+        return {**row, "ok": True, "message": f"{label} : renommage à son retour"}
+    except ManagerError as exc:                           # refus de l'agent, erreur : ligne en échec
+        return {**row, "ok": False, "message": str(exc)}
+    return {**row, "ok": True, "message": f"renommé sur {label}"}
+
+
+def run_rename(settings: Settings, task, job) -> str:
+    """Tâche « rename » : params {name, new_name, folder, from_key, to_key, installed (clients où le jeu
+    est installé), offline (clients hors ligne)}. Refus revérifié sans interroger les clients, puis
+    fichiers renommés, contexte déplacé (les fichiers reviennent si cela échoue), bibliothèque relue,
+    renommage sur les clients (injoignable : à son retour). En mode autonome, pas de client.
+    Résultat dans params.result."""
+    from .. import library_index
+
+    p = task.params
+    name, new_name = str(p.get("name") or ""), str(p.get("new_name") or "")
+    from_key, to_key = str(p.get("from_key") or ""), str(p.get("to_key") or "")
+    folder = bool(p.get("folder"))
+    info = library_index.find_image(settings, task.image)
+    reason = plan(settings, info, new_name, {"machines": []})["refusal"]
+    if reason:
+        raise ManagerError(reason)
+    pairs = rename_files(info, new_name)
+    try:
+        move_context(settings, from_key, to_key, name, new_name)
+    except ManagerError:
+        for src, dst in reversed(pairs):                  # le contexte n'a pas bougé : on remet les fichiers
+            try:
+                _move(dst, src)
+            except OSError:
+                log.error("renommage annulé : %s non remis en place", src)
+        raise
+    library_index.refresh_library(settings, force=False)
+    installed = [str(i) for i in p.get("installed") or []]
+    offline = [str(i) for i in p.get("offline") or []]
+    if settings.mode == "autonome":                       # pas de client à joindre
+        installed, offline = [], []
+    rows: list[dict] = []
+    for machine_id in installed:
+        row = _rename_client(settings, machine_id, name, new_name, folder)
+        rows.append(row)
+        if job is not None:
+            job.log(f"{row['name']} : {row['message']}")
+    for machine_id in offline:
+        add_pending(settings, machine_id, name, new_name, folder)
+        label = _label(settings, machine_id)
+        rows.append({"id": machine_id, "name": label, "ok": True, "message": f"{label} : renommage à son retour"})
+    p["result"] = {"files": [{"from": src.name, "to": dst.name} for src, dst in pairs],
+                   "moved": from_key != to_key, "results": rows}
+    return f"{name} renommé en {new_name} ({len(pairs)} fichier(s))"

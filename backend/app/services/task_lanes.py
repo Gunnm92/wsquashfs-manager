@@ -73,7 +73,7 @@ def lanes_of(task: Task, settings: Settings) -> frozenset[str]:
         lanes |= _saves_lanes(params)
     elif task.kind == "install":
         lanes |= _machines(params.get("machines"))
-    elif task.kind == "delete":            # désinstallation puis archivage : tous les clients, et le disque
+    elif task.kind in ("delete", "rename"):   # désinstallation ou renommage : tous les clients, et le disque
         lanes |= {ALL_CLIENTS, DISK}
     elif task.kind in _GAME_HOST_KINDS:
         lanes.add(client_lane(clients_svc.game_host_machine(settings) or clients_svc.GAME_HOST_ID))

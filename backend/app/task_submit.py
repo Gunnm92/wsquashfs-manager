@@ -44,8 +44,8 @@ def blocked_reason(queue: TaskQueue, info: ImageInfo, rebuild: bool = True) -> s
 
 def submit(queue: TaskQueue, info: ImageInfo, kind: str, params: dict, title: str,
            rebuild: bool = True, night: bool = False) -> Task:
-    if info.kind == "folder" and kind != "trial":
-        # Un dossier de jeu ne passe par la file que pour l'essai (le lanceur le lance en direct)
+    if info.kind == "folder" and kind not in ("trial", "rename"):
+        # Un dossier de jeu ne passe par la file que pour l'essai et le renommage (le lanceur le lance en direct)
         raise HTTPException(status_code=409, detail=(
             library_index.DOSSIER_RECONSTRUCTION if rebuild
             else "dossier : action réservée aux images .wsquashfs"))
