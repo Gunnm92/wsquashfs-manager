@@ -13,12 +13,16 @@ chemins de dossiers déclarés, préfixes des genres de sauvegardes.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import unicodedata
 
 from .errors import ManagerError
 
 _CONTROL_OR_SEPARATOR = re.compile(r"[\x00-\x1f/\\]")
 _GAME_SUFFIXES = (".wsquashfs", ".pc")     # nom d'image ou de dossier, jamais un nom de jeu
+_BRACKETED = re.compile(r"\([^)]*\)|\[[^\]]*\]")
+_KANA_VOICING = ("\u3099", "\u309a")      # voisement du kana : conservé à la décomposition
 GAME_MAX = 200                             # caractères
 DIR_MAX = 512                              # caractères
 
@@ -72,3 +76,21 @@ def dedupe(names) -> list[str]:
 
 DIR_PREFIX = "dossier:"         # dossier déclaré sur les clients (agent v8)
 SWITCH_PREFIX = "switch:"       # sauvegarde Eden d'un jeu Switch, par TitleID (agent v8)
+
+
+def tech_name(name: str, system: str | None = None) -> str:
+    """Nom technique d'un jeu (règle commune avec le lanceur, contract/cases/names.yaml, table `tech`) :
+    passages (...) et [...] retirés, minuscules, NFKD sans accents (sauf le voisement du kana), NFC, seules
+    les lettres et chiffres restent ; vide -> « jeu » + 8 hex du SHA-256 du nom donné. Système absent, ""
+    ou "win" : sans préfixe, sinon le nom technique du système est collé devant."""
+    text = _BRACKETED.sub("", name)
+    text = "".join(c.lower() for c in text)
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if c in _KANA_VOICING or unicodedata.category(c) != "Mn")
+    text = unicodedata.normalize("NFC", text)
+    key = "".join(c.lower() for c in text if unicodedata.category(c)[0] == "L" or unicodedata.category(c) == "Nd")
+    if not key:
+        key = "jeu" + hashlib.sha256(name.encode()).hexdigest()[:8]
+    if system and system != "win":
+        return tech_name(system) + key
+    return key

@@ -79,6 +79,7 @@ def test_the_two_vocabularies_agree_in_the_table(case):
 GAMES = NAMES["games"]
 MACHINES = NAMES["machines"]
 DOSSIERS = NAMES["dossier_paths"]
+TECH = NAMES["tech"]
 
 
 @pytest.mark.parametrize("name", [expand(v) for v in GAMES["valid"]])
@@ -123,3 +124,15 @@ def test_fingerprint_format_is_the_shared_format():
         assert machine_api._FINGERPRINT.fullmatch(fp), fp
     for fp in LIMITS["fingerprint"]["invalid"]:
         assert not machine_api._FINGERPRINT.fullmatch(fp), repr(fp)
+
+
+# ------------------------------------------------------------------ nom technique
+
+@pytest.mark.parametrize("case", TECH, ids=lambda c: c["name"])
+def test_tech_name_cases(case):
+    assert saves.tech_name(case["name"], case["system"]) == case["key"]
+
+
+@pytest.mark.parametrize("case", TECH, ids=lambda c: c["name"])
+def test_tech_name_idempotent(case):
+    assert saves.tech_name(case["key"], "") == case["key"]
