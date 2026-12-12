@@ -72,6 +72,15 @@ couvrent accents, `ß`, ligature, pleine chasse, japonais, parenthèses, repli.
 Exemples : `Split Fiction`, `split-fiction`, `SPLIT_FICTION`, `Split Fiction (2025)` →
 `splitfiction` ; `Pokémon Écarlate [PAL]` → `pokemonecarlate`.
 
+**Système** : un jeu dont l'image (ou le dossier `.pc`) est dans un autre système que `win` a un
+nom technique préfixé par ce système : `segaalls-bladestrangers`, `win` sans préfixe
+(`bladestrangers`). Raison : l'essai sur la bibliothèque (2026-12-12) a montré des versions arcade et
+PC d'un même jeu (Blade Strangers, Darius Burst, Cotton Rock'n'Roll, Nosferatu Lilinor) qui se
+seraient fusionnées. Temporaire (ces systèmes passent en `.squashfs`, hors du lanceur) : rien de
+plus qu'un préfixe ; déplacer une image d'un système à l'autre la sépare de son contexte, sauf
+numéro Steam. Le système vient du chemin `roms/<système>/` ; un nom reçu sans image (synchro) garde
+le nom technique que lui donne la machine qui l'a créé.
+
 La règle et ses cas entrent dans `contract/cases/names.yaml`, testée par les deux suites.
 
 ### 3. Dossiers
@@ -108,6 +117,10 @@ technique, se rattachent au contexte existant de ce numéro.
   `Split Fiction/` et `split-fiction/`) : **rien n'est fusionné ni supprimé**, le plus récent est
   utilisé, l'autre reste en place et le manager le signale. « Le plus récent » : la date du fichier
   de sauvegarde le plus récent (`newest`, déjà calculé par la synchro).
+- Manager : un doublon **sans copie courante** (seulement des versions datées, restes d'un ancien
+  nom : `RIDE 6` à côté de `Ride 6`, `STAR WARS Galactic Racer` à côté de
+  `STAR WARS - Galactic Racer` dans la réserve réelle) voit ses versions rangées parmi les versions
+  précédentes du dossier gardé, puis son dossier vide retiré : rien n'est perdu, rien ne traîne.
 - Sur un client, la migration d'un jeu se fait sous le verrou du jeu (celui que prennent déjà le
   lancement et la synchro) : deux lanceurs ne migrent pas le même dossier en même temps.
 - Le manager migre sa réserve, ses archives, `archive-watch.json` et les états par client de la même
