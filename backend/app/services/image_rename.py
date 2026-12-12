@@ -201,14 +201,30 @@ def _valid_new(new_name: str) -> bool:
             and not new_name.startswith((DIR_PREFIX, SWITCH_PREFIX)))
 
 
+def _target(info, new_name: str) -> Path:
+    """Chemin de la nouvelle image (ou du nouveau dossier .pc) ; `new_name` déjà validé."""
+    from .install import EXT
+
+    return info.path.with_name(new_name + (".pc" if info.kind == "folder" else EXT))
+
+
+def _taken(target: Path) -> Path | None:
+    """Premier fichier déjà présent à la cible : l'image, ou un voisin au nouveau nom (même ceux que
+    l'ancienne image n'avait pas)."""
+    for suffix in ("", *_SUFFIXES):
+        p = target.with_name(target.name + suffix)
+        if p.exists():
+            return p
+    return None
+
+
 def _pairs(info, new_name: str) -> list[tuple[Path, Path]]:
     """(ancien, nouveau) : l'image (ou le dossier .pc) puis ses voisins, renommés au nouveau nom en
     gardant leur suffixe. Rien n'est touché ici."""
     from .image_delete import siblings
-    from .install import EXT
 
     image = info.path
-    target = image.with_name(new_name + (".pc" if info.kind == "folder" else EXT))
+    target = _target(info, new_name)
     out: list[tuple[Path, Path]] = []
     for p in siblings(image):
         if p == image:
@@ -229,12 +245,14 @@ def _refusal(settings: Settings, info, new_name: str, from_key: str, to_key: str
         return f"nom invalide : {new_name!r}"
     if new_name == info.name:
         return "nom identique"
-    for _, dst in pairs:
-        if dst.exists():
-            return f"cible déjà présente : {dst.name}"
+    taken = _taken(_target(info, new_name))
+    if taken is not None:
+        return f"cible déjà présente : {taken.name}"
     from . import scan
 
     if to_key != from_key:                                # le contexte bouge : on vérifie sa place
+        if not scan.library_scanned(settings):            # sans analyse, une clé prise passerait inaperçue
+            return "bibliothèque pas encore analysée : réessayer après l'analyse"
         if to_key in scan.library_keys(settings):
             return f"contexte déjà utilisé par une autre image : {to_key}"
         if reserve_dir(settings, to_key).is_dir():
@@ -285,9 +303,9 @@ def rename_files(info, new_name: str) -> list[tuple[Path, Path]]:
     """Renomme l'image (ou le dossier .pc) puis ses voisins. Une cible présente, ou une erreur du
     disque, remet en place les fichiers déjà renommés et lève ManagerError."""
     pairs = _pairs(info, new_name)
-    for _, dst in pairs:
-        if dst.exists():
-            raise ManagerError(f"cible déjà présente : {dst.name}")
+    taken = _taken(_target(info, new_name))
+    if taken is not None:
+        raise ManagerError(f"cible déjà présente : {taken.name}")
     done: list[tuple[Path, Path]] = []
     try:
         for src, dst in pairs:
@@ -303,54 +321,80 @@ def rename_files(info, new_name: str) -> list[tuple[Path, Path]]:
     return pairs
 
 
-def move_context(settings: Settings, from_key: str, to_key: str, old_name: str, new_name: str) -> None:
-    """Déplace le contexte du jeu (réserve, archive, échéance d'archivage, désinstallations reportées)
-    de `from_key` vers `to_key` ; rien si les clés sont égales. Une cible déjà présente lève
-    ManagerError avant tout déplacement."""
-    if from_key == to_key:
+def _set_name(path: Path, new_name: str, written: list[tuple[Path, str]]) -> None:
+    """Met `name` = new_name dans le JSON `path` (texte d'avant gardé dans `written` pour un retour
+    arrière). Sans fichier lisible : rien, on ne crée pas de méta."""
+    try:
+        before = path.read_text(encoding="utf-8")
+        data = json.loads(before)
+    except (OSError, ValueError):
+        log.info("pas de %s à renommer dans %s", path.name, path.parent.name)
         return
+    if not isinstance(data, dict):
+        return
+    data["name"] = new_name
+    written.append((path, before))
+    write_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def _undo(moved: list[tuple[Path, Path]], written: list[tuple[Path, str]]) -> None:
+    """Remet les dossiers déplacés à leur place, puis le texte d'avant des fichiers réécrits."""
+    for src, dst in reversed(moved):
+        try:
+            _move(dst, src)
+        except OSError:
+            log.error("contexte %s non remis en place (déplacé vers %s)", src, dst)
+    for path, before in reversed(written):
+        try:
+            write_atomic(path, before)
+        except OSError:
+            log.error("nom d'origine non remis dans %s", path)
+
+
+def move_context(settings: Settings, from_key: str, to_key: str, old_name: str, new_name: str) -> None:
+    """Contexte du jeu après renommage. Clés différentes : réserve et archive passent de `from_key` à
+    `to_key`, avec l'échéance d'archivage. Dans tous les cas : nom d'affichage (meta.json, archive.json),
+    alias (ancien nom) et désinstallation reportée (ancien nom → nouveau). Une cible déjà présente
+    lève ManagerError avant toute écriture ; une erreur ensuite annule tout et lève ManagerError."""
     from . import archive_watch, image_delete, saves_archive, saves_store
     from .saves_store import META, STORE_LOCK, reserve_dir
 
+    moving = from_key != to_key
     src_res, dst_res = reserve_dir(settings, from_key), reserve_dir(settings, to_key)
     src_arc, dst_arc = saves_archive._folder(settings, from_key), saves_archive._folder(settings, to_key)
-    pairs = [(src, dst) for src, dst in ((src_res, dst_res), (src_arc, dst_arc)) if src.is_dir()]
+    pairs = [(s, d) for s, d in ((src_res, dst_res), (src_arc, dst_arc)) if moving and s.is_dir()]
     for _, dst in pairs:
         if dst.exists():
             raise ManagerError(f"contexte déjà présent : {dst.name}")
     with STORE_LOCK:
-        done: list[tuple[Path, Path]] = []
+        written: list[tuple[Path, str]] = []
+        moved: list[tuple[Path, Path]] = []
         try:
+            _set_name(src_res / META, new_name, written)
+            _set_name(src_arc / saves_archive.INFO, new_name, written)
             for src, dst in pairs:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 _move(src, dst)
-                done.append((src, dst))
+                moved.append((src, dst))
         except OSError as exc:
-            for src, dst in reversed(done):
-                _move(dst, src)                           # retour arrière : les chemins venaient d'être créés
-            raise ManagerError(f"déplacement du contexte impossible ({exc})") from exc
-        meta = saves_store.reserve_meta(settings, to_key)
-        if meta is not None:
-            meta["name"] = new_name
-            write_atomic(dst_res / META, json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
-        info = saves_archive._info(settings, to_key)
-        if info is not None:
-            info["name"] = new_name
-            saves_archive._write_info(settings, to_key, info)
-    with archive_watch._lock:
-        watched = archive_watch._load(settings)
-        if from_key in watched:
-            deadline = watched.pop(from_key)
-            watched[to_key] = deadline
-            archive_watch._save(settings, watched)
-            archive_watch._cancel(from_key)
-            if archive_watch._ctx:
-                archive_watch._arm(to_key, deadline)
-    with image_delete._lock:
-        uninstall = image_delete._load(settings)
-        if old_name in uninstall and old_name != new_name:
-            ids = uninstall.pop(old_name)
-            merged = uninstall.get(new_name, [])
-            uninstall[new_name] = merged + [i for i in ids if i not in merged]
-            image_delete._save(settings, uninstall)
-    saves_store.add_aliases(settings, to_key, {old_name})
+            _undo(moved, written)
+            raise ManagerError(f"déplacement du contexte impossible ({exc}) : rien n'a changé") from exc
+    if moving:
+        with archive_watch._lock:
+            watched = archive_watch._load(settings)
+            if from_key in watched:
+                deadline = watched.pop(from_key)
+                watched[to_key] = deadline
+                archive_watch._save(settings, watched)
+                archive_watch._cancel(from_key)
+                if archive_watch._ctx:
+                    archive_watch._arm(to_key, deadline)
+    if old_name != new_name:
+        with image_delete._lock:
+            uninstall = image_delete._load(settings)
+            if old_name in uninstall:
+                ids = uninstall.pop(old_name)
+                merged = uninstall.get(new_name, [])
+                uninstall[new_name] = merged + [i for i in ids if i not in merged]
+                image_delete._save(settings, uninstall)
+        saves_store.add_aliases(settings, to_key, {old_name})

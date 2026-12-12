@@ -468,12 +468,95 @@ def test_move_context_refuses_existing_target_before_moving(settings, tmp_path):
     assert saves_store.reserve_dir(settings, KEY).is_dir()
 
 
-def test_same_key_moves_nothing(settings):
+def test_same_key_moves_nothing_but_names_and_pending(settings, tmp_path):
+    """Même clé (forme, steam) : aucun dossier ne bouge, mais le nom d'affichage, l'alias et la
+    désinstallation reportée suivent le nouveau nom."""
     put_version(settings, KEY, gz("v1"))
+    saves_archive.store_archive(settings, KEY, "suppression")
     image_delete.add_pending(settings, GAME, ["m3"])
     archive_watch._save(settings, {KEY: 5.0})
     image_rename.move_context(settings, KEY, KEY, GAME, "Autre Nom")
+    assert saves_store.reserve_dir(settings, KEY).is_dir() and saves_archive.is_archived(settings, KEY)
     meta = saves_store.reserve_meta(settings, KEY)
-    assert meta["name"] == GAME and "aliases" not in meta
-    assert image_delete._load(settings) == {GAME: ["m3"]}
+    assert meta["name"] == "Autre Nom" and meta["aliases"] == [GAME]
+    assert saves_archive.archive_info(settings, KEY)["name"] == "Autre Nom"
+    assert image_delete._load(settings) == {"Autre Nom": ["m3"]}
     assert archive_watch._load(settings) == {KEY: 5.0}
+
+
+def test_same_key_without_meta_creates_none(settings, caplog):
+    saves_store.reserve_dir(settings, "sansmeta").mkdir(parents=True)
+    with caplog.at_level(logging.INFO):
+        image_rename.move_context(settings, "sansmeta", "sansmeta", GAME, "Autre Nom")
+    assert not (saves_store.reserve_dir(settings, "sansmeta") / saves_store.META).exists()
+    assert "sansmeta" in caplog.text
+
+
+def test_move_context_rollback_failure_still_raises_manager_error(settings, monkeypatch, caplog):
+    put_version(settings, KEY, gz("v1"))
+    saves_archive.store_archive(settings, KEY, "suppression")
+    real_move = image_rename._move
+    calls = []
+
+    def failing(src, dst):
+        calls.append(src)
+        if len(calls) in (2, 3):                              # 2 : archive ; 3 : retour arrière
+            raise OSError("disque en lecture seule")
+        real_move(src, dst)
+
+    monkeypatch.setattr(image_rename, "_move", failing)
+    with caplog.at_level(logging.ERROR), pytest.raises(ManagerError):
+        image_rename.move_context(settings, KEY, "jeunouveau", GAME, "Jeu Nouveau")
+    assert "non remis en place" in caplog.text
+
+
+def test_move_context_write_failure_restores_both_folders(settings, monkeypatch):
+    put_version(settings, KEY, gz("v1"))
+    saves_archive.store_archive(settings, KEY, "suppression")
+    real_write = image_rename.write_atomic
+    calls = []
+
+    def second_write_fails(path, text):
+        calls.append(path)
+        if len(calls) == 2:                                   # méta de la réserve écrite, archive non
+            raise OSError("disque plein")
+        real_write(path, text)
+
+    monkeypatch.setattr(image_rename, "write_atomic", second_write_fails)
+    with pytest.raises(ManagerError):
+        image_rename.move_context(settings, KEY, "jeunouveau", GAME, "Jeu Nouveau")
+    assert saves_store.reserve_dir(settings, KEY).is_dir() and saves_archive.is_archived(settings, KEY)
+    assert not saves_store.reserve_dir(settings, "jeunouveau").exists()
+    assert saves_store.reserve_meta(settings, KEY)["name"] == GAME      # écriture annulée
+    assert saves_archive.archive_info(settings, KEY)["name"] == GAME
+
+
+def test_plan_refuses_until_library_is_scanned(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    monkeypatch.setattr(scan, "library_scanned", lambda s: False)
+    refusal = image_rename.plan(settings, img(tmp_path), "Jeu Nouveau", {"machines": []})["refusal"]
+    assert refusal == "bibliothèque pas encore analysée : réessayer après l'analyse"
+    assert image_rename.plan(settings, img(tmp_path), f"{GAME} (v2)", {"machines": []})["refusal"] == ""
+
+
+def test_plan_refuses_neighbour_target_already_present(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    info = img(tmp_path)                                      # pas de voisin sur l'ancienne image
+    taken = info.path.with_name("Jeu Nouveau.wsquashfs.autorun")
+    taken.write_text("CMD=x\n", encoding="utf-8")
+    assert image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"] == \
+        "cible déjà présente : Jeu Nouveau.wsquashfs.autorun"
+    with pytest.raises(ManagerError, match="cible déjà présente"):
+        image_rename.rename_files(info, "Jeu Nouveau")
+    assert info.path.exists()
+
+
+def test_plan_folder_pc(settings, tmp_path, monkeypatch):
+    quiet(monkeypatch)
+    info = img(tmp_path, folder=True)
+    plan = image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})
+    assert plan["folder"] is True and plan["refusal"] == ""
+    assert plan["files"] == [{"from": f"{GAME}.pc", "to": "Jeu Nouveau.pc"}]
+    (tmp_path / "roms" / "win" / "Jeu Nouveau.pc").mkdir()
+    assert image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"] == \
+        "cible déjà présente : Jeu Nouveau.pc"
