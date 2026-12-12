@@ -560,3 +560,22 @@ def test_plan_folder_pc(settings, tmp_path, monkeypatch):
     (tmp_path / "roms" / "win" / "Jeu Nouveau.pc").mkdir()
     assert image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"] == \
         "cible déjà présente : Jeu Nouveau.pc"
+
+
+def test_bookkeeping_failure_after_move_is_logged_not_raised(settings, watch, monkeypatch, caplog):
+    """Après le point de non-retour (dossiers déplacés, noms écrits), une écriture de tenue de compte
+    qui échoue est journalisée ; le contexte reste déplacé et rien n'est annulé."""
+    put_version(settings, KEY, gz("v1"))
+    image_delete.add_pending(settings, GAME, ["m3"])
+    archive_watch._save(settings, {KEY: 5.0})
+
+    def failing_save(s, data):
+        raise OSError("disque plein")
+
+    monkeypatch.setattr(image_delete, "_save", failing_save)
+    with caplog.at_level(logging.ERROR):
+        image_rename.move_context(settings, KEY, "jeunouveau", GAME, "Jeu Nouveau")
+    assert saves_store.reserve_dir(settings, "jeunouveau").is_dir()
+    assert not saves_store.reserve_dir(settings, KEY).exists()
+    assert saves_store.reserve_meta(settings, "jeunouveau")["name"] == "Jeu Nouveau"
+    assert "désinstallations reportées de" in caplog.text

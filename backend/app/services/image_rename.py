@@ -379,22 +379,32 @@ def move_context(settings: Settings, from_key: str, to_key: str, old_name: str, 
         except OSError as exc:
             _undo(moved, written)
             raise ManagerError(f"déplacement du contexte impossible ({exc}) : rien n'a changé") from exc
+    # Tenue de comptes après le point de non-retour : une écriture qui échoue est journalisée, sans annuler
     if moving:
-        with archive_watch._lock:
-            watched = archive_watch._load(settings)
-            if from_key in watched:
-                deadline = watched.pop(from_key)
-                watched[to_key] = deadline
-                archive_watch._save(settings, watched)
-                archive_watch._cancel(from_key)
-                if archive_watch._ctx:
-                    archive_watch._arm(to_key, deadline)
+        try:
+            with archive_watch._lock:
+                watched = archive_watch._load(settings)
+                if from_key in watched:
+                    deadline = watched.pop(from_key)
+                    watched[to_key] = deadline
+                    archive_watch._save(settings, watched)
+                    archive_watch._cancel(from_key)
+                    if archive_watch._ctx:
+                        archive_watch._arm(to_key, deadline)
+        except OSError as exc:
+            log.error("échéance d'archivage de %s non déplacée vers %s : %s", from_key, to_key, exc)
     if old_name != new_name:
-        with image_delete._lock:
-            uninstall = image_delete._load(settings)
-            if old_name in uninstall:
-                ids = uninstall.pop(old_name)
-                merged = uninstall.get(new_name, [])
-                uninstall[new_name] = merged + [i for i in ids if i not in merged]
-                image_delete._save(settings, uninstall)
-        saves_store.add_aliases(settings, to_key, {old_name})
+        try:
+            with image_delete._lock:
+                uninstall = image_delete._load(settings)
+                if old_name in uninstall:
+                    ids = uninstall.pop(old_name)
+                    merged = uninstall.get(new_name, [])
+                    uninstall[new_name] = merged + [i for i in ids if i not in merged]
+                    image_delete._save(settings, uninstall)
+        except OSError as exc:
+            log.error("désinstallations reportées de %s non renommées en %s : %s", old_name, new_name, exc)
+        try:
+            saves_store.add_aliases(settings, to_key, {old_name})
+        except OSError as exc:
+            log.error("alias %s non noté pour %s : %s", old_name, to_key, exc)
