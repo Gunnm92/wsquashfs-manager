@@ -147,6 +147,22 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
   `meta.json` (empreinte, newest, taille, profil, source, date de réception) ;
   avant chaque remplacement, l'ancienne version devient
   `AAAAMMJJ-HHMMSS.tar.gz` (3 gardées). Écritures atomiques (durable.py).
+- **Archives** (`services/saves_archive.py`, `services/archive_watch.py`) : un
+  jeu PC dont l'image (ou le dossier `.pc`) a quitté la bibliothèque garde une
+  seule copie dans `<réserve>/.archives/<jeu>/` (`archive.tar.gz`,
+  `archive.json` : date, origine `automatique`/`manuel`, clients où
+  l'effacement reste à faire). Tout le reste est effacé : copies des clients
+  (`DELETE /v1/saves/tar?discard=1`, agent 16 : sans copie de secours sur le
+  client ; avant l'agent 16, suppression normale) et réserve du jeu (courante,
+  versions datées et de conflit). Refusé si l'image est présente, sans copie
+  sur le manager, en conflit, si le jeu est installé sur un client, et pour les
+  dossiers déclarés et jeux Switch. **Automatique** 24 h après la disparition
+  constatée par une lecture de la bibliothèque (délai mémorisé dans
+  `state_dir/archive-watch.json`, aucune boucle de surveillance ; jamais si le
+  dossier roms est illisible ou vide, ni tant qu'un client ne répond pas).
+  **Restauration** automatique quand l'image revient. Un client qui renvoie un
+  jeu archivé est ignoré (réponse `same`). Un client injoignable est effacé à
+  son retour.
 - **Pull** (client → manager), **push** (manager → cibles), **push_from**
   (pull puis push des seuls jeux récupérés). Un client occupé (jeu en
   cours, 409) n'est pas touchée : le résultat le dit, par jeu et par client.
@@ -241,6 +257,9 @@ Routes (toutes sous `/api/saves/`) :
 | POST | `pull` | `{"source":id, "games":[…]}` ou `{"source":id, "all":true}` → `{"task":id}` |
 | POST | `push` | `{"source"?:id, "targets":[id…], "games":[…]}` ou `"all":true` → `{"task":id}` ; sans source : depuis le manager |
 | POST | `delete` | `{"games":[…], "machines":[id…], "manager":bool}` → `{"task":id}` ; 422 : jeu invalide ou en double, client en double, ni client ni manager ; 404 client inconnu |
+| POST | `archive` | `{"games":[…]}` → `{"task":id}` (archivage manuel ; les refus sont dans le résultat de la tâche) ; 422 jeu invalide ou en double |
+| GET | `archives` | `{"archives":[{game, archived_at, size, origin, pending:[id…]}]}` |
+| POST | `archives/delete` | `{"game"}` → `{"ok":true}` (suppression définitive) ; 404 aucune archive |
 
 `"source":"auto"` (pull et push) : chaque jeu vient de son client « plus
 avancée ». Push : seules les cibles « en retard » reçoivent le jeu ; une cible
@@ -610,6 +629,8 @@ backend/app/
     ├── saves_store.py   # réserve du manager : archives, conflits, états par client
     ├── saves_sync.py    # pull, push, suppression, décision, synchro automatique
     ├── saves_status.py  # état exposé par client et par jeu
+    ├── saves_archive.py # archives des jeux sans image : stockage, restauration, suppression
+    ├── archive_watch.py # archivage automatique 24 h après la disparition d'une image (par événements)
     ├── saves_actions.py # départage des conflits, envois automatiques, tâche « saves »
     ├── trial.py         # essai chronométré, diagnostic, maintenance, choix du client d'essai
     ├── operations.py    # tâches : autorun, fichiers/registre, vérification (aperçu = exécution)

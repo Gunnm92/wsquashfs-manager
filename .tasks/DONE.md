@@ -1,5 +1,20 @@
 # Done
 
+## TASK-020: Archives des sauvegardes : archivage auto (24 h) et manuel, restauration, suppression d'archive
+**Priority:** P1
+**Updated:** 2026-12-12 02:33
+
+Conception : docs/superpowers/specs/2026-12-12-archives-sauvegardes-design.md. Plan : docs/superpowers/plans/2026-12-12-archives-sauvegardes.md. Branche feat/archives-sauvegardes.
+
+### Plan
+
+Fait (branche feat/archives-sauvegardes, spec et plan dans docs/superpowers/) :
+- Stockage `<réserve>/.archives/<jeu>/` (saves_archive.py) : une copie unique, restauration, suppression définitive.
+- Tâche « saves » op archive : conditions (image, copie manager, conflit, installé, dossiers/Switch refusés), effacement définitif chez les clients (agent 16, discard) et de la réserve ; clients injoignables effacés au retour.
+- Archivage automatique 24 h par événements (archive_watch.py : lecture de la bibliothèque, retour d'un client), restauration quand l'image revient ; un jeu archivé reste hors du suivi.
+- Interface : Archiver… (menu et sélection), dialogue de ce qui sera effacé, section Archives, aide, README.
+
+---
 ## TASK-019: Corrections de l'audit : config.json, clickjacking, purge .old, connexion, envoi des sauvegardes, lint
 **Priority:** P1
 **Updated:** 2026-12-11 23:44

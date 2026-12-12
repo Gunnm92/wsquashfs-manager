@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-020 — 2026-12-12
+**What:** Archives des sauvegardes : un jeu sans image garde une seule copie sur le manager (auto 24 h ou manuel), tout le reste est effacé ; restauration quand l'image revient ; suppression d'archive.
+**Decisions:** Archivage par événements (lecture de la bibliothèque, retour d'un client), sans boucle ni inotify ; effacement client définitif (agent 16) ; dossiers déclarés et Switch exclus.
+**Outcome:** 940 tests verts. Lanceur agent 16 (TASK-027 du lanceur) à publier.
+
+---
+
 ## TASK-019 — 2026-12-12
 **What:** Corrections de l'audit : verrou commun sur config.json, anti-encadrement, purge quotidienne des .old, limite de connexion, envoi des sauvegardes hors boucle d'événements, ruff/mypy, CI.
 **Decisions:** RLock + `update_saves_machines` plutôt qu'un verrou par fonction ; X-Frame-Options DENY (aucun encadrement voulu) ; httpx2 en dépendance de dev ; squashfs-tools 4.7.5 compilé en CI.
