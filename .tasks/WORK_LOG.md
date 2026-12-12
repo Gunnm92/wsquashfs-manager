@@ -13,6 +13,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-001 — 2026-12-12
+**What:** Supprimer une image depuis Images : fichiers et voisins, désinstallation des seuls clients concernés, sauvegardes archivées aussitôt.
+**Decisions:** Sauvegardes archivées (choix A) ; client hors ligne → à son retour ; refus sur conflit ou client en avance.
+**Outcome:** Fusionné (5d6f5d4), relecture finale corrigée ; quelques mineurs notés dans la tâche.
+
+---
+
 ## TASK-024 — 2026-12-12
 **What:** Retrait de la migration de la réserve (saves_migrate, op migrate, run_migrate, run_inline, archive_watch.rename).
 **Decisions:** saves_keys gardé : ses alias servent au numéro Steam et aux agents < 17, pas à la migration.

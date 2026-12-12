@@ -1,5 +1,24 @@
 # Done
 
+## TASK-001: Supprimer une image (onglet Images)
+**Priority:** P2 | **Tags:** images
+**Updated:** 2026-12-12 17:22
+
+À décider avant d'implémenter :
+- fichiers voisins (`.old`, `.sb-old`, `.autorun`, `.keys`) ;
+- sauvegardes ;
+- copies installées sur les clients ;
+- suppression définitive (pas de corbeille sur le partage).
+
+### Plan
+
+Fait (5d6f5d4, fusionné dans main, non poussé) :
+- « Supprimer l'image… » (menu ⋯ de la fiche, barre de sélection, mode Connecté) avec aperçu : fichiers et voisins, clients où le jeu est installé, hors ligne, archivage ; refus sur conflit ou client en avance.
+- Tâche « delete » : voisins puis image, relecture, désinstallation ciblée (hors ligne → à son retour, uninstall_pending.json), archivage immédiat (sauté sans sauvegarde).
+- Relecture finale : 5 points importants corrigés (voisin partagé gardé, image en dernier, seul l'injoignable est reporté, attente oubliée si l'image revient ou réinstallée, jeu en cours revérifié). 1039 tests.
+- Mineurs laissés : homonymes de systèmes différents, catch_up non isolé, aperçu relancé à la soumission.
+
+---
 ## TASK-024: Retirer la migration de la réserve vers les noms techniques (tous les clients migrés)
 **Priority:** P3 | **Tags:** nettoyage, sauvegardes
 **Updated:** 2026-12-12 16:00
