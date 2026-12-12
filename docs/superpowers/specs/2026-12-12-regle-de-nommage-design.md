@@ -120,7 +120,9 @@ technique, se rattachent au contexte existant de ce numéro.
 - Manager : un doublon **sans copie courante** (seulement des versions datées, restes d'un ancien
   nom : `RIDE 6` à côté de `Ride 6`, `STAR WARS Galactic Racer` à côté de
   `STAR WARS - Galactic Racer` dans la réserve réelle) voit ses versions rangées parmi les versions
-  précédentes du dossier gardé, puis son dossier vide retiré : rien n'est perdu, rien ne traîne.
+  précédentes du dossier gardé, puis son dossier vide retiré : rien n'est effacé au passage, rien ne
+  traîne. Elles comptent ensuite dans les 3 versions gardées et partiront au fil des envois, comme
+  toute ancienne version.
 - Sur un client, la migration d'un jeu se fait sous le verrou du jeu (celui que prennent déjà le
   lancement et la synchro) : deux lanceurs ne migrent pas le même dossier en même temps.
 - Le manager migre sa réserve, ses archives, `archive-watch.json` et les états par client de la même
