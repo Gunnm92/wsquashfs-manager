@@ -270,6 +270,15 @@
     </ul>
     <div class="tip" data-f><svg class="ico"><use href="#i-shield"/></svg><span>Rien n'est perdu : la version remplacée est archivée sur le client, et le manager garde ses 3 versions précédentes. Le jeu doit être arrêté : un client où il tourne n'est pas touché, le résultat le dit.</span></div>
 
+    <h2 id="h-archives">Archiver les sauvegardes d'un jeu terminé</h2>
+    <ul data-f>
+      <li><b>Automatique</b> : quand l'image d'un jeu (ou son dossier <code>.pc</code>) quitte la bibliothèque depuis <b>24 h</b>, ses sauvegardes sont archivées. Rien n'est vérifié en boucle : le délai part de la lecture de la bibliothèque qui constate la disparition. Il attend que tous les clients répondent et qu'aucun n'ait le jeu installé.</li>
+      <li><b>Manuel</b> : <b>⋯</b> de la ligne → <b>Archiver…</b>, ou <b>Archiver…</b> dans la barre de sélection. Seulement pour un jeu PC sans image, avec une copie sur le manager et sans conflit ; un jeu installé sur un client est refusé, le résultat le dit.</li>
+      <li>Archiver garde <b>une seule copie</b> sur le manager, puis efface tout le reste : la copie de chaque client (sans copie de secours sur le client) et, sur le manager, la copie courante et ses versions précédentes. Un client injoignable est effacé à son retour (« Effacement à faire sur … »).</li>
+      <li><b>Restauration</b> : si l'image revient dans la bibliothèque, l'archive redevient la copie du manager, et la synchro reprend comme avant.</li>
+      <li>La section <b>Archives</b>, sous la liste, montre chaque jeu archivé (date, taille, automatique ou manuel) ; <b>Supprimer l'archive</b> efface définitivement ses sauvegardes.</li>
+    </ul>
+
     <h2>Autres sauvegardes : dossiers et Switch</h2>
     <ul data-f>
       <li><b>Dossier déclaré</b> : un dossier quelconque (sauvegardes d'un autre émulateur, d'un jeu Linux…) synchronisé comme un jeu. Le déclarer sur un client : menu du client → <b>Dossiers synchronisés…</b>, ou <code>wsquashfs-launcher --sync dir add &lt;nom&gt; &lt;chemin&gt;</code> sur le client (chemin à partir du dossier personnel, ex. <code>.local/share/hookshot/save</code>). Il se propage ensuite comme une sauvegarde, au même chemin chez les autres clients qui le déclarent.</li>

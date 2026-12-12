@@ -196,6 +196,11 @@ def test_archive_refused_without_manager_copy_or_with_conflict(agents, settings,
     assert saves_sync.archive_refusal(settings, GAME, auto=False) == "conflit à départager"
 
 
+def test_archive_refused_for_declared_folders_and_switch(settings):
+    for game in ("dossier:hookshot", "switch:0100ABCD00000000"):
+        assert saves_sync.archive_refusal(settings, game, auto=False) == "seuls les jeux PC s'archivent"
+
+
 def test_auto_archive_waits_for_unreachable_clients(agents, settings, roms, monkeypatch):  # noqa: F811
     deck, deck_id = deck_with_game(agents, settings)
     put_version(settings, GAME, gz("v1"))

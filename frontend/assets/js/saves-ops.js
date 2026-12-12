@@ -4,7 +4,7 @@ import { api } from "./api.js";
 import { $, cap, el, icon, toast } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { showView } from "./header.js";
-import { AUTO, PRESENT_STATES, RESERVE, busy, gameLabel, lateIn, loadSaves, machineName, names, osIcon, paintSavesView, paintStatus, pushTargets, reachableIds, stateOf, suggestedOf, sv } from "./saves.js";
+import { AUTO, PRESENT_STATES, RESERVE, archiveReason, busy, gameLabel, lateIn, loadSaves, machineName, names, osIcon, paintSavesView, paintStatus, pushTargets, reachableIds, stateOf, suggestedOf, sv } from "./saves.js";
 import { onMachine } from "./saves-machines.js";
 import { TASK_STATES, refreshTasks } from "./tasks.js";
 
@@ -136,6 +136,40 @@ export async function runSaveOp(path, body, onEnd = null) {
   });
 }
 
+// Archivage (#dlg-save-archive) : le dialogue liste ce qui sera effacé (copies des clients, copie du manager
+// et ses versions) ; valider lance la tâche « saves » (op archive). Les jeux refusés le sont avec leur raison.
+let saGames = [];
+
+export function openSaveArchive(games) {
+  saGames = games.filter((g) => !archiveReason(g));
+  if (!saGames.length) return;
+  const total = saGames.length;
+  const shown = saGames.slice(0, 3).map((g) => `« ${gameLabel(g)} »`).join(", ");
+  $("sa-games").textContent = `${total} jeu${total > 1 ? "x" : ""} : ${shown}${total > 3 ? ` et ${total - 3} autre${total > 4 ? "s" : ""}` : ""}`;
+  const holders = new Map();      // client → nombre de jeux dont il a une copie
+  for (const g of saGames) for (const s of g.machines) if (PRESENT_STATES.has(s.state)) holders.set(s.id, (holders.get(s.id) || 0) + 1);
+  const count = (n) => n === total ? (total > 1 ? "tous les jeux" : "") : `${n} jeu${n > 1 ? "x" : ""} sur ${total}`;
+  const line = (iconNode, label, detail) => el("li", {}, iconNode, el("span", {}, el("b", { textContent: label }), detail ? el("small", { textContent: ` — ${detail}` }) : ""));
+  const osOf = (id) => sv.machines.find((m) => m.id === id)?.icon;
+  $("sa-erase").replaceChildren(
+    ...[...holders].map(([id, n]) => line(osIcon(osOf(id), "sm"), `La copie de ${machineName(id)}`, [count(n), "sans copie de secours sur le client"].filter(Boolean).join(", "))),
+    line(icon("server", "sm"), "La copie du manager", "et ses versions précédentes, remplacées par l'archive"));
+  $("sa-run").disabled = busy();
+  $("dlg-save-archive").showModal();
+}
+
+// Suppression définitive d'une archive (section « Archives »)
+export async function deleteArchive(game) {
+  if (!confirm(`Supprimer définitivement l'archive de ${game} ? Ses sauvegardes seront perdues.`)) return;
+  try {
+    await api("/api/saves/archives/delete", { method: "POST", body: { game } });
+    toast(`Archive supprimée : ${game}`);
+  } catch (error) {
+    toast(`Archive de ${game} : ${error.message}`, "alert", true);
+  }
+  loadSaves();
+}
+
 const ARCHIVED = "La version écrasée sur chaque client est archivée.";
 
 // Cibles d'une copie du manager vers les clients : joignables, qui ont le jeu, pas déjà à sa version
@@ -244,6 +278,11 @@ export function init() {
     }
   };
   $("pair-code").addEventListener("keydown", (event) => { if (event.key === "Enter") $("pair-save").click(); });
+  $("sa-run").onclick = () => {
+    if (!saGames.length) return;
+    $("dlg-save-archive").close();
+    runSaveOp("/api/saves/archive", { games: saGames.map((g) => g.game) });
+  };
   $("sd-run").onclick = () => {
     const checked = [...$("sd-targets").querySelectorAll("input:checked")].map((box) => box.dataset.id);
     const manager = checked.includes("manager");

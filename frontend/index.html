@@ -41,6 +41,7 @@
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></symbol>
 <symbol id="i-flask" viewBox="0 0 24 24"><path d="M10 2v7.53a2 2 0 0 1-.21.9L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.07-10.13A2 2 0 0 1 14 9.53V2"></path><path d="M8.5 2h7"></path><path d="M7 16h10"></path></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path><path d="M10 12h4"></path></symbol>
 <symbol id="i-archive-x" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path><path d="m9.5 17 5-5"></path><path d="m9.5 12 5 5"></path></symbol>
 <symbol id="i-hammer" viewBox="0 0 24 24"><path d="m15 12-8.37 8.37a1 1 0 1 1-3-3L12 9"></path><path d="m18 15 4-4"></path><path d="m21.5 11.5-1.91-1.91A2 2 0 0 1 19 8.17V7l-2.26-1.13a6 6 0 0 0-2.68-.63H11.4l.92.83A6.18 6.18 0 0 1 14.4 10.7L15 12"></path></symbol>
 <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"></path></symbol>
@@ -439,6 +440,11 @@
         <div id="s-rows"></div>
       </div>
       <div class="ggrid" id="s-grid" hidden></div>
+      <section class="sv-archives" id="sv-archives" hidden>
+        <h2 class="sv-archives-title"><svg class="ico sm"><use href="#i-archive"/></svg>Archives<span class="lib-size" id="sv-archives-size"></span></h2>
+        <p class="dlg-intro">Sauvegardes de jeux dont l'image n'est plus dans la bibliothèque : le manager en garde une copie, qui revient toute seule si l'image revient.</p>
+        <div class="sv-archive-rows" id="sv-archive-rows"></div>
+      </section>
     </div>
 
     <div class="selbar" id="s-selection" hidden>
@@ -452,6 +458,7 @@
       <button class="btn primary sm" id="s-push" title="Synchroniser : copie la version choisie vers les clients cochés"><span data-aico="sync" data-cls="sm"></span>Synchroniser</button>
       <button class="btn soft sm" id="s-pull" title="Copier les sauvegardes sélectionnées sur le manager"><span data-aico="save" data-cls="sm"></span>Copier vers le manager</button>
       <span class="sep"></span>
+      <button class="btn bare sm" id="s-archive" title="Archiver les sauvegardes des jeux sélectionnés qui n'ont plus d'image"><svg class="ico sm"><use href="#i-archive"/></svg>Archiver…</button>
       <button class="btn bare sm sv-danger" id="s-delete" title="Supprimer les sauvegardes sélectionnées, sur des clients et/ou le manager"><span data-aico="trash" data-cls="sm"></span>Supprimer…</button>
       <button class="iconbtn bare lg" id="s-clear" title="Désélectionner" aria-label="Désélectionner"><svg class="ico"><use href="#i-x"/></svg></button>
     </div>
@@ -718,6 +725,18 @@
   <div class="dlg-foot"><span class="spacer"></span>
     <button class="btn secondary" data-close>Annuler</button>
     <button class="btn danger" id="sd-run"><svg class="ico sm"><use href="#i-trash"/></svg>Supprimer</button></div>
+</dialog>
+
+<dialog id="dlg-save-archive" class="small">
+  <div class="dlg-head"><h2>Archiver des sauvegardes</h2>
+    <button class="iconbtn" data-close title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  <p class="dlg-intro" id="sa-games"></p>
+  <p class="dlg-intro">Sera effacé :</p>
+  <ul class="sa-erase" id="sa-erase"></ul>
+  <p class="dlg-intro sd-note">Le manager garde une copie ; elle revient toute seule si l'image revient dans la bibliothèque.</p>
+  <div class="dlg-foot"><span class="spacer"></span>
+    <button class="btn secondary" data-close>Annuler</button>
+    <button class="btn primary" id="sa-run"><svg class="ico sm"><use href="#i-archive"/></svg>Archiver</button></div>
 </dialog>
 
 <dialog id="dlg-resolve">

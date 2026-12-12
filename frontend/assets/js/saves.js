@@ -15,7 +15,7 @@ import { busyIcons } from "./aicons.js";
 import { connected } from "./mode.js";
 import { menuItem, onMachine } from "./saves-machines.js";
 import { openResolve, openRestore } from "./saves-resolve.js";
-import { openSaveDelete, pullGames, pushFrom, pushManager, pushReserve, pushSelection, reachManagerTargets, syncResultNode } from "./saves-ops.js";
+import { deleteArchive, openSaveArchive, openSaveDelete, pullGames, pushFrom, pushManager, pushReserve, pushSelection, reachManagerTargets, syncResultNode } from "./saves-ops.js";
 import { paintSettingsClients } from "./settings.js";
 
 // Onglet « Sauvegardes » (services/saves.py via /api/saves/*) : bandeau des clients,
@@ -74,6 +74,7 @@ export const sv = {
   layout: "list",        // liste ou jaquettes, comme Images
   op: null,              // { text } pendant une opération
   result: null,          // { task, error } de la dernière opération
+  archives: [],          // jeux archivés : { game, archived_at, size, origin, pending }
 };
 
 // Nom de jeu comme services/saves.game_name : nom de fichier sans .wsquashfs ni .pc
@@ -102,6 +103,17 @@ export const busy = () => Boolean(sv.op);
 // Raisons affichées sur les actions impossibles (infobulle, action grisée)
 const BUSY = "Une opération est déjà en cours";
 const NO_IMAGE = "Pas d'image dans la bibliothèque";
+
+// Archiver : seulement un jeu PC sans image, avec une copie sur le manager et sans conflit. Le serveur revérifie
+// tout, et refuse en plus un jeu installé sur un client (la raison s'affiche dans le résultat).
+export function archiveReason(g) {
+  if (busy()) return BUSY;
+  if (g.kind === "switch" || g.kind === "dossier") return "Seuls les jeux PC s'archivent";
+  if (imageIds().has(g.game)) return "Image présente dans la bibliothèque";
+  if (!g.reserve) return "Pas de copie sur le manager : l'y envoyer d'abord";
+  if (g.conflicts?.length || g.machines.some((s) => s.action === "conflit")) return "En conflit : choisis la version à garder avec « Départager… »";
+  return "";
+}
 
 export const machineName = (id) => sv.machines.find((m) => m.id === id)?.name ?? id;
 
@@ -147,8 +159,10 @@ export async function loadSaves() {
   const seq = ++sv.seq;               // seule la dernière lecture compte
   paintSavesView();
   try {
-    const [status, listed] = await Promise.all([api("/api/saves/status"), api("/api/saves/machines")]);
+    const [status, listed, archived] = await Promise.all([api("/api/saves/status"), api("/api/saves/machines"),
+      api("/api/saves/archives").catch(() => null)]);
     if (seq !== sv.seq) return;
+    if (archived) sv.archives = archived.archives;
     const kinds = new Map(listed.machines.map((m) => [m.id, m]));
     sv.machines = status.machines.map((m) => ({ ...(kinds.get(m.id) || {}), ...m }));
     sv.games = status.games;
@@ -427,9 +441,36 @@ export function paintSavesView() {
   if (!$("s-body").hidden) {
     paintSvList();
     paintStatus();
+    paintArchives();
   }
   paintSaveDetail();
   paintSelection();
+}
+
+// Section « Archives » sous la liste : un jeu archivé par ligne (date, taille, origine, clients où
+// l'effacement reste à faire) et « Supprimer l'archive ». Cachée sans archive.
+const ORIGIN_TEXT = { auto: "automatique", automatique: "automatique", manuel: "manuel" };
+
+function paintArchives() {
+  const list = [...sv.archives].sort((a, b) => a.game.localeCompare(b.game, "fr", { numeric: true, sensitivity: "base" }));
+  $("sv-archives").hidden = !list.length;
+  $("sv-archives-size").textContent = list.length ? `${list.length} · ${bigSize(list.reduce((n, a) => n + a.size, 0))}` : "";
+  $("sv-archive-rows").replaceChildren(...list.map((a) => {
+    const remove = el("button", { className: "btn bare sm sv-danger", title: `Supprimer définitivement l'archive de ${a.game}` },
+      icon("trash", "sm"), "Supprimer l'archive");
+    setUnavailable(remove, busy() ? BUSY : "");
+    remove.onclick = () => deleteArchive(a.game);
+    const pending = a.pending.length
+      ? el("span", { className: "sv-archive-pending", textContent: `Effacement à faire sur ${names(a.pending)}`,
+        title: "Ces clients étaient injoignables : leur copie sera effacée à leur retour" })
+      : null;
+    return el("div", { className: "sv-archive-row" },
+      icon("archive", "sm"),
+      el("span", { className: "sv-archive-name" }, el("b", { textContent: a.game, title: a.game }),
+        el("small", { textContent: [a.archived_at ? `le ${when(a.archived_at)}` : "", size(a.size), ORIGIN_TEXT[a.origin] || a.origin].filter(Boolean).join(" · ") }),
+        ...(pending ? [pending] : [])),
+      remove);
+  }));
 }
 
 // Vignette d'une ligne : illustration de l'image (jeu PC de la bibliothèque, comme la vue Images),
@@ -488,6 +529,7 @@ function rowItems(g) {
       .map((s) => item(`Copier de ${s.name} vers ${names(others(s))}`, "arrow", held, () => pushFrom(g, s.id, others(s)))),
     // Installer sur un client qui n'a pas le jeu : choix explicite, jamais par défaut
     ...(top ? absentIn(g).map((id) => item(`Installer sur ${machineName(id)} (depuis ${top.name})`, "arrow", busyReason, () => pushFrom(g, top.id, [id]))) : []),
+    item("Archiver…", "archive", archiveReason(g), () => openSaveArchive([g])),
     item("Supprimer…", "trash", busyReason, () => openSaveDelete([g]), true),
   ];
 }
@@ -771,6 +813,10 @@ function paintSelection() {
   setUnavailable($("s-pull"), busy() ? BUSY : sv.source === RESERVE ? "La source est le manager : choisis un client, ou « La plus avancée »"
     : toPull.length ? "" : "Le manager a déjà ces versions");
 
+  const archivable = games.filter((g) => !archiveReason(g));
+  setUnavailable($("s-archive"), busy() ? BUSY : archivable.length ? "" : games.length === 1 ? archiveReason(games[0])
+    : "Aucun jeu sélectionné ne peut être archivé (image présente, conflit ou pas de copie sur le manager)");
+
   setUnavailable($("s-delete"), busy() ? BUSY : "");
 }
 
@@ -807,6 +853,7 @@ export function init() {
   $("s-clear").onclick = () => { sv.selected.clear(); paintSvList(); paintSelection(); };
   $("s-push").onclick = () => pushSelection();
   $("s-pull").onclick = () => pullGames(sv.games.filter((g) => sv.selected.has(g.game) && pullNeeded(g, sv.source)), sv.source);
+  $("s-archive").onclick = () => openSaveArchive(sv.games.filter((g) => sv.selected.has(g.game) && !archiveReason(g)));
   $("s-delete").onclick = () => openSaveDelete(sv.games.filter((g) => sv.selected.has(g.game)));
 }
 

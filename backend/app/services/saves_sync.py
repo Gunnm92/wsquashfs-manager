@@ -27,7 +27,7 @@ from .clients import machine_label, machine_rows, open_machine
 from .durable import append_line
 from .errors import ManagerError
 from .jobs import Job
-from .saves import clean_dir, dedupe, valid_game
+from .saves import DIR_PREFIX, SWITCH_PREFIX, clean_dir, dedupe, valid_game
 from .saves_store import (
     CURRENT,
     STORE_LOCK,
@@ -511,6 +511,9 @@ def archive_refusal(settings: Settings, game: str, auto: bool) -> str:
     tous les clients associés doivent répondre (un client éteint a peut-être le jeu installé)."""
     from . import install, saves_status  # import ici : saves_status importe ce module
 
+    # Dossier déclaré ou jeu Switch : pas d'image, mais ses sauvegardes vivent hors des jeux PC
+    if game.startswith((DIR_PREFIX, SWITCH_PREFIX)):
+        return "seuls les jeux PC s'archivent"
     if saves_status.has_image(settings, game):
         return "image présente dans la bibliothèque"
     if not (reserve_dir(settings, game) / CURRENT).is_file():

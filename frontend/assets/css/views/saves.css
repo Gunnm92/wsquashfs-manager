@@ -49,3 +49,21 @@
 .rs-meta { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); }
 .rs-card .btn { margin-top: auto; }
 .rs-push { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
+
+/* Archivage : ce qui sera effacé, puis la section « Archives » sous la liste */
+.sa-erase { list-style: none; margin: 4px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sa-erase li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--s2); }
+.sa-erase small { color: var(--muted); font-size: 12px; }
+.sv-archives { margin-top: 28px; }
+.sv-archives-title { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0 0 4px; }
+.sv-archives .dlg-intro { margin: 0 0 10px; }
+.sv-archive-rows { display: flex; flex-direction: column; gap: 6px; }
+.sv-archive-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px;
+  border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line2); }
+.sv-archive-name { display: flex; flex-direction: column; min-width: 0; }
+.sv-archive-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-archive-name small { color: var(--muted); font-size: 12px; }
+.sv-archive-pending { color: var(--warn); font-size: 12px; }
+.sv-archive-row .btn.bare.sv-danger { color: var(--warn); }
+.sv-archive-row .btn.bare.sv-danger:hover { background: var(--s3); color: var(--warn); }
+.sv-archives-title .lib-size { margin-left: 4px; font-size: 13px; }
