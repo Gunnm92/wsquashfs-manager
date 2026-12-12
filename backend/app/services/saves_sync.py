@@ -492,3 +492,95 @@ def _journal_behind(settings: Settings, result: dict) -> None:
         append_line(settings.state_dir / HISTORY_FILE, task.model_dump_json())
     except OSError as exc:
         log.warning("journal des tâches non écrit : %s", exc)
+
+
+# ------------------------------------------------------------------ archives (jeu terminé)
+
+def _installed_name(entry: str) -> str:
+    """Nom de jeu d'une entrée installée sur un client : image ou dossier de jeu."""
+    for ext in (".wsquashfs", ".squashfs", ".pc"):
+        if entry.endswith(ext):
+            return entry[: -len(ext)]
+    return entry
+
+
+def archive_refusal(settings: Settings, game: str, auto: bool) -> str:
+    """"" si le jeu peut être archivé, sinon la raison affichée. `auto` (archivage automatique) :
+    tous les clients associés doivent répondre (un client éteint a peut-être le jeu installé)."""
+    from . import install, saves_status  # import ici : saves_status importe ce module
+
+    if saves_status.has_image(settings, game):
+        return "image présente dans la bibliothèque"
+    if not (reserve_dir(settings, game) / CURRENT).is_file():
+        return "pas de copie sur le manager"
+    if conflict_versions(settings, game):
+        return "conflit à départager"
+    for machine in install.status(settings)["machines"]:
+        names = [*machine.get("games", []), *machine.get("folders", []),
+                 *(o.get("name", "") for o in machine.get("others", []))]
+        if game in {_installed_name(n) for n in names}:
+            return f"installé sur {machine['name']}"
+        if auto and not machine.get("ok"):
+            return f"client injoignable : {machine['name']}"
+    return ""
+
+
+def _archive_delete(settings: Settings, game: str, machine_id: str) -> dict:
+    """Suppression d'un jeu archivé sur un client : définitive (agent ≥ DISCARD_VERSION), sinon
+    normale. Client injoignable : résultat en échec, `pending` vrai."""
+    from .agent import DISCARD_VERSION
+
+    label = machine_label(settings, machine_id)
+    result = {"game": game, "machine": label, "machine_id": machine_id, "ok": False, "message": "",
+              "archived": None, "pending": False}
+    try:
+        host = open_machine(settings, machine_id, timeout=15)
+        version = str((host.info() or {}).get("version") or "")
+        discard = version.isdigit() and int(version) >= DISCARD_VERSION
+        reply = host.saves_delete(game, discard=discard)
+    except SavesBusy:
+        result.update(message=f"jeu en cours sur {label} : suppression reportée", pending=True)
+        return result
+    except ManagerError as exc:
+        result.update(message=f"{exc} : suppression reportée", pending=True)
+        return result
+    removed = int(reply.get("removed") or 0)
+    result.update(ok=True, message=f"supprimée sur {label}" if removed else f"rien à supprimer sur {label}")
+    return result
+
+
+def archive(settings: Settings, games: list[str], origin: str, job: Job | None = None) -> dict:
+    """Archive les jeux : copie unique sur le manager, puis suppression sur chaque client associé
+    et du dossier du jeu dans la réserve. Un refus (archive_refusal) ou un échec de copie laisse
+    tout en place. Par (jeu, cible) : {game, machine, machine_id, ok, message, archived}."""
+    from . import saves_archive
+
+    wanted = dedupe(games)
+    bad = [g for g in wanted if not valid_game(g)]
+    if bad:
+        raise ManagerError(f"nom de jeu invalide : {bad[0]!r}")
+    results: list[dict] = []
+    for i, game in enumerate(wanted):
+        _check(job)
+        _progress(job, f"archivage {i + 1}/{len(wanted)} : {game}", i, len(wanted))
+        reason = archive_refusal(settings, game, auto=origin == "auto")
+        if reason:
+            results.append(note(game, reason) | {"ok": False})
+            continue
+        try:
+            saves_archive.store_archive(settings, game, origin)
+        except (ManagerError, OSError) as exc:
+            results.append(note(game, f"archive impossible : {exc}") | {"ok": False})
+            continue
+        pending = []
+        for row in machine_rows(settings):
+            done = _archive_delete(settings, game, row["id"])
+            if done.pop("pending"):
+                pending.append(row["id"])
+            results.append(done)
+        if pending:
+            saves_archive.set_pending(settings, game, pending)
+        saves_archive.drop_reserve(settings, game)
+        results.append(note(game, "archivé sur le manager") | {"machine": "Manager", "machine_id": "manager"})
+    _progress(job, "archivé", len(wanted), len(wanted))
+    return {"results": results}

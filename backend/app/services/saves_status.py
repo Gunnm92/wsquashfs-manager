@@ -135,6 +135,13 @@ def system_of(settings: Settings, game: str) -> str:
     return next(iter(systems)) if len(systems) == 1 else ""
 
 
+def has_image(settings: Settings, game: str) -> bool:
+    """Le jeu a une image (`.wsquashfs`, `.squashfs`) ou un dossier `.pc` dans la bibliothèque, par
+    nom exact ou rapproché. Relu sur le disque, sans cache : décide d'un archivage."""
+    found = _systems_scan(settings, ttl=0)
+    return game in found["map"] or _loose_name(game) in found["loose"]
+
+
 def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
     roots = tuple(settings.roms_roots or settings.roms_dirs)
     with _systems_lock:

@@ -8,9 +8,10 @@ import json
 
 import pytest
 
-from app.services import saves_archive, saves_store
+from app.config import set_saves_machine_field
+from app.services import install, saves_archive, saves_store, saves_sync
 from app.services.errors import ManagerError
-from tests.test_saves import make_settings
+from tests.test_saves import agents, api, associate, machine_ids, make_settings  # noqa: F401 (fixtures)
 
 GAME = "Split Fiction"
 
@@ -118,3 +119,141 @@ def test_archive_json_is_readable(settings):
     saves_archive.store_archive(settings, GAME, "manuel")
     info = json.loads((saves_archive.archive_root(settings) / GAME / "archive.json").read_text())
     assert info["fingerprint"] == hashlib.sha256(gz("v1")).hexdigest() and info["origin"] == "manuel"
+
+
+# ------------------------------------------------------------------ opération « archive »
+
+
+
+@pytest.fixture
+def roms(tmp_path, settings):
+    """Bibliothèque vide (roms/win) : le jeu n'a plus d'image."""
+    root = tmp_path / "roms"
+    (root / "win").mkdir(parents=True)
+    settings.roms_dirs = [str(root)]
+    return root
+
+
+def installed(monkeypatch, machines):
+    """install.status factice : [(id, name, ok, [jeux installés])]."""
+    rows = [{"id": i, "name": n, "ok": ok, "message": "" if ok else "client injoignable",
+             "games": [g for g in games if g.endswith((".wsquashfs", ".squashfs"))],
+             "folders": [g for g in games if g.endswith(".pc")], "others": []}
+            for i, n, ok, games in machines]
+    monkeypatch.setattr(install, "status", lambda settings, refresh=False: {"machines": rows})
+
+
+def deck_with_game(agents, settings, version="16"):  # noqa: F811
+    deck = agents("steamdeck", games={GAME: (gz("deck"), None, 5)}, version=version)
+    associate(settings, deck)
+    return deck, machine_ids(settings)["steamdeck"]
+
+
+def test_archive_keeps_one_copy_and_erases_everything_else(agents, settings, roms, monkeypatch):  # noqa: F811
+    deck, deck_id = deck_with_game(agents, settings)
+    for i in range(4):                                       # courante + 3 versions datées
+        put_version(settings, GAME, gz(f"v{i}"))
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    [result] = [r for r in saves_sync.archive(settings, [GAME], "manuel")["results"] if r["machine_id"] == deck_id]
+    assert result["ok"], result
+    assert not saves_store.reserve_dir(settings, GAME).exists()
+    assert saves_archive.is_archived(settings, GAME)
+    assert (saves_archive.archive_root(settings) / GAME / saves_archive.ARCHIVE).read_bytes() == gz("v3")
+    assert GAME not in deck["st"]["games"]
+    assert [e.get("discard") for e in deck["st"]["log"] if e["method"] == "DELETE"] == [True]
+
+
+def test_archive_refused_when_image_present(agents, settings, roms, monkeypatch):  # noqa: F811
+    deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    (roms / "win" / f"{GAME}.wsquashfs").write_bytes(b"img")
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    [result] = saves_sync.archive(settings, [GAME], "manuel")["results"]
+    assert not result["ok"] and result["message"] == "image présente dans la bibliothèque"
+    assert not saves_archive.is_archived(settings, GAME) and GAME in deck["st"]["games"]
+    assert saves_sync.archive_refusal(settings, GAME, auto=False) == "image présente dans la bibliothèque"
+
+
+def test_archive_refused_when_installed_on_a_client(agents, settings, roms, monkeypatch):  # noqa: F811
+    _deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [f"{GAME}.wsquashfs"])])
+    assert saves_sync.archive_refusal(settings, GAME, auto=False) == "installé sur steamdeck"
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [f"{GAME}.pc"])])
+    assert saves_sync.archive_refusal(settings, GAME, auto=True) == "installé sur steamdeck"
+
+
+def test_archive_refused_without_manager_copy_or_with_conflict(agents, settings, roms, monkeypatch):  # noqa: F811
+    _deck, deck_id = deck_with_game(agents, settings)
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    assert saves_sync.archive_refusal(settings, GAME, auto=False) == "pas de copie sur le manager"
+    put_version(settings, GAME, gz("v1"))
+    part = saves_store.reserve_dir(settings, GAME) / "c.part"
+    part.write_bytes(gz("other"))
+    saves_store.store_conflict(settings, GAME, part, machine_id=deck_id, fingerprint="f" * 64, newest=9,
+                               size=5, source="steamdeck", content="", profile=None, dir_path=None)
+    assert saves_sync.archive_refusal(settings, GAME, auto=False) == "conflit à départager"
+
+
+def test_auto_archive_waits_for_unreachable_clients(agents, settings, roms, monkeypatch):  # noqa: F811
+    deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    installed(monkeypatch, [(deck_id, "steamdeck", False, [])])
+    assert saves_sync.archive_refusal(settings, GAME, auto=True) == "client injoignable : steamdeck"
+    [result] = saves_sync.archive(settings, [GAME], "auto")["results"]
+    assert not result["ok"] and not saves_archive.is_archived(settings, GAME)
+    assert GAME in deck["st"]["games"]
+
+
+def test_manual_archive_marks_unreachable_clients_pending(agents, settings, roms, monkeypatch):  # noqa: F811
+    _deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    set_saves_machine_field(settings, deck_id, "url", "https://127.0.0.1:9")    # éteint
+    installed(monkeypatch, [(deck_id, "steamdeck", False, [])])
+    assert saves_sync.archive_refusal(settings, GAME, auto=False) == ""
+    saves_sync.archive(settings, [GAME], "manuel")
+    assert saves_archive.is_archived(settings, GAME)
+    assert saves_archive.archived_games(settings)[0]["pending"] == [deck_id]
+    assert not saves_store.reserve_dir(settings, GAME).exists()
+
+
+def test_old_agent_gets_a_normal_delete(agents, settings, roms, monkeypatch):  # noqa: F811
+    deck, deck_id = deck_with_game(agents, settings, version="15")
+    put_version(settings, GAME, gz("v1"))
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+    saves_sync.archive(settings, [GAME], "manuel")
+    assert [e.get("discard") for e in deck["st"]["log"] if e["method"] == "DELETE"] == [None]
+    assert GAME not in deck["st"]["games"]
+
+
+def test_failed_copy_erases_nothing(agents, settings, roms, monkeypatch):  # noqa: F811
+    deck, deck_id = deck_with_game(agents, settings)
+    put_version(settings, GAME, gz("v1"))
+    installed(monkeypatch, [(deck_id, "steamdeck", True, [])])
+
+    def boom(*a, **k):
+        raise OSError("disque plein")
+
+    monkeypatch.setattr(saves_archive, "publish_new", boom)
+    [result] = saves_sync.archive(settings, [GAME], "manuel")["results"]
+    assert not result["ok"] and "disque plein" in result["message"]
+    assert GAME in deck["st"]["games"] and saves_store.reserve_games(settings) == [GAME]
+    assert [e for e in deck["st"]["log"] if e["method"] == "DELETE"] == []
+
+
+def test_archive_routes(api, monkeypatch):  # noqa: F811
+    client, settings, queue = api
+    put_version(settings, GAME, gz("v1"))
+    response = client.post("/api/saves/archive", json={"games": [GAME]})
+    assert response.status_code == 200
+    task = queue.get(response.json()["task"])
+    assert task.kind == "saves" and task.params["op"] == "archive" and task.params["origin"] == "manuel"
+    assert client.post("/api/saves/archive", json={"games": [GAME, GAME]}).status_code == 422
+    assert client.post("/api/saves/archive", json={"games": ["../x"]}).status_code == 422
+
+    saves_archive.store_archive(settings, GAME, "manuel")
+    listed = client.get("/api/saves/archives").json()["archives"]
+    assert [a["game"] for a in listed] == [GAME]
+    assert client.post("/api/saves/archives/delete", json={"game": GAME}).json() == {"ok": True}
+    assert client.get("/api/saves/archives").json()["archives"] == []
+    assert client.post("/api/saves/archives/delete", json={"game": GAME}).status_code == 404

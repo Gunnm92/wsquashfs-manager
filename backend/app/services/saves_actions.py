@@ -32,7 +32,17 @@ from .saves_store import (
     restore_version,
     write_part,
 )
-from .saves_sync import best, delete, note, present_listing, pull, pull_one, push, push_from
+from .saves_sync import (
+    archive,
+    best,
+    delete,
+    note,
+    present_listing,
+    pull,
+    pull_one,
+    push,
+    push_from,
+)
 
 
 def resolve(settings: Settings, game: str, keep: str, job: Job | None = None) -> dict:
@@ -224,7 +234,8 @@ def pull_auto(settings: Settings, games: list[str] | None, job: Job | None = Non
 
 def run_saves(settings: Settings, task: Task, job: Job) -> str:
     """Gestionnaire de la tâche « saves » (file de tâches, comme la vérification).
-    params : {op: pull|pull_auto|push|push_from|push_auto|delete|resolve, source?, targets?, games (liste ou null = tous)} ;
+    params : {op: pull|pull_auto|push|push_from|push_auto|delete|resolve|restore|archive, source?, targets?, games (liste ou null = tous)} ;
+    archive : {games (liste), origin (« manuel » ou « auto »)} ;
     delete : {machines (ids), manager (bool), games (liste)} ;
     resolve : {game, keep (« manager », version de conflit ou « client:<id> »), push (bool)}.
     Le résultat détaillé est gardé dans params.result ; un échec partiel fait
@@ -258,6 +269,10 @@ def run_saves(settings: Settings, task: Task, job: Job) -> str:
         where = " et ".join(part for part in (f"{len(machines)} client(s)" if machines else "",
                                               "le manager" if p.get("manager") else "") if part)
         label = f"sur {where}"
+    elif op == "archive":
+        result = archive(settings, games or [], str(p.get("origin") or "manuel"), job)
+        items = result["results"]
+        label = f"de {len(games or [])} jeu(x)"
     elif op == "resolve":
         game, keep = str(p.get("game") or ""), str(p.get("keep") or "")
         done = resolve(settings, game, keep, job)

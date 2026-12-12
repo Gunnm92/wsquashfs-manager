@@ -11,8 +11,8 @@ from .. import deps, library_index
 from ..deps import QueueDep, SettingsDep
 from ..services import clients as clients_svc
 from ..services import saves as saves_svc
+from ..services import saves_archive, saves_store
 from ..services import saves_status as status_service
-from ..services import saves_store
 from ..services.artwork import switch_artwork
 
 router = APIRouter()
@@ -147,6 +147,45 @@ def saves_delete(settings: SettingsDep, queue: QueueDep, body: SavesDelete):
     title = f"sauvegardes : suppression de {len(body.games)} jeu(x) sur {where}"
     task = queue.submit("saves", None, None, params, title)
     return {"task": task.id}
+
+
+class SavesArchive(BaseModel):
+    games: list[str] = Field(min_length=1, max_length=200)     # jeux sans image dans la bibliothèque
+
+
+@router.post("/api/saves/archive")
+def saves_archive_games(settings: SettingsDep, queue: QueueDep, body: SavesArchive):
+    """« Archiver » : le manager garde une copie unique des sauvegardes de chaque jeu, puis les
+    efface sur les clients et dans sa réserve (tâche « saves », op archive). Les conditions
+    (pas d'image, pas de conflit, pas installé sur un client) sont vérifiées par la tâche."""
+    for game in body.games:
+        if not saves_svc.valid_game(game):
+            raise HTTPException(status_code=422, detail=f"nom de jeu invalide : {game}")
+    if len(set(body.games)) != len(body.games):
+        raise HTTPException(status_code=422, detail="jeu en double")
+    params = {"op": "archive", "games": body.games, "origin": "manuel"}
+    task = queue.submit("saves", None, None, params, f"sauvegardes : archivage de {len(body.games)} jeu(x)")
+    return {"task": task.id}
+
+
+@router.get("/api/saves/archives")
+def saves_archives(settings: SettingsDep):
+    """Jeux archivés : {game, archived_at, size, origin, pending}."""
+    return {"archives": saves_archive.archived_games(settings)}
+
+
+class ArchiveDelete(BaseModel):
+    game: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/api/saves/archives/delete")
+def saves_archive_delete(settings: SettingsDep, body: ArchiveDelete):
+    """Supprime définitivement l'archive d'un jeu ; 404 si elle n'existe pas."""
+    try:
+        saves_archive.delete_archive(settings, body.game)
+    except (KeyError, ValueError):
+        raise HTTPException(status_code=404, detail=f"aucune archive pour {body.game}") from None
+    return {"ok": True}
 
 
 class SavesResolve(BaseModel):
