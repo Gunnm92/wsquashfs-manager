@@ -2664,6 +2664,7 @@ def test_put_of_an_appid_grouped_name_goes_to_its_key_without_a_ghost(agents, tm
     assert saves_store.reserve_games(settings) == ["splitfiction"]
     [row] = saves_status.status(settings, refresh=True)["games"]
     assert row["game"] == "splitfiction" and row["label"] == "Split Fiction"
+    assert saves_store.reserve_meta(settings, "splitfiction")["name"] == "Split Fiction"   # l'alias n'est pas un libellé
 
 
 def test_placeholder_appids_never_group(tmp_path):
@@ -2672,3 +2673,29 @@ def test_placeholder_appids_never_group(tmp_path):
     resolver.learn([{"jeuun": {"appid": "480"}, "jeudeux": {"appid": "480"}, "trois": {"appid": "abc"}}])
     assert resolver.identities == {}
     assert resolver.group({"jeuun": {"appid": "480"}, "jeudeux": {"appid": "480"}}).keys() == {"jeuun", "jeudeux"}
+
+
+def test_disambiguated_name_is_never_an_alias(tmp_path):
+    # foo (numéro 42) et foo99 (numéro 99) : deux jeux. Un client « foo » au numéro 99 va à foo99 par
+    # la règle 3 ; ce n'est pas un alias, le vrai foo garde son nom
+    settings = make_settings(tmp_path)
+    keyed_reserve(settings, "foo", gz("a"), appid="42")
+    keyed_reserve(settings, "foo99", gz("b"), appid="99")
+    resolver = saves_keys.Resolver(settings)
+    assert set(resolver.group({"foo": {"appid": "99", "fingerprint": "F"}})) == {"foo99"}
+    resolver.remember()
+    assert "aliases" not in saves_store.reserve_meta(settings, "foo99")
+    assert saves_keys.Resolver(settings).key_of("foo", "42") == "foo"
+    assert saves_keys.resolve_game(settings, "foo", exact=False) == "foo"
+
+
+def test_alias_never_overrides_an_explicit_appid_or_a_known_key(tmp_path):
+    settings = make_settings(tmp_path)
+    keyed_reserve(settings, "splitfiction", gz("a"), name="Split Fiction", appid="42")
+    keyed_reserve(settings, "othergame", gz("b"))
+    meta = saves_store.reserve_meta(settings, "splitfiction") | {"aliases": ["splitfictionfriendspass", "Other Game"]}
+    (saves_store.reserve_dir(settings, "splitfiction") / saves_store.META).write_text(json.dumps(meta), encoding="utf-8")
+    resolver = saves_keys.Resolver(settings)
+    assert resolver.key_of("splitfictionfriendspass") == "splitfiction"
+    assert resolver.key_of("splitfictionfriendspass", "77") == "splitfictionfriendspass"   # autre numéro : pas l'alias
+    assert resolver.key_of("Other Game") == "othergame"                     # nom technique d'une clé existante

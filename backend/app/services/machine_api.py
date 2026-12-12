@@ -194,6 +194,7 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
                     # en retard est ignorée sans erreur, rien n'est recréé dans la réserve
                     return {"fingerprint": fingerprint, "archived": "", "same": True}, None
                 meta = saves_store.reserve_meta(settings, game) or {}
+                created = not meta              # contexte créé par cet envoi : seul cas où le nom reçu est noté
                 current = saves_store.current_fingerprint(settings, game)
                 action = saves_sync.decide(
                     saves_store.machine_state(settings, game, machine["id"]), fingerprint, current,
@@ -215,7 +216,7 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
                 _, archived = saves_store.store_archived(settings, game, part, fingerprint=fingerprint,
                                                        newest=newest, size=files_size, profile=profile,
                                                        source=machine["name"], dir_path=dir_path,
-                                                       content=content, identity=identity)
+                                                       content=content, identity=identity if created else None)
                 saves_store.record_state(settings, game, machine["id"], fingerprint)
             # Les autres clients en retard (synchro auto) reçoivent cette version
             return {"fingerprint": fingerprint, "archived": archived}, {"exclude": {machine["id"]}}

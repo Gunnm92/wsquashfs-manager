@@ -68,8 +68,8 @@ class Resolver:
             if appid and not self.identities.get(key):
                 self.identities[key] = appid
         _, self.by_bare = saves_status.pc_names(settings)
-        # Contextes sans image (archivés, ou image retirée) : leur nom d'affichage et leurs alias
-        # rattachent aussi le nom d'un ancien agent (« Blade Strangers » → segaallsbladestrangers)
+        # Contextes sans image (archivés, ou image retirée) : leur nom d'affichage rattache aussi le nom
+        # d'un ancien agent (« Blade Strangers » → segaallsbladestrangers)
         self.aliases: dict[str, str] = {}
         doubtful: set[str] = set()
         for key, (shown, aliases) in context_names(settings).items():
@@ -77,10 +77,9 @@ class Resolver:
                 if self.aliases.get(alias, key) != key:
                     doubtful.add(alias)
                 self.aliases[alias] = key
-            for other in (shown, *aliases):
-                bare = tech_name(other) if other else key
-                if bare != key:
-                    self.by_bare.setdefault(bare, set()).add(key)
+            bare = tech_name(shown) if shown else key       # les alias valent par leur nom exact seul
+            if bare != key:
+                self.by_bare.setdefault(bare, set()).add(key)
         for alias in doubtful:                 # deux contextes : aucun n'est pris
             del self.aliases[alias]
         self.aliased: dict[str, set[str]] = {}
@@ -120,19 +119,44 @@ class Resolver:
             return name
         if exact and not appid and name in self.contexts:
             return name
-        if name in self.aliases:               # nom déjà rattaché par son numéro Steam
-            return self.aliases[name]
+        alias = self._alias(name, steam_id(appid))
+        if alias:                              # nom déjà rattaché par son numéro Steam
+            return alias
         return context_key(self._name_key(name), steam_id(appid) or None, self.identities)
+
+    def _alias(self, name: str, appid: str) -> str:
+        """Contexte dont `name` est un alias, s'il vaut encore : pas si un numéro donné contredit celui
+        du contexte, ni si le nom technique de `name` est (devenu) une clé connue."""
+        key = self.aliases.get(name, "")
+        if not key:
+            return ""
+        if appid and self.identities.get(key) and self.identities[key] != appid:
+            return ""
+        bare = tech_name(name)
+        if bare != key and (bare in self.known or name in self.known):
+            return ""
+        return key
+
+    def _by_appid(self, appid: str) -> str:
+        """Le seul contexte qui porte ce numéro (règle 1 du rattachement), "" sinon."""
+        match = [k for k, a in self.identities.items() if a == appid] if appid else []
+        return match[0] if len(match) == 1 else ""
 
     def group(self, listing: dict[str, dict]) -> dict[str, dict]:
         """Liste d'un client regroupée par clé ; chaque entrée garde `client`, le nom donné par le
         client. Deux noms d'un même client à la même clé (deux anciens dossiers) : le plus récent."""
         out: dict[str, dict] = {}
         for name, entry in listing.items():
-            key = self.key_of(name, steam_id(entry.get("appid")) or None)
+            appid = steam_id(entry.get("appid"))
+            key = self.key_of(name, appid or None)
             item = {**entry, "client": name}
-            if _plain(name) and name != key and tech_name(name) != key and self.aliases.get(name) != key:
-                self.aliased.setdefault(key, set()).add(name)      # rattaché par numéro : retenu
+            # Alias retenu seulement pour un rattachement par la règle 1 (seul contexte au numéro), jamais
+            # pour `<clé><numéro>` (deux jeux différents) ni pour un nom qui est, ou dont le nom technique
+            # est, une clé connue
+            if (_plain(name) and appid and key == self._by_appid(appid) and name != key
+                    and tech_name(name) != key and name not in self.known and tech_name(name) not in self.known
+                    and self.aliases.get(name) != key):
+                self.aliased.setdefault(key, set()).add(name)
             if key not in out or int(item.get("newest") or 0) > int(out[key].get("newest") or 0):
                 out[key] = item
         return out
