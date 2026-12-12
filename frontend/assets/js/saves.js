@@ -77,8 +77,11 @@ export const sv = {
   archives: [],          // jeux archivés : { game, archived_at, size, origin, pending }
 };
 
-// Nom de jeu comme services/saves.game_name : nom de fichier sans .wsquashfs ni .pc
+// Jeu d'une entrée de la bibliothèque, pour la retrouver dans l'onglet Sauvegardes : sa clé (save_key,
+// nom technique rattaché par numéro Steam, calculée par le scan ; jamais affichée), à défaut le nom de
+// fichier sans .wsquashfs ni .pc (services/saves.game_name)
 export function gameOfItem(i) {
+  if (i.save_key) return i.save_key;
   let name = (i.path || i.id).split("/").pop();
   for (const suffix of [".wsquashfs", ".pc"]) {
     if (name.toLowerCase().endsWith(suffix) && name.length > suffix.length) name = name.slice(0, -suffix.length);
@@ -95,8 +98,9 @@ const imageIds = () => {
   return ids;
 };
 // Jeu présent à la fois comme image et comme dossier `*.pc` (la fiche de l'image est ouverte)
-const imageAndFolder = (game) => state.items.some((i) => i.kind === "folder" && gameOfItem(i) === game)
-  && state.items.some((i) => i.kind !== "folder" && gameOfItem(i) === game);
+// (le dossier rendu, pour afficher son nom ; null sinon)
+const imageAndFolder = (game) => (state.items.some((i) => i.kind !== "folder" && gameOfItem(i) === game)
+  && state.items.find((i) => i.kind === "folder" && gameOfItem(i) === game)) || null;
 
 export const busy = () => Boolean(sv.op);
 
@@ -269,7 +273,11 @@ const byName = (a, b) => gameLabel(a.g).localeCompare(gameLabel(b.g), "fr", { nu
 function svVisible(base) {
   const q = $("s-search").value.trim().toLowerCase();
   const { key, dir } = sv.sort, value = SORTERS[key];
-  return base.filter((r) => (!q || r.g.game.toLowerCase().includes(q) || gameLabel(r.g).toLowerCase().includes(q))
+  // Noms des images de chaque jeu (la ligne porte la clé) : « Split Fiction » trouve splitfiction
+  const shown = new Map();
+  if (q) for (const i of state.items) shown.set(gameOfItem(i), `${shown.get(gameOfItem(i)) || ""}\n${i.name.toLowerCase()}`);
+  return base.filter((r) => (!q || r.g.game.toLowerCase().includes(q) || gameLabel(r.g).toLowerCase().includes(q)
+      || (shown.get(r.g.game) || "").includes(q))
     && (!sv.platform || sectionOf(r.g) === sv.platform)
     && (sv.todo !== "conflict" || r.sync.kind === "conflict")
     && (sv.todo !== "sync" || r.sync.kind === "send" || r.sync.kind === "get"))
@@ -734,8 +742,9 @@ function paintSaveDetail() {
       [size(v.size), v.newest ? `partie ${dayText(v.newest)}` : ""].filter(Boolean).join(" · "))),
       linkBtn("Départager…", () => openResolve(g))));
   }
-  const twin = imageAndFolder(g.game)
-    ? [el("p", { className: "dnote", textContent: `Le dossier ${g.game}.pc existe aussi : mêmes sauvegardes, lancé directement.` })] : [];
+  const folder = imageAndFolder(g.game);         // nom du dossier, jamais la clé
+  const twin = folder
+    ? [el("p", { className: "dnote", textContent: `Le dossier ${folder.path.split("/").pop()} existe aussi : mêmes sauvegardes, lancé directement.` })] : [];
   $("svd-body").replaceChildren(...twin, ...cards);
 }
 
@@ -863,11 +872,12 @@ export function init() {
 // Dernière activité d'une image : en cours sur un client (agent 11), sinon la partie la plus récente connue,
 // sauvegarde du manager (saves/<jeu>) ou copie d'un client (mode Connecté). {t, text, title} ; t = 0 : aucune.
 export function lastActivityOf(i) {
-  const game = gameOfItem(i);
+  // Jeu en cours : l'agent donne le nom du jeu (celui de l'image), ou sa clé
+  const game = gameOfItem(i), isIt = (p) => p.game === i.name || p.game === game;
   if (connected()) {
-    const on = sv.machines.filter((m) => playingOn(m.id).some((p) => p.game === game));
+    const on = sv.machines.filter((m) => playingOn(m.id).some(isIt));
     if (on.length) {
-      const since = Math.min(...on.flatMap((m) => playingOn(m.id).filter((p) => p.game === game).map((p) => p.since || 0)));
+      const since = Math.min(...on.flatMap((m) => playingOn(m.id).filter(isIt).map((p) => p.since || 0)));
       return { t: Date.now() / 1000, text: `en cours · ${on.map((m) => m.name).join(", ")}`, title: `En cours sur ${names(on.map((m) => m.id))}${since ? ` depuis ${when(since)}` : ""}` };
     }
   }

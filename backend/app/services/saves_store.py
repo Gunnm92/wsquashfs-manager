@@ -23,7 +23,7 @@ from pathlib import Path
 from ..config import Settings
 from .durable import fsync_dir, publish_new, swap_keep_old, write_atomic
 from .errors import ManagerError
-from .saves import DIR_PREFIX, check_game, clean_dir, valid_game
+from .saves import DIR_PREFIX, SWITCH_PREFIX, check_game, clean_dir, valid_game
 
 KEEP_ARCHIVES = 3                   # versions datées gardées par jeu
 RESERVE_DIR = "saves-reserve"
@@ -58,6 +58,47 @@ def keep_identity(meta: dict, prior: dict) -> dict:
         if prior.get(key) and not meta.get(key):
             meta[key] = prior[key]
     return meta
+
+
+def _appid_in(path: Path) -> str:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    appid = data.get("appid") if isinstance(data, dict) else None
+    return str(appid) if appid else ""
+
+
+def context_identities(settings: Settings) -> dict[str, str]:
+    """Contextes du manager → numéro Steam ("" inconnu) : dossiers de la réserve (meta.json) et des
+    archives (archive.json), hors dossier:/switch:. Un même nom des deux côtés : le numéro connu."""
+    from .saves_archive import INFO, archive_root  # import ici : saves_archive importe ce module
+
+    out: dict[str, str] = {}
+    for root, file in ((reserve_root(settings), META), (archive_root(settings), INFO)):
+        try:
+            folders = [d for d in root.iterdir() if d.is_dir()]
+        except OSError:
+            continue
+        for d in folders:
+            if valid_game(d.name) and not d.name.startswith((DIR_PREFIX, SWITCH_PREFIX)):
+                out[d.name] = out.get(d.name) or _appid_in(d / file)
+    return out
+
+
+def context_key(key: str, appid: str | None, identities: dict[str, str]) -> str:
+    """Contexte d'un jeu de clé `key` (nom technique, système compris) et de numéro Steam `appid`
+    (spec règle de nommage §4) parmi `identities` (context_identities) : 1) le seul contexte qui porte
+    ce numéro ; 2) le contexte de la clé si son numéro est inconnu ou le même ; 3) sinon la clé, ou
+    `<clé><numéro>` si le contexte de la clé porte un autre numéro (deux jeux différents)."""
+    if appid:
+        match = [k for k, a in identities.items() if a == appid]
+        if len(match) == 1:
+            return match[0]
+        known = identities.get(key)
+        if known and known != appid:
+            return key + appid
+    return key
 
 
 def reserve_meta(settings: Settings, game: str) -> dict | None:

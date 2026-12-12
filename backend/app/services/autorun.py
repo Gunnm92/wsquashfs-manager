@@ -18,10 +18,13 @@ premier mot.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
+
+log = logging.getLogger("wsquashfs-manager")
 
 # Clés connues du lanceur / Batocera (SPEC § 2.2).
 KNOWN_KEYS = {
@@ -312,8 +315,44 @@ def apply_ops(current: Autorun | None, ops: list[dict], name: str,
 # fusionne variable par variable (merge_env_layer du lanceur, 06/11) :
 # NOM=valeur ajoute ou remplace, -NOM retire, ENV= vide retire tout.
 
+_warned_neighbors: set[tuple[str, str]] = set()
+
+
+def neighbor_file(image: Path, suffix: str) -> Path | None:
+    """Voisin `<image><suffix>` (surcharge `.autorun`, `.keys`…), comme neighborFile du lanceur : au nom
+    exact, sinon le seul voisin du même dossier et du même type (.wsquashfs ou .pc) dont le nom de jeu
+    a le même nom technique : renommer l'image seule ne perd pas sa surcharge. Plusieurs candidats :
+    aucun (une mauvaise surcharge lancerait le jeu avec les réglages d'un autre), signalé au journal.
+    None sans voisin."""
+    from .saves import game_name, tech_name
+
+    exact = image.with_name(image.name + suffix)
+    if exact.is_file():
+        return exact
+    ext = image.suffix.lower()
+    if ext not in (".wsquashfs", ".pc"):
+        return None
+    want = tech_name(game_name(image.name))
+    try:
+        entries = sorted(image.parent.iterdir())
+    except OSError:
+        return None
+    found = [e for e in entries
+             if e.name.endswith(suffix) and Path(e.name[:-len(suffix)]).suffix.lower() == ext
+             and e.is_file() and tech_name(game_name(e.name[:-len(suffix)])) == want]
+    if len(found) == 1:
+        return found[0]
+    if found and (str(image), suffix) not in _warned_neighbors:
+        _warned_neighbors.add((str(image), suffix))
+        log.warning("plusieurs %s possibles pour %s (%s) : aucun n'est pris, renommer le bon en %s",
+                    suffix, image.name, ", ".join(e.name for e in found), exact.name)
+    return None
+
+
 def override_path(image: Path) -> Path:
-    return image.with_name(image.name + ".autorun")
+    """Surcharge de l'image : le voisin `.autorun` trouvé (neighbor_file), sinon `<image>.autorun`
+    (là où une nouvelle surcharge s'écrit)."""
+    return neighbor_file(image, ".autorun") or image.with_name(image.name + ".autorun")
 
 
 def split_env(raw: str) -> list[str]:

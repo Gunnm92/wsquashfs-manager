@@ -13,8 +13,11 @@ import pytest
 from app.models import ImageInfo
 from app.services import archive_watch, saves_archive, saves_status, saves_store, saves_sync
 from app.services.errors import ManagerError
+from app.services.saves import tech_name
 from tests.test_saves import agents, associate, machine_ids, make_settings  # noqa: F401 (fixture)
 from tests.test_saves_archive import GAME, gz, put_version
+
+KEY = tech_name(GAME)              # la réserve range les jeux sous leur nom technique
 
 
 class FakeTimer:
@@ -37,7 +40,7 @@ class FakeTimer:
             self.fn(*self.args)
 
 
-def live(game: str = GAME) -> list[FakeTimer]:
+def live(game: str = KEY) -> list[FakeTimer]:
     return [t for t in FakeTimer.made if not t.cancelled and t.args == (game,)]
 
 
@@ -77,33 +80,33 @@ def deadlines(settings) -> dict:
 
 
 def test_missing_image_arms_a_24h_deadline(settings, watch, clock):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [image("Autre")])
-    assert deadlines(settings) == {GAME: clock[0] + 86400}
+    assert deadlines(settings) == {KEY: clock[0] + 86400}
     [timer] = live()
     assert timer.delay == 86400
     archive_watch.observe(settings, [image("Autre")])           # relu : pas de nouvelle échéance
-    assert deadlines(settings) == {GAME: clock[0] + 86400} and len(live()) == 1
+    assert deadlines(settings) == {KEY: clock[0] + 86400} and len(live()) == 1
 
 
 def test_deadline_submits_an_auto_archive(settings, watch, monkeypatch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [])
     monkeypatch.setattr(saves_sync, "archive_refusal", lambda s, g, auto: "")
     live()[0].fire()
-    assert watch == [([GAME], "auto")]
+    assert watch == [([KEY], "auto")]
 
 
 def test_deadline_with_a_refusal_submits_nothing_and_keeps_it(settings, watch, monkeypatch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [])
     monkeypatch.setattr(saves_sync, "archive_refusal", lambda s, g, auto: "installé sur steamdeck")
     live()[0].fire()
-    assert watch == [] and GAME in deadlines(settings)
+    assert watch == [] and KEY in deadlines(settings)
 
 
 def test_image_back_cancels_the_deadline(settings, watch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [])
     timer = live()[0]
     archive_watch.observe(settings, [image(GAME)])
@@ -111,16 +114,16 @@ def test_image_back_cancels_the_deadline(settings, watch):
 
 
 def test_image_back_restores_an_archived_game(settings, watch):
-    put_version(settings, GAME, gz("v1"))
-    saves_archive.store_archive(settings, GAME, "auto")
-    saves_archive.drop_reserve(settings, GAME)
+    put_version(settings, KEY, gz("v1"))
+    saves_archive.store_archive(settings, KEY, "auto")
+    saves_archive.drop_reserve(settings, KEY)
     archive_watch.observe(settings, [image(GAME)])
-    assert not saves_archive.is_archived(settings, GAME)
-    assert (saves_store.reserve_dir(settings, GAME) / saves_store.CURRENT).read_bytes() == gz("v1")
+    assert not saves_archive.is_archived(settings, KEY)
+    assert (saves_store.reserve_dir(settings, KEY) / saves_store.CURRENT).read_bytes() == gz("v1")
 
 
 def test_deadline_survives_a_restart(settings, watch, clock):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [])
     archive_watch.stop()
     clock[0] += 1000
@@ -130,8 +133,8 @@ def test_deadline_survives_a_restart(settings, watch, clock):
 
 
 def test_overdue_deadline_runs_at_start(settings, clock, monkeypatch):
-    put_version(settings, GAME, gz("v1"))
-    (settings.state_dir / "archive-watch.json").write_text(json.dumps({GAME: clock[0] - 5}))
+    put_version(settings, KEY, gz("v1"))
+    (settings.state_dir / "archive-watch.json").write_text(json.dumps({KEY: clock[0] - 5}))
     monkeypatch.setattr(saves_sync, "archive_refusal", lambda s, g, auto: "")
     FakeTimer.made.clear()
     submitted = []
@@ -141,14 +144,14 @@ def test_overdue_deadline_runs_at_start(settings, clock, monkeypatch):
         [timer] = live()
         assert timer.delay == 0
         timer.fire()
-        assert submitted == [([GAME], "auto")]
+        assert submitted == [([KEY], "auto")]
     finally:
         archive_watch.stop()
 
 
 @pytest.mark.parametrize("state", ["absent", "vide"])
 def test_unreadable_roms_dir_arms_nothing(settings, watch, tmp_path, state):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     empty = tmp_path / "monte-vide"
     if state == "vide":
         empty.mkdir()
@@ -159,7 +162,7 @@ def test_unreadable_roms_dir_arms_nothing(settings, watch, tmp_path, state):
 
 def test_autonomous_mode_does_nothing(settings, watch):
     settings.mode = "autonome"
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [])
     assert deadlines(settings) == {}
 
@@ -172,19 +175,19 @@ def test_folders_and_switch_saves_are_never_watched(settings, watch):
 
 
 def test_archived_game_drops_its_deadline(settings, watch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [])
-    saves_archive.store_archive(settings, GAME, "auto")
-    saves_archive.drop_reserve(settings, GAME)
+    saves_archive.store_archive(settings, KEY, "auto")
+    saves_archive.drop_reserve(settings, KEY)
     archive_watch.observe(settings, [])
     assert deadlines(settings) == {}
 
 
 def test_client_seen_retries_pending_deletes_once_back(settings, watch, monkeypatch):
-    put_version(settings, GAME, gz("v1"))
-    saves_archive.store_archive(settings, GAME, "manuel")
-    saves_archive.drop_reserve(settings, GAME)
-    saves_archive.set_pending(settings, GAME, ["m1", "m2"])
+    put_version(settings, KEY, gz("v1"))
+    saves_archive.store_archive(settings, KEY, "manuel")
+    saves_archive.drop_reserve(settings, KEY)
+    saves_archive.set_pending(settings, KEY, ["m1", "m2"])
     calls = []
 
     def fake_delete(s, game, machine_id):
@@ -194,17 +197,17 @@ def test_client_seen_retries_pending_deletes_once_back(settings, watch, monkeypa
     monkeypatch.setattr(saves_sync, "_archive_delete", fake_delete)
     monkeypatch.setattr(saves_sync, "catch_up_refusal", lambda s, game, machine_id: "")   # copie inchangée
     archive_watch.client_seen(settings, "m1")
-    assert calls == [(GAME, "m1")]
+    assert calls == [(KEY, "m1")]
     assert saves_archive.archived_games(settings)[0]["pending"] == ["m2"]
     archive_watch.client_seen(settings, "m1")                   # déjà vu : rien de plus
-    assert calls == [(GAME, "m1")]
+    assert calls == [(KEY, "m1")]
     archive_watch.client_lost("m1")
     archive_watch.client_seen(settings, "m1")                   # revenu : on revérifie
-    assert calls == [(GAME, "m1")]                              # plus rien en attente pour lui
+    assert calls == [(KEY, "m1")]                              # plus rien en attente pour lui
 
 
 def test_client_back_retries_an_overdue_deadline(settings, watch, clock, monkeypatch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [])
     clock[0] += 86400 + 1
     reasons = iter(["client injoignable : steamdeck", ""])
@@ -212,7 +215,7 @@ def test_client_back_retries_an_overdue_deadline(settings, watch, clock, monkeyp
     live()[0].fire()                                            # échéance : client éteint
     assert watch == []
     archive_watch.client_seen(settings, "m1")                   # il revient
-    assert watch == [([GAME], "auto")]
+    assert watch == [([KEY], "auto")]
 
 
 # ------------------------------------------------------------------ branchements
@@ -259,18 +262,18 @@ def test_saves_status_reports_clients_to_the_watch(agents, settings, monkeypatch
 
 
 def test_pc_folder_outside_the_images_counts_as_present(settings, watch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     (Path(settings.roms_dirs[0]) / "win" / f"{GAME}.pc").mkdir()
     archive_watch.observe(settings, [])
     assert deadlines(settings) == {}
 
 
 def test_arcade_squashfs_of_the_same_name_does_not_count(settings, watch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     (Path(settings.roms_dirs[0]) / "win" / f"{GAME}.squashfs").write_bytes(b"img")   # image Batocera, pas un jeu PC
     archive_watch.observe(settings, [])
-    assert GAME in deadlines(settings)
-    assert not saves_status.has_image(settings, GAME)
+    assert KEY in deadlines(settings)
+    assert not saves_status.has_image(settings, KEY)
 
 
 def test_background_sync_reports_clients_to_the_watch(agents, settings, monkeypatch):  # noqa: F811
@@ -292,18 +295,18 @@ def test_background_sync_reports_clients_to_the_watch(agents, settings, monkeypa
 
 
 def test_deadline_of_a_game_gone_from_the_reserve_is_dropped(settings, watch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [])
-    assert GAME in deadlines(settings)
-    saves_archive.drop_reserve(settings, GAME)                 # sauvegardes supprimées à la main
+    assert KEY in deadlines(settings)
+    saves_archive.drop_reserve(settings, KEY)                 # sauvegardes supprimées à la main
     archive_watch.observe(settings, [])
     assert deadlines(settings) == {} and live() == []
 
 
 def test_due_drops_the_deadline_of_a_game_gone_from_the_reserve(settings, watch, clock):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [])
-    saves_archive.drop_reserve(settings, GAME)
+    saves_archive.drop_reserve(settings, KEY)
     clock[0] += archive_watch.ARCHIVE_DELAY
     live()[0].fire()
     assert deadlines(settings) == {} and watch == []
@@ -311,20 +314,38 @@ def test_due_drops_the_deadline_of_a_game_gone_from_the_reserve(settings, watch,
 
 def test_image_with_a_close_name_counts(settings):
     win = Path(settings.roms_dirs[0]) / "win"
-    assert not saves_status.has_image(settings, GAME)
+    assert not saves_status.has_image(settings, KEY)
     (win / f"{GAME} (2025).wsquashfs").write_bytes(b"img")      # nom rapproché : image renommée
-    assert saves_status.has_image(settings, GAME)
+    assert saves_status.has_image(settings, KEY)
 
 
 def test_observe_keeps_a_game_whose_image_has_a_close_name(settings, watch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     archive_watch.observe(settings, [image(f"{GAME} [PAL]")])
     assert deadlines(settings) == {}
 
 
 def test_library_image_named_like_a_pc_folder_counts(settings, watch):
-    put_version(settings, GAME, gz("v1"))
+    put_version(settings, KEY, gz("v1"))
     (Path(settings.roms_dirs[0]) / "win" / "Autre.wsquashfs").unlink()
     (Path(settings.roms_dirs[0]) / "win" / "Vide.txt").write_bytes(b"")     # partage toujours monté
     archive_watch.observe(settings, [ImageInfo(path=Path(f"/ailleurs/win/{GAME}.pc.wsquashfs"), name=f"{GAME}.pc", system="win")])
     assert deadlines(settings) == {}
+
+
+def test_observe_follows_the_save_key_of_a_library_image(settings, watch):
+    """Image renommée rattachée par son numéro Steam (save_key) : sa réserve n'est pas archivée."""
+    put_version(settings, "oldname", gz("v1"))
+    renamed = image("New Name").model_copy(update={"save_key": "oldname", "steam_appid": "42"})
+    archive_watch.observe(settings, [renamed])
+    assert deadlines(settings) == {}
+
+
+def test_game_installed_under_its_image_name_is_not_archived(settings, monkeypatch):
+    from app.services import install
+    put_version(settings, KEY, gz("v1"))
+    (Path(settings.roms_dirs[0]) / "win" / "Autre.wsquashfs").write_bytes(b"img")
+    monkeypatch.setattr(install, "status", lambda s: {"machines": [
+        {"id": "m1", "name": "steamdeck", "ok": False, "system": "win", "games": [f"{GAME}.wsquashfs"]}]})
+    assert saves_sync.archive_refusal(settings, KEY, auto=True) == "installé sur steamdeck"
+    assert saves_sync.catch_up_refusal(settings, KEY, "m1") == "jeu installé sur le client"

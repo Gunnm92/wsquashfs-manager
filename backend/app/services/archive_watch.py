@@ -25,10 +25,10 @@ from pathlib import Path
 from typing import Any
 
 from ..config import Settings
-from . import saves_archive
+from . import saves_archive, scan
 from .durable import write_atomic
 from .errors import ManagerError
-from .saves import DIR_PREFIX, SWITCH_PREFIX, game_name
+from .saves import DIR_PREFIX, SWITCH_PREFIX, tech_name
 from .saves_store import reserve_games
 
 log = logging.getLogger("wsquashfs-manager")
@@ -135,22 +135,18 @@ def roms_readable(settings: Settings) -> bool:
 
 def observe(settings: Settings, images: list) -> None:
     """Relecture de la bibliothèque : échéances posées, annulées, archives restaurées."""
-    from .saves_status import (  # import ici : saves_status importe ce module
-        _loose_name,
-        _systems_scan,
-    )
+    from .saves_status import pc_keys  # import ici : saves_status importe ce module
 
     with _lock:
         if not _ctx or settings.mode != "connecte" or not roms_readable(settings):
             return
-        # Images de la bibliothèque, plus ce que voit has_image (jeux PC de tous les dossiers roms),
-        # par nom exact ou rapproché, comme has_image : la même règle décide de l'échéance, de
-        # l'archivage et de la restauration
-        names = {game_name(Path(info.path).name) for info in images} | _systems_scan(settings, ttl=0)["pc"]
-        loose = {_loose_name(n) for n in names}
+        # Clés des images de la bibliothèque (rattachement par numéro Steam compris), plus ce que voit
+        # has_image (jeux PC de tous les dossiers roms) : la même règle, par clé, décide de l'échéance,
+        # de l'archivage et de la restauration
+        keys = {info.save_key or scan.base_key(info) for info in images} | pc_keys(settings)
 
         def present(game: str) -> bool:
-            return game in names or _loose_name(game) in loose
+            return game in keys or tech_name(game) in keys
 
         data = _load(settings)
         before = dict(data)

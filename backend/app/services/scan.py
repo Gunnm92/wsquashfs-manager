@@ -22,11 +22,13 @@ from pathlib import Path
 
 from ..config import Settings
 from ..models import ImageInfo, ImageState, ImageType, RunnerKind
-from .autorun import Autorun, decode_autorun, merge_override, override_path, unquote
+from .autorun import Autorun, decode_autorun, merge_override, neighbor_file, override_path, unquote
 from .durable import write_atomic
+from .saves import game_name, tech_name
+from .saves_store import context_identities, context_key
 
 _CACHE_DIR = Path.home() / ".cache/wsquashfs-manager"
-_CACHE_VERSION = 3          # à incrémenter quand le contenu mis en cache change
+_CACHE_VERSION = 4          # à incrémenter quand le contenu mis en cache change (4 : numéro Steam)
 
 # Dossiers système du prefix : un dinput8.dll qui s'y trouve n'est pas un relais.
 _SYSTEM_DIRS = ("drive_c/windows/",)
@@ -284,6 +286,93 @@ def _has_fakeping(settings: Settings, image: Path, files: list[str]) -> bool:
     return False
 
 
+# ----------------------------------------------------------------- numéro Steam
+
+# Comme steamid.go du lanceur (steamIDSource, parseSteamID, steamIDSkip, imageSteamID)
+_STEAM_SOURCES = frozenset({"steam_appid.txt", "steam_api.ini", "steam_emu.ini"})
+_STEAM_ID_RE = re.compile(r"^[1-9][0-9]*$")
+_STEAM_INI_RE = re.compile(rb"(?im)^[ \t]*appid[ \t]*=[ \t]*([^\s;#]*)")
+
+
+def _steam_skip(rel: str) -> bool:
+    """Dossiers jamais parcourus (relatifs à la racine) : runner joint, Windows d'un prefix empaqueté."""
+    return rel == "runners" or rel.lower() == "drive_c/windows"
+
+
+def _steam_source(rel: str) -> bool:
+    parts = rel.split("/")
+    if parts[-1].lower() not in _STEAM_SOURCES:
+        return False
+    return not any(_steam_skip("/".join(parts[:i])) for i in range(1, len(parts)))
+
+
+def parse_steam_appid(name: str, data: bytes | None) -> str | None:
+    """Numéro donné par le contenu d'un fichier source (nom de base `name`) ; None sinon. 480
+    (Spacewar, jeu de test de Steam) ne désigne aucun jeu."""
+    if not data:
+        return None
+    if name.lower().endswith(".ini"):
+        m = _STEAM_INI_RE.search(data)
+        if m is None:
+            return None
+        data = m.group(1)
+    appid = data.decode("utf-8", errors="replace").strip()
+    return appid if appid != "480" and _STEAM_ID_RE.match(appid) else None
+
+
+def steam_appid_of(files: list[str], read) -> str | None:
+    """Numéro Steam du jeu d'après ses fichiers (`files` : chemins relatifs à la racine, `read` : chemin
+    → octets ou None), cherché partout sauf les dossiers écartés, à condition que tous les fichiers
+    sources donnent le même ; None sinon."""
+    found: set[str] = set()
+    for rel in files:
+        if _steam_source(rel):
+            appid = parse_steam_appid(rel.rsplit("/", 1)[-1], read(rel))
+            if appid:
+                found.add(appid)
+    return found.pop() if len(found) == 1 else None
+
+
+def folder_steam_appid(folder: Path) -> str | None:
+    """Numéro Steam d'un dossier de jeu, lu sur le disque (liens non suivis)."""
+    files: list[str] = []
+    for cur, dirnames, filenames in os.walk(folder, followlinks=False):
+        rel = Path(cur).relative_to(folder)
+        prefix = "" if rel == Path(".") else rel.as_posix() + "/"
+        dirnames[:] = [d for d in dirnames if not _steam_skip(prefix + d)]
+        files.extend(prefix + f for f in filenames if f.lower() in _STEAM_SOURCES)
+
+    def read(rel: str) -> bytes | None:
+        try:
+            return (folder / rel).read_bytes()
+        except OSError:
+            return None
+    return steam_appid_of(files, read)
+
+
+# ----------------------------------------------------------------- clé du jeu
+
+def key_system(info: ImageInfo) -> str | None:
+    """Système qui préfixe la clé : le dossier roms/<système>/ qui contient directement l'image ou
+    le dossier de jeu (comme gameSystem du lanceur) ; None plus bas."""
+    return info.system if info.system and info.path.parent.name == info.system else None
+
+
+def base_key(info: ImageInfo) -> str:
+    """Nom technique du jeu d'une entrée de la bibliothèque (nom de jeu tiré du fichier, système)."""
+    return tech_name(game_name(info.path.name), key_system(info))
+
+
+# Clés des jeux du dernier scan, par dossiers roms : has_image y voit une image rattachée par son
+# numéro Steam (son nom technique ne le dit pas). Au pire périmée dans le sens prudent (une image
+# disparue retient l'archivage jusqu'à la relecture suivante, qui précède toute échéance).
+_library_keys: dict[tuple[str, ...], set[str]] = {}
+
+
+def library_keys(settings: Settings) -> set[str]:
+    return _library_keys.get(tuple(settings.roms_dirs), set())
+
+
 # ----------------------------------------------------------------- état dynamique
 
 def _running_prefixes() -> set[str]:
@@ -366,11 +455,18 @@ def is_in_use(stem: str, prefixes: set[str], mounts: list[str], cache: Path | No
     return cache is not None and held is not None and is_locked(cache, stem, held)
 
 
+def _game_names(image: Path, key: str = "") -> list[str]:
+    """Noms sous lesquels le lanceur range un jeu en cours : la clé (lanceur à règle de nommage),
+    son nom technique, et le nom exact (lanceur plus ancien)."""
+    system = image.parent.name if image.parent.parent.name == "roms" else None
+    return list(dict.fromkeys(n for n in (key, tech_name(game_name(image.name), system), image.stem) if n))
+
+
 def image_in_use(image: Path) -> bool:
     """Test « jeu en cours » à l'instant (avant une reconstruction, avant
     l'échange final) ; le scan, lui, lit /proc une fois pour toutes."""
-    return is_in_use(image.stem, _running_prefixes(), _mount_points(), LAUNCHER_CACHE,
-                     _held_lock_inodes())
+    prefixes, mounts, held = _running_prefixes(), _mount_points(), _held_lock_inodes()
+    return any(is_in_use(n, prefixes, mounts, LAUNCHER_CACHE, held) for n in _game_names(image))
 
 
 def _tree_size(root: Path) -> int:
@@ -499,6 +595,15 @@ def forget_saves(stem: str | None = None) -> None:
             del _saves_cache[key]
 
 
+def local_saves_name(settings: Settings, info: ImageInfo) -> str:
+    """Dossier des sauvegardes locales (saves_dir) d'un jeu : sa clé, sinon son nom exact (pas encore
+    migré par le lanceur), sinon la clé."""
+    key = info.save_key or base_key(info)
+    if (settings.saves_dir / key).is_dir() or not (settings.saves_dir / info.path.stem).is_dir():
+        return key
+    return info.path.stem
+
+
 def _old_size(image: Path) -> int:
     """Taille de l'ancienne version (<image>.old) : un simple stat, sans relire l'image. Une
     édition en place (.sb-old) ne garde pas de copie : 0."""
@@ -514,8 +619,10 @@ def _apply_dynamic(settings: Settings, info: ImageInfo, prefixes: set[str],
     """État qui change sans que l'image change : recalculé à chaque scan (la taille des
     sauvegardes, coûteuse, est mise en cache : voir _saves_size)."""
     image = info.path
-    in_use = is_in_use(image.stem, prefixes, mounts, settings.launcher_cache, held)
-    info.saves_present, info.saves_size, info.prefix_size, info.saves_newest = _saves_size(settings, image.stem, in_use, force)
+    in_use = any(is_in_use(n, prefixes, mounts, settings.launcher_cache, held)
+                 for n in _game_names(image, info.save_key))
+    info.saves_present, info.saves_size, info.prefix_size, info.saves_newest = _saves_size(
+        settings, local_saves_name(settings, info), in_use, force)
     if info.kind == "folder":           # pas d'image : ni ancienne version ni clé à côté
         info.has_old, info.old_size = False, 0
     else:
@@ -523,7 +630,7 @@ def _apply_dynamic(settings: Settings, info: ImageInfo, prefixes: set[str],
                         or image.with_name(image.name + ".sb-old").exists())
         info.old_size = _old_size(image) if info.has_old else 0
         info.extras = [e for e in info.extras if e != ".keys"]
-        if image.with_name(image.name + ".keys").exists():    # fichier À CÔTÉ de l'image
+        if neighbor_file(image, ".keys") is not None:    # fichier À CÔTÉ de l'image (règle des voisins)
             info.extras.insert(0, ".keys")
     # Surcharge <jeu>.wsquashfs.autorun : valeurs effectives (comme le lanceur)
     override = read_override(image)
@@ -635,6 +742,7 @@ def scan_folder(settings: Settings, folder: Path, system: str | None) -> ImageIn
     autorun_text = _read_autorun_from_image(settings, folder)
     if autorun_text:
         _autorun_fields(info, Autorun.parse(autorun_text))
+    info.steam_appid = folder_steam_appid(folder)
     return info
 
 
@@ -706,6 +814,7 @@ def scan_image(settings: Settings, image: Path, system: str | None) -> ImageInfo
     _apply_joined(info, files)
     if _has_fakeping(settings, image, files):
         info.extras.append("fakeping")
+    info.steam_appid = steam_appid_of(files, lambda member: unsquashfs_cat(settings, image, member))
     return info
 
 
@@ -723,6 +832,14 @@ def scan_all(settings: Settings, force: bool = False) -> list[ImageInfo]:
     folder_entries = cache.get("folders", {})
 
     prefixes, mounts, held = _running_prefixes(), _mount_points(), _held_lock_inodes()
+    identities = context_identities(settings)
+
+    def with_key(info: ImageInfo) -> ImageInfo:
+        """Contexte du jeu (spec règle de nommage §4) : recalculé à chaque scan (la réserve change
+        sans que l'image change)."""
+        info.save_key = context_key(base_key(info), info.steam_appid, identities)
+        return info
+
     results: list[ImageInfo] = []
     new_entries: dict[str, dict] = {}
     new_folders: dict[str, dict] = {}
@@ -741,7 +858,7 @@ def scan_all(settings: Settings, force: bool = False) -> list[ImageInfo]:
         else:
             info = scan_folder(settings, folder, system)
         new_folders[key] = {"sig": sig, "info": info.model_dump(mode="json")}
-        results.append(_apply_dynamic(settings, info, prefixes, mounts, held, force))
+        results.append(_apply_dynamic(settings, with_key(info), prefixes, mounts, held, force))
     for image, system in _find_images(settings.roms_dirs, settings.scan_max_depth):
         key = str(image)
         try:
@@ -760,8 +877,9 @@ def scan_all(settings: Settings, force: bool = False) -> list[ImageInfo]:
             "mtime": info.mtime,
             "info": info.model_dump(mode="json"),
         }
-        results.append(_apply_dynamic(settings, info, prefixes, mounts, held, force))
+        results.append(_apply_dynamic(settings, with_key(info), prefixes, mounts, held, force))
 
     write_atomic(cache_file, json.dumps({"version": _CACHE_VERSION, "images": new_entries,
                                          "folders": new_folders}, indent=1), durable=False)
+    _library_keys[tuple(settings.roms_dirs)] = {info.save_key for info in results}
     return results

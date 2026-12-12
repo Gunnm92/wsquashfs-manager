@@ -10,7 +10,7 @@ import { TRIAL_DURS, isDossier, oldAction, paintTrial, setAutorunEdit, showTab, 
 import { loadLibrary } from "./library.js";
 import { openMenuNode } from "./menu.js";
 import { connected, hostName, hostOn, stripAnsi } from "./mode.js";
-import { SYNC_TEXT, busy as savesBusy, gameOfItem, saveGameOf, saveRowsOf, syncOfItem } from "./saves.js";
+import { SYNC_TEXT, busy as savesBusy, saveGameOf, saveRowsOf, syncOfItem } from "./saves.js";
 import { menuItem } from "./saves-machines.js";
 import { openSavesFor, syncGames, syncMoves } from "./saves-ops.js";
 import { coverOf, coversWritten, deleteFolders, folderOf, openPack, toPack } from "./pack.js";
@@ -164,7 +164,7 @@ export function init() {
       setUnavailable(menuItem("Réinitialiser les sauvegardes", "trash", () => resetSaves([i.id]).catch((error) => alert(error.message)), { danger: true }), i.saves_present ? "" : NO_SAVES),
     ], $("d-more"));
   };
-  $("s-open").onclick = () => openSavesFor(gameOfItem(state.current));
+  $("s-open").onclick = () => openSavesFor(state.current.name);    // nom de l'image, jamais la clé
   $("s-sync-btn").onclick = () => { const g = saveGameOf(state.current); if (g) syncGames([g]); };
   $("s-reset").onclick = () => resetSaves([state.current.id]).catch((error) => alert(error.message));
   $("btn-verify").onclick = () => withBusy($("btn-verify"), () => verify(selectedIds()).catch((error) => alert(error.message)));

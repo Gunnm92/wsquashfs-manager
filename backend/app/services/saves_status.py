@@ -20,7 +20,7 @@ from ..config import ICONS, Settings
 from . import activity, archive_watch, saves_archive
 from .clients import ensure_declared, machine_rows, manager_fingerprint, open_machine
 from .errors import ManagerError
-from .saves import DIR_PREFIX, SWITCH_PREFIX, dedupe, game_name, valid_game
+from .saves import DIR_PREFIX, SWITCH_PREFIX, dedupe, game_name, tech_name, valid_game
 from .saves_store import (
     CURRENT,
     archives,
@@ -33,6 +33,7 @@ from .saves_store import (
     synced_times,
 )
 from .saves_sync import best, decide, present_listing, size_of
+from .scan import library_keys
 
 log = logging.getLogger("wsquashfs-manager")
 
@@ -108,13 +109,14 @@ def label_of(game: str, listings: list[dict | None]) -> str:
 
 
 _SYSTEM_EXTS = (".wsquashfs", ".squashfs")
-_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set(), "pc_loose": set()}
+_systems_cache: dict = {"at": 0.0, "roots": None, "map": {}, "loose": {}, "pc": set()}
 _systems_lock = threading.Lock()
 
 
 def _loose_name(name: str) -> str:
     """Nom rapproché : sans casse, ponctuation ni passages entre parenthèses ou crochets
-    (« After Dark (demul) » → « afterdark »)."""
+    (« After Dark (demul) » → « afterdark »). Seulement pour ranger l'onglet Sauvegardes par
+    plateforme (system_of) : ce qui rattache un contexte compare des clés (tech_name)."""
     return re.sub(r"[^0-9a-z]+", "", re.sub(r"\([^)]*\)|\[[^\]]*\]", "", name.lower()))
 
 
@@ -136,12 +138,19 @@ def system_of(settings: Settings, game: str) -> str:
 
 
 def has_image(settings: Settings, game: str, ttl: float = 0) -> bool:
-    """Le jeu PC a une image `.wsquashfs` ou un dossier `.pc` dans la bibliothèque (nom tiré par
-    saves.game_name), par nom exact ou rapproché (_loose_name : une image renommée garde le fil de
-    ses sauvegardes) ; un `.squashfs` est une image Batocera (arcade), pas un jeu du lanceur. Par
-    défaut relu sur le disque : décide d'un archivage, prudemment (au moindre doute, pas d'archive)."""
-    found = _systems_scan(settings, ttl=ttl)
-    return game in found["pc"] or _loose_name(game) in found["pc_loose"]
+    """Le jeu PC a une image `.wsquashfs` ou un dossier `.pc` dans la bibliothèque, comparé par clé :
+    le nom technique de `game` (une clé de la réserve, ou un nom d'affichage) est celui d'une image
+    (nom de jeu tiré par saves.game_name, préfixé de son système hors « win » : une image renommée
+    garde le fil de ses sauvegardes), ou la clé d'un jeu du dernier scan (image rattachée par son
+    numéro Steam). Un `.squashfs` est une image Batocera (arcade), pas un jeu du lanceur. Par défaut
+    relu sur le disque : décide d'un archivage, prudemment (au moindre doute, pas d'archive)."""
+    key = tech_name(game)
+    return key in _systems_scan(settings, ttl=ttl)["pc"] or bool({game, key} & library_keys(settings))
+
+
+def pc_keys(settings: Settings, ttl: float = 0) -> set[str]:
+    """Clés (noms techniques, système compris) des jeux PC de tous les dossiers roms."""
+    return set(_systems_scan(settings, ttl=ttl)["pc"])
 
 
 def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
@@ -152,9 +161,9 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
             return cache
         found: dict[str, str] = {}
         loose: dict[str, set[str]] = {}
-        pc: set[str] = set()            # jeux du lanceur seuls (.wsquashfs, dossier .pc) : archivage
+        pc: set[str] = set()            # clés des jeux du lanceur seuls (.wsquashfs, dossier .pc) : archivage
 
-        def scan_dir(path: str, system: str) -> None:
+        def scan_dir(path: str, system: str, key_system: str | None) -> None:
             try:
                 entries = list(os.scandir(path))
             except OSError:
@@ -165,21 +174,22 @@ def _systems_scan(settings: Settings, ttl: float = 300) -> dict:
                     names.append(entry.name[:-len(".pc")])      # dossier de jeu : même nom de jeu
                 if entry.name.lower().endswith(".wsquashfs") or (
                         entry.name.lower().endswith(".pc") and entry.is_dir(follow_symlinks=False)):
-                    pc.add(game_name(entry.name))           # règle du lanceur, comme la vue Images
+                    pc.add(tech_name(game_name(entry.name), key_system))    # clé, comme le scan
                 for name in names:
                     if name not in found or (system == "win" and found[name] != "win"):
                         found[name] = system
                     loose.setdefault(_loose_name(name), set()).add(system)
         for root in roots:
-            scan_dir(root, Path(root).name)          # un dossier de système donné directement
+            # un dossier de système donné directement (roms/<système>) : son nom préfixe la clé
+            direct = Path(root).expanduser().resolve()
+            scan_dir(root, Path(root).name, direct.name if direct.parent.name == "roms" else None)
             try:
                 systems = [e for e in os.scandir(root) if e.is_dir()]
             except OSError:
                 continue
             for system_dir in systems:
-                scan_dir(system_dir.path, system_dir.name)
-        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose,
-                     pc=pc, pc_loose={_loose_name(n) for n in pc})
+                scan_dir(system_dir.path, system_dir.name, system_dir.name)
+        cache.update(at=time.monotonic(), roots=roots, map=found, loose=loose, pc=pc)
         return cache
 
 

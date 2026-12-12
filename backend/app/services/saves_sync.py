@@ -27,7 +27,7 @@ from .clients import machine_label, machine_rows, open_machine
 from .durable import append_line
 from .errors import ManagerError
 from .jobs import Job
-from .saves import DIR_PREFIX, SWITCH_PREFIX, clean_dir, dedupe, valid_game
+from .saves import DIR_PREFIX, SWITCH_PREFIX, clean_dir, dedupe, tech_name, valid_game
 from .saves_store import (
     CURRENT,
     STORE_LOCK,
@@ -508,6 +508,23 @@ def _installed_name(entry: str) -> str:
     return entry
 
 
+def _installed(game: str, machine: dict) -> bool:
+    """Le jeu est installé sur ce client (images, dossiers .pc, jeux des autres systèmes), comparé par
+    clé : nom exact, ou même nom technique, avec ou sans le système du client (au moindre doute,
+    installé : rien n'est archivé ni effacé)."""
+    key = tech_name(game)
+    systems = {"": [*machine.get("games", []), *machine.get("folders", [])]}
+    for other in machine.get("others", []):
+        systems.setdefault(str(other.get("system") or ""), []).append(str(other.get("name", "")))
+    for system, entries in systems.items():
+        system = system or str(machine.get("system") or "")
+        for entry in entries:
+            name = _installed_name(entry)
+            if game == name or key in (tech_name(name), tech_name(name, system)):
+                return True
+    return False
+
+
 def archive_refusal(settings: Settings, game: str, auto: bool) -> str:
     """"" si le jeu peut être archivé, sinon la raison affichée. `auto` (archivage automatique) : un
     client joignable dont la liste des sauvegardes ne répond pas retient l'archivage."""
@@ -525,9 +542,7 @@ def archive_refusal(settings: Settings, game: str, auto: bool) -> str:
     if conflict_versions(settings, game):
         return "conflit à départager"
     for machine in install.status(settings)["machines"]:
-        names = [*machine.get("games", []), *machine.get("folders", []),
-                 *(o.get("name", "") for o in machine.get("others", []))]
-        if game in {_installed_name(n) for n in names}:
+        if _installed(game, machine):
             return f"installé sur {machine['name']}"
         # Client hors ligne (le Steam Deck, presque toujours) : on n'attend pas ; sa suppression est
         # reportée à son retour et revérifiée (catch_up_refusal : installé ou copie modifiée → gardée)
@@ -562,9 +577,7 @@ def catch_up_refusal(settings: Settings, game: str, machine_id: str) -> str:
     for machine in install.status(settings)["machines"]:
         if machine.get("id") != machine_id:
             continue
-        names = [*machine.get("games", []), *machine.get("folders", []),
-                 *(o.get("name", "") for o in machine.get("others", []))]
-        if game in {_installed_name(n) for n in names}:
+        if _installed(game, machine):
             return "jeu installé sur le client"
     try:
         listing = present_listing(open_machine(settings, machine_id, timeout=15).saves_list(timeout=15))

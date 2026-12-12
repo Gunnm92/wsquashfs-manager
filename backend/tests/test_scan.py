@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import fcntl
+import json
+import shutil
+import subprocess
+
+import pytest
 
 from app.config import Settings
 from app.models import ImageInfo, ImageType
@@ -246,3 +251,168 @@ def test_saves_size_counts_only_the_launcher_save_perimeter(tmp_path):
     # Public compte (émulateurs Steam), All Users non
     assert (present, saves) == (True, 22) and prefix == 22 + 8 * 1000
     assert newest > 0                    # date de la sauvegarde la plus récente (dernière partie)
+
+
+# ------------------------------------------------------------------ clé et numéro Steam (règle de nommage)
+
+@pytest.fixture
+def lib(tmp_path, monkeypatch):
+    """Bibliothèque vide sous tmp_path/roms, cache du scan à part, réserve sous state."""
+    from app.services import scan
+    (tmp_path / "roms" / "win").mkdir(parents=True)
+    monkeypatch.setattr(scan, "_CACHE_DIR", tmp_path / "cache")
+    settings = Settings(roms_dirs=[str(tmp_path / "roms")], saves_dir=tmp_path / "saves",
+                        state_dir=tmp_path / "state", tmp_dir=tmp_path / "tmp")
+    settings.state_dir.mkdir(parents=True)
+    return settings
+
+
+def _keys(settings, force=True):
+    from app.services import scan
+    return {i.id: i.save_key for i in scan.scan_all(settings, force=force)}
+
+
+def _reserve(settings, key, appid=None):
+    from app.services import saves_store
+    d = saves_store.reserve_dir(settings, key)
+    d.mkdir(parents=True)
+    (d / saves_store.CURRENT).write_bytes(b"gz")
+    meta = {"fingerprint": "f", "newest": 1, "name": key}
+    if appid:
+        meta["appid"] = appid
+    (d / saves_store.META).write_text(json.dumps(meta))
+
+
+def test_save_key_of_images(lib, tmp_path):
+    roms = tmp_path / "roms"
+    (roms / "win" / "split-fiction.wsquashfs").write_bytes(b"")
+    (roms / "segaalls").mkdir()
+    (roms / "segaalls" / "Blade Strangers (APM3).wsquashfs").write_bytes(b"")
+    (roms / "win" / "Blade Strangers.pc").mkdir()
+    keys = _keys(lib)
+    assert keys == {"win/split-fiction": "splitfiction",
+                    "segaalls/Blade Strangers (APM3)": "segaallsbladestrangers",
+                    "win/Blade Strangers.pc": "bladestrangers"}
+    assert _keys(lib, force=False) == keys          # relu du cache : même clé
+
+
+def test_steam_appid_read_from_image_and_folder(lib, tmp_path):
+    from app.services import scan
+    win = tmp_path / "roms" / "win"
+    (win / "Jeu.pc" / "bin").mkdir(parents=True)
+    (win / "Jeu.pc" / "bin" / "STEAM_API.INI").write_text("[Settings]\nAppId=42\n")
+    (win / "Bouche.pc").mkdir()
+    (win / "Bouche.pc" / "steam_appid.txt").write_text("480\n")        # Spacewar : écarté
+    (win / "Joint.pc" / "runners" / "GE").mkdir(parents=True)
+    (win / "Joint.pc" / "runners" / "GE" / "steam_appid.txt").write_text("7\n")   # runner joint : ignoré
+    (win / "Joint.pc" / "steam_settings").mkdir()
+    (win / "Joint.pc" / "steam_settings" / "steam_appid.txt").write_text("99\n")
+    if shutil.which("mksquashfs"):
+        src = tmp_path / "src"
+        (src / "steam_settings").mkdir(parents=True)
+        (src / "steam_settings" / "steam_appid.txt").write_text("1234\n")
+        (src / "game.exe").write_bytes(b"MZ")
+        subprocess.run(["mksquashfs", str(src), str(win / "Image.wsquashfs"), "-noappend", "-quiet"], check=True)
+    by_id = {i.id: i for i in scan.scan_all(lib, force=True)}
+    assert by_id["win/Jeu.pc"].steam_appid == "42"
+    assert by_id["win/Bouche.pc"].steam_appid is None
+    assert by_id["win/Joint.pc"].steam_appid == "99"
+    if shutil.which("mksquashfs"):
+        assert by_id["win/Image"].steam_appid == "1234"
+        cached = {i.id: i for i in scan.scan_all(lib)}            # gardé avec l'analyse de l'image
+        assert cached["win/Image"].steam_appid == "1234"
+
+
+def test_steam_appid_sources_must_agree():
+    from app.services.scan import steam_appid_of
+    files = {"steam_appid.txt": b"42\n", "x/steam_emu.ini": b"[Settings]\nAppId = 42 ; jeu\n"}
+    assert steam_appid_of(list(files), files.get) == "42"
+    files["y/steam_api.ini"] = b"AppId=43\n"
+    assert steam_appid_of(list(files), files.get) is None           # sources en désaccord : aucun
+    assert steam_appid_of(["steam_appid.txt"], lambda m: b"abc") is None
+
+
+def test_save_key_follows_appid_in_reserve(lib, tmp_path):
+    from app.services.saves_store import context_key
+    _reserve(lib, "oldname", appid="42")
+    win = tmp_path / "roms" / "win"
+    (win / "New Name.pc").mkdir()
+    (win / "New Name.pc" / "steam_appid.txt").write_text("42")
+    (win / "Autre.pc").mkdir()
+    (win / "Autre.pc" / "steam_appid.txt").write_text("7")
+    _reserve(lib, "autre", appid="8")
+    keys = _keys(lib)
+    assert keys["win/New Name.pc"] == "oldname"
+    assert keys["win/Autre.pc"] == "autre7"            # même nom simplifié, autre numéro : séparé
+    # Règle pure (spec §4)
+    ids = {"oldname": "42", "jeu": "", "twin1": "5", "twin2": "5"}
+    assert context_key("newname", "42", ids) == "oldname"
+    assert context_key("jeu", "9", ids) == "jeu"                 # numéro du contexte inconnu
+    assert context_key("twin", "5", ids) == "twin"               # numéro porté par deux contextes
+    assert context_key("oldname", "43", ids) == "oldname43"
+    assert context_key("oldname", None, ids) == "oldname"
+    assert context_key("neuf", None, ids) == "neuf"
+
+
+def test_image_and_pc_folder_same_key_one_game(lib, tmp_path):
+    from app.services import saves_status
+    win = tmp_path / "roms" / "win"
+    (win / "Jeu.wsquashfs").write_bytes(b"")
+    (win / "jeu.pc").mkdir()
+    keys = _keys(lib)
+    assert keys == {"win/Jeu": "jeu", "win/jeu.pc": "jeu"}
+    assert saves_status.has_image(lib, "jeu")
+
+
+def test_has_image_by_key(lib, tmp_path):
+    from app.services import saves_status
+    win = tmp_path / "roms" / "win"
+    assert not saves_status.has_image(lib, "Split Fiction")
+    (win / "split-fiction.wsquashfs").write_bytes(b"")
+    assert saves_status.has_image(lib, "Split Fiction")
+    assert saves_status.has_image(lib, "splitfiction")
+    assert not saves_status.has_image(lib, "Split Fiction 2")
+    (tmp_path / "roms" / "segaalls").mkdir()
+    (tmp_path / "roms" / "segaalls" / "Darius.wsquashfs").write_bytes(b"")
+    assert saves_status.has_image(lib, "segaallsdarius")
+    assert not saves_status.has_image(lib, "darius")             # version arcade : un autre jeu
+
+
+def test_has_image_follows_appid_of_the_last_scan(lib, tmp_path):
+    from app.services import saves_status
+    _reserve(lib, "oldname", appid="42")
+    (tmp_path / "roms" / "win" / "New Name.pc").mkdir()
+    (tmp_path / "roms" / "win" / "New Name.pc" / "steam_appid.txt").write_text("42")
+    _keys(lib)
+    assert saves_status.has_image(lib, "oldname")
+
+
+def test_override_found_by_neighbor_rule(lib, tmp_path):
+    from app.services import scan
+    win = tmp_path / "roms" / "win"
+    image = win / "split-fiction.wsquashfs"
+    image.write_bytes(b"")
+    (win / "Split Fiction.wsquashfs.autorun").write_bytes(b"DXVK=0\r\n")
+    info = {i.id: i for i in scan.scan_all(lib, force=True)}["win/split-fiction"]
+    assert info.override == ["DXVK"] and info.dxvk is False
+    (win / "Split Fiction (USA).wsquashfs.autorun").write_bytes(b"VKD3D=0\r\n")   # deux voisins : aucun
+    info = {i.id: i for i in scan.scan_all(lib, force=True)}["win/split-fiction"]
+    assert info.override == []
+    (win / "split-fiction.wsquashfs.autorun").write_bytes(b"HIDRAW=1\r\n")       # nom exact : pris
+    info = {i.id: i for i in scan.scan_all(lib, force=True)}["win/split-fiction"]
+    assert info.override == ["HIDRAW"]
+
+
+def test_local_saves_found_by_key_then_exact_name(lib, tmp_path):
+    from app.services import scan
+    win = tmp_path / "roms" / "win"
+    (win / "Split Fiction.wsquashfs").write_bytes(b"")
+    (win / "Old Game.wsquashfs").write_bytes(b"")
+    for d, n in (("splitfiction", 10), ("Old Game", 5)):
+        docs = tmp_path / "saves" / d / "pfx" / "drive_c" / "users" / "steamuser" / "Documents"
+        docs.mkdir(parents=True)
+        (docs / "s.sav").write_bytes(b"x" * n)
+    scan.forget_saves()
+    by_id = {i.id: i for i in scan.scan_all(lib, force=True)}
+    assert by_id["win/Split Fiction"].saves_size == 10
+    assert by_id["win/Old Game"].saves_size == 5

@@ -44,6 +44,8 @@ class ImageInfo(BaseModel):
     path: Path
     name: str
     system: str | None = None      # dossier roms/<système>
+    save_key: str = ""             # contexte du jeu (nom technique, rattaché par numéro Steam) : jamais affiché
+    steam_appid: str | None = None # numéro Steam lu dans l'image ou le dossier (gardé avec l'analyse)
     size: int = 0
     mtime: float = 0.0
     version: str | None = None     # GAME_VERSION lu sans monter
