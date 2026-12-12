@@ -34,9 +34,21 @@ def siblings(image: Path) -> list[Path]:
             out.append(p)
     for suffix in _NEIGHBORS:
         found = neighbor_file(image, suffix)
-        if found is not None and found not in out:
+        if found is not None and found not in out and not _shared(image, found, suffix):
             out.append(found)
     return out
+
+
+def _shared(image: Path, found: Path, suffix: str) -> bool:
+    """Voisin retenu par rapprochement de nom (pas au nom exact) qu'une autre image du dossier retient
+    aussi : une autre version du jeu s'en sert, il reste."""
+    if found == image.with_name(image.name + suffix):
+        return False
+    try:
+        others = [p for p in image.parent.iterdir() if p != image and p.suffix.lower() == image.suffix.lower()]
+    except OSError:
+        return True
+    return any(neighbor_file(other, suffix) == found for other in others)
 
 
 def _installed(info: ImageInfo, machine: dict) -> bool:
@@ -140,9 +152,13 @@ def catch_up(settings: Settings, machine_id: str) -> None:
     """Retour d'un client : désinstallations reportées (gardées en attente si elles échouent, jeu en
     cours par exemple). Appelé avant le rattrapage des archives : une copie encore installée
     retiendrait l'effacement de ses sauvegardes archivées."""
-    from . import install
+    from . import install, scan
 
+    back = set(scan.library_names(settings).values())
     for name in pending_for(settings, machine_id):
+        if name in back:                           # l'image est revenue : le jeu reste installé
+            drop_pending(settings, name, machine_id)
+            continue
         result = install.uninstall(settings, name, [machine_id])
         if all(r.get("ok") for r in result.get("results", [])):
             drop_pending(settings, name, machine_id)
@@ -168,12 +184,17 @@ def run_delete(settings: Settings, task, job) -> str:
     game, name = str(p.get("game") or ""), str(p.get("name") or "")
     machines = [str(i) for i in p.get("machines") or []]
     offline = [str(i) for i in p.get("offline") or []]
+    from . import scan
+
     image = Path(task.image_path)
     reason = refusal(settings, game, {"machines": []})       # clients interrogés à l'aperçu ; ici conflit seul
     if reason:
         raise ManagerError(reason)
+    if scan.image_in_use(image, game):                       # lancé depuis l'envoi de la tâche
+        raise ManagerError("jeu en cours sur le manager : image gardée")
     files = []
-    for path in siblings(image):
+    # Voisins d'abord, l'image en dernier : un échec laisse l'image en place, la suppression se relance
+    for path in [*(n for n in siblings(image) if n != image), image]:
         size = path.stat().st_size if path.exists() else 0
         try:
             _unlink(path)
@@ -185,7 +206,7 @@ def run_delete(settings: Settings, task, job) -> str:
     if machines:
         done = install.uninstall(settings, name, machines, job)
         for row in done.get("results", []):
-            if not row.get("ok"):
+            if not row.get("ok") and row.get("unreachable"):       # hors ligne : à son retour
                 add_pending(settings, name, [str(row.get("machine_id"))])
                 row = {**row, "ok": True, "message": f"{row.get('message')} : désinstallation à son retour"}
             results.append(row)

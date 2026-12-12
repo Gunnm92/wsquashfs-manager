@@ -133,7 +133,7 @@ def test_run_delete_order(settings, tmp_path, monkeypatch):
     assert not info.path.exists() and not old.exists()
     assert calls == [("refresh", False), ("uninstall", GAME, ["m1"]), ("archive", [KEY], "suppression")]
     assert image_delete.pending_for(settings, "m3") == [GAME]
-    assert [f["name"] for f in task.params["result"]["files"]] == [info.path.name, old.name]
+    assert [f["name"] for f in task.params["result"]["files"]] == [old.name, info.path.name]
 
 
 def test_run_delete_unreachable_installed_client_becomes_pending(settings, tmp_path, monkeypatch):
@@ -142,7 +142,7 @@ def test_run_delete_unreachable_installed_client_becomes_pending(settings, tmp_p
     monkeypatch.setattr(image_delete, "refusal", lambda s, game, status: "")
     monkeypatch.setattr(library_index, "refresh_library", lambda s, force: [])
     monkeypatch.setattr(install, "uninstall", lambda s, name, ids, job=None: {
-        "name": name, "results": [{"machine_id": "m1", "ok": False, "message": "connexion refusée"}]})
+        "name": name, "results": [{"machine_id": "m1", "ok": False, "message": "connexion refusée", "unreachable": True}]})
     monkeypatch.setattr(saves_sync, "archive", lambda s, games, origin, job=None: {"results": []})
     image_delete.run_delete(settings, _task(info, offline=()), None)
     assert image_delete.pending_for(settings, "m1") == [GAME]
@@ -180,3 +180,76 @@ def test_run_delete_without_saves_skips_archive(settings, tmp_path, monkeypatch)
     task = _task(info, machines=(), offline=())
     image_delete.run_delete(settings, task, None)
     assert calls == [] and task.params["result"]["results"] == []
+
+
+# ------------------------------------------------------------------ relecture finale
+
+def test_siblings_keeps_neighbour_another_version_uses(tmp_path):
+    a, b = img(tmp_path, "Jeu (v1.0)"), img(tmp_path, "Jeu (v1.1)")
+    shared = a.path.with_name("Jeu.wsquashfs.autorun")           # surcharge restée d'une image disparue
+    shared.write_text("CMD=x\n")
+    assert shared not in image_delete.siblings(a.path)
+    assert b.path.exists()
+
+
+def test_run_delete_removes_image_last(settings, tmp_path, monkeypatch):
+    from app.services.errors import ManagerError
+    info = img(tmp_path)
+    old = info.path.with_name(info.path.name + ".old")
+    old.write_bytes(b"o")
+    monkeypatch.setattr(image_delete, "refusal", lambda s, game, status: "")
+    real = image_delete._unlink
+
+    def unlink(p):
+        if p == old:
+            raise PermissionError("lecture seule")
+        real(p)
+
+    monkeypatch.setattr(image_delete, "_unlink", unlink)
+    with pytest.raises(ManagerError):
+        image_delete.run_delete(settings, _task(info), None)
+    assert info.path.exists()                                   # relançable depuis l'interface
+
+
+def test_run_delete_busy_reachable_client_is_a_failure_not_pending(settings, tmp_path, monkeypatch):
+    from app import library_index
+    info = img(tmp_path)
+    monkeypatch.setattr(image_delete, "refusal", lambda s, game, status: "")
+    monkeypatch.setattr(library_index, "refresh_library", lambda s, force: [])
+    monkeypatch.setattr(install, "uninstall", lambda s, name, ids, job=None: {"name": name, "results": [
+        {"machine_id": "m1", "ok": False, "message": "jeu monté ou en cours : suppression refusée"}]})
+    task = _task(info, offline=())
+    image_delete.run_delete(settings, task, None)
+    assert image_delete.pending_for(settings, "m1") == []
+    assert task.params["result"]["results"][0]["ok"] is False
+
+
+def test_run_delete_refuses_running_game(settings, tmp_path, monkeypatch):
+    from app.services import scan
+    from app.services.errors import ManagerError
+    info = img(tmp_path)
+    monkeypatch.setattr(image_delete, "refusal", lambda s, game, status: "")
+    monkeypatch.setattr(scan, "image_in_use", lambda image, key="": True)
+    with pytest.raises(ManagerError, match="en cours"):
+        image_delete.run_delete(settings, _task(info), None)
+    assert info.path.exists()
+
+
+def test_catch_up_drops_pending_when_image_is_back(settings, watch, monkeypatch):
+    from app.services import scan
+    image_delete.add_pending(settings, GAME, ["m3"])
+    monkeypatch.setattr(scan, "library_names", lambda s: {KEY: GAME})      # image revenue
+    calls = []
+    monkeypatch.setattr(install, "uninstall", lambda *a, **k: calls.append(1))
+    archive_watch.client_seen(settings, "m3")
+    assert calls == [] and image_delete.pending_for(settings, "m3") == []
+
+
+def test_install_clears_pending_uninstall(settings, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    image_delete.add_pending(settings, GAME, ["m3", "m1"])
+    monkeypatch.setattr(install, "install", lambda s, image, machines, job=None: {"results": []})
+    task = SimpleNamespace(params={"op": "install", "machines": ["m3"]},
+                           image_path=str(tmp_path / f"{GAME}.wsquashfs"))
+    install.run_install(settings, task, SimpleNamespace(log=lambda *a: None))
+    assert image_delete.pending_for(settings, "m3") == [] and image_delete.pending_for(settings, "m1") == [GAME]

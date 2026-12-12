@@ -323,6 +323,7 @@ def uninstall(settings: Settings, name: str, machine_ids: list[str],
             reply = open_machine(settings, machine_id).games_delete(name)
         except ManagerError as exc:
             out["message"] = str(exc)
+            out["unreachable"] = isinstance(exc, AgentUnreachable)     # hors ligne : à reprendre à son retour
         else:
             if reply.get("removed"):
                 out.update(ok=True, message=f"désinstallé de {label}")
@@ -403,6 +404,9 @@ def run_install(settings: Settings, task: Task, job: Job) -> str:
     if op == "install":
         if not task.image_path:
             raise ManagerError("image absente de la tâche")
+        from . import image_delete
+        for machine_id in machines:        # réinstallé : une désinstallation reportée ne doit plus le retirer
+            image_delete.drop_pending(settings, Path(task.image_path).stem, machine_id)
         result = install(settings, Path(task.image_path), machines, job)
         label = f"sur {len(machines)} client(s)"
     elif op == "uninstall":
