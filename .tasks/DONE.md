@@ -1,5 +1,16 @@
 # Done
 
+## TASK-023: Règle de nommage : réserve et archives au nom technique, migration au démarrage
+**Priority:** P1
+**Updated:** 2026-12-12 14:03
+
+Renommer une image ou un dossier .pc (retouche de forme) sans perdre son contexte côté manager. Spec : docs/superpowers/specs/2026-12-12-regle-de-nommage-design.md ; plan : docs/superpowers/plans/2026-12-12-regle-de-nommage.md (tâches 5 à 9).
+
+### Plan
+
+Fait (branche feat/regle-nommage, 20 commits) : `tech_name` (contrat commun) ; saves_migrate.py (réserve, archives, archive-watch au nom technique, au démarrage avant la file, reportée si bibliothèque illisible, nom gardé, doublons laissés/rangés) ; ImageInfo.save_key/steam_appid/override_note, has_image/archive_watch par clé, refus avant la première analyse ; saves_keys.py (regroupement numéro puis clé, alias sûrs, `client_name` = nom propre au client) ; interface aux noms d'images ; docs README/aide. 1033 tests, ruff/mypy verts ; essai à blanc sur la réserve réelle OK. Non poussé.
+
+---
 ## TASK-022: Archives : un client hors ligne n'est ni un échec ni attendu
 **Priority:** P1
 **Updated:** 2026-12-12 03:35

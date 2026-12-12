@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-023 — 2026-12-12
+**What:** Règle de nommage côté manager : réserve, archives et état au nom technique (`tech_name`, contrat commun), migration au démarrage (avant la file, reportée si la bibliothèque est illisible) listée au journal, regroupement des clients par numéro Steam puis par clé, chaque client appelé par son propre nom.
+**Decisions:** Rien n'est effacé (doublons laissés et signalés, versions rangées) ; alias seulement depuis un numéro Steam porté par un seul contexte ; arcade et PC jamais confondus ; l'interface montre toujours le nom de l'image.
+**Outcome:** 1033 tests verts ; essai à blanc sur les 141 noms réels de la réserve sans erreur.
+
+---
+
 ## TASK-022 — 2026-12-12
 **What:** Archivage : un client hors ligne (le Steam Deck, presque toujours) n'est plus un échec ni attendu par l'automatique ; suppression reportée à son retour.
 **Decisions:** Sûr grâce au rattrapage revérifié (jeu installé ou copie modifiée → gardée).
