@@ -184,13 +184,19 @@ def test_presets_with_deck_recommend_portable_and_fsync_when_known():
     presets = mc.presets_for(model, DECK)
     recommended = [p["id"] for p in presets if p["recommended"]]
     assert recommended == ["portable"]
-    assert by_id(presets, "portable")["values"] == {"FSR": "1", "FSYNC": "1"}
+    # Steam Deck : X11 (WAYLAND=0) ; sous Plasma Wayland, le pilote Wayland de Wine lit mal la dalle
+    # tournée et le jeu s'ouvre en petite fenêtre (800×800).
+    assert by_id(presets, "portable")["values"] == {"FSR": "1", "FSYNC": "1", "WAYLAND": "0"}
     assert by_id(presets, "perf-amd")["values"] == {"FSR4": "1", "FSYNC": "1"}
     # Sans matériel : aucun FSYNC, sauf compatibilité qui le met à 0 explicitement
     bare = mc.presets_for(model)
     assert all("FSYNC" not in p["values"] for p in bare if p["id"] != "compat")
     assert by_id(bare, "compat")["values"]["FSYNC"] == "0"
     assert not any(p["recommended"] for p in bare)
+    # Autre portable ou machine inconnue : pilote d'affichage laissé au runner.
+    assert "WAYLAND" not in by_id(bare, "portable")["values"]
+    handheld = {**DECK, "device": "handheld"}
+    assert "WAYLAND" not in by_id(mc.presets_for(model, handheld), "portable")["values"]
 
 
 def test_presets_rtx_recommends_perf_nvidia_with_dlss():

@@ -222,7 +222,7 @@ PROFILES: list[dict] = [
      "values": {"NVAPI": "1", "FSYNC": "1"},
      "ini": [("Upscalers", "Dx12Upscaler", "dlss")], "requires": "nvidia"},
     {"id": "portable", "label": "Portable / Steam Deck",
-     "pitch": "Petit écran et batterie : FSR de Wine pour gagner des images par seconde.",
+     "pitch": "Petit écran et batterie : FSR de Wine pour gagner des images par seconde (Steam Deck : affichage X11, plein écran en mode Bureau).",
      "values": {"FSR": "1", "FSYNC": "1"}, "ini": [], "requires": None},
     {"id": "streaming", "label": "Streaming (SteamBox)",
      "pitch": "Machine qui diffuse vers Moonlight : latence au plus bas et image nette, sans génération d'images.",
@@ -281,6 +281,10 @@ def _adapted(profile: dict, hardware: dict | None) -> tuple[dict[str, str], dict
             note = "Pas de FSR 4 sur cette carte : FSR 3.1 seulement."
         elif hw.get("fsr4_ok") is None:
             note = "FSR 4 demande une Radeon RDNA 3 ou plus récente."
+    if profile["id"] == "portable" and hw.get("device") == "deck":
+        # Mode Bureau (Plasma Wayland) : le pilote Wayland de Wine lit mal la dalle tournée du Deck et le
+        # jeu s'ouvre en petite fenêtre (800×800) ; X11 par XWayland, comme Proton par défaut.
+        values["WAYLAND"] = "0"
     if profile["id"] == "streaming":
         # Reflex (force aussi NVAPI) réduit la latence du flux ; DLSS plutôt qu'un FSR plus flou une fois encodé
         if "nvidia" in vendors:
