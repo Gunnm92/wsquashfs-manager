@@ -2,26 +2,26 @@
 
 import { api } from "./api.js";
 import { paintInitials, thumb } from "./art.js";
-import { countLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
+import { PREFIX_SIZE_TIP, countLabel, headLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
 import { $, bigSize, cap, dotIc, el, emptyState, icon, size, stagger, state, storage, toast } from "./core.js";
 import { markCurrent, openDetail, renderDetailHeader } from "./detail/detail.js";
 import { chosenClient, paintRefreshAgo } from "./header.js";
 import { inst, instCell, instPins, machineIcon, machineOf, missingItems, onClient } from "./install.js";
 import { uninstallMissing } from "./install-dialog.js";
-import { closeMenu, filterDropdown } from "./menu.js";
+import { closeMenu, filterDropdown, filterGroupDropdown } from "./menu.js";
 import { applyMode } from "./mode.js";
 import { paintSelectionActions } from "./selbar.js";
-import { lastActivityOf, loadSaves, syncCell, syncOfItem } from "./saves.js";
+import { lastActivityOf, loadSaves, saveCell, syncOfItem } from "./saves.js";
 import { openTasks } from "./tasks.js";
 import { folderOf, folderState, openFolder, pack, toPack, workItems } from "./pack.js";
 
 export const TYPES = { wine_batocera: "wine", wine_proton: "proton", wine_other: "wine", game_only: "aucun", unknown: "inconnu" };
 
-// Détail affiché après le nom court (info-bulle, fiche) : « wine — prefix Batocera (system.reg) »
+// Détail affiché après le nom court (info-bulle, fiche) : « wine, prefix Batocera (system.reg) »
 const TYPE_DETAIL = { wine_batocera: "prefix Batocera (system.reg)", wine_proton: "prefix Proton", wine_other: "autre prefix Wine",
   game_only: "jeu seul, sans prefix", unknown: "prefix non reconnu" };
 
-const typeLong = (t) => TYPE_DETAIL[t] ? `${TYPES[t]} — ${TYPE_DETAIL[t]}` : (TYPES[t] || t);
+const typeLong = (t) => TYPE_DETAIL[t] ? `${TYPES[t]}, ${TYPE_DETAIL[t]}` : (TYPES[t] || t);
 
 const TYPE_LOOK = { wine_batocera: ["windows", "t-accent"], wine_other: ["windows", "t-neutral"], wine_proton: ["atom", "t-violet"],
   game_only: ["app", "t-neutral"], unknown: ["alert", "t-err"] };
@@ -33,14 +33,14 @@ export const STATES = { ok: ["Prêt", "Image saine"], in_use: ["En cours", "Jeu 
 // même icône, de la même couleur, que dans la colonne « Prefix et réglages ».
 // Le client se choisit dans l'en-tête (il filtre la liste, voir scopeOf).
 const FILTERS = [
-  { key: "kind", label: "Type", all: "Images et dossiers", options: () => [["image", "cartridge", "", "images"], ["folder", "folder", "t-accent", "dossiers de jeu"],
+  { key: "kind", label: "Type", glyph: "file", all: "Images et dossiers", options: () => [["image", "cartridge", "", "images"], ["folder", "folder", "t-accent", "dossiers de jeu"],
     ["work", "package", "t-violet", "dossiers de travail"], ["missing", "drive", "t-warn", "absents du manager"]] },
   { key: "system", label: "Système", all: "Tous les systèmes", options: () => [...new Set(state.items.map((i) => i.system).filter(Boolean))].sort().map((v) => [v, null, "", cap(v)]) },
   { key: "type", label: "Prefix", all: "Tous les prefix", options: () => [["wine", "windows", "t-accent", "wine"], ["wine_proton", "atom", "t-violet", "proton"], ["game_only", "app", "t-neutral", "aucun"]] },
   { key: "runner", label: "Runner", all: "Tous les runners", options: () => [["default", null, "", "aucun"], ["custom", "cpu", "t-accent", "custom"], ["joined", "clip", "t-accent", "intégré"]] },
-  { key: "pad", label: "Manette", all: "Toutes les manettes", options: () => [["hidraw", "dualsense", "t-violet", "DualSense"], ["xinput", "xbox", "t-off", "Xbox"]] },
+  { key: "pad", label: "Manette", glyph: "gamepad", all: "Toutes les manettes", options: () => [["hidraw", "dualsense", "t-violet", "DualSense"], ["xinput", "xbox", "t-off", "Xbox"]] },
   // Synchro des sauvegardes (mode Connecté ; sans état de synchro, aucun choix utile : le filtre disparaît)
-  { key: "sync", label: "Synchro", all: "Toutes les synchros", options: () => [["conflict", "alert", "t-warn", "conflit"],
+  { key: "sync", label: "Synchro", glyph: "refresh", all: "Toutes les synchros", options: () => [["conflict", "alert", "t-warn", "conflit"],
     ["send", "upload", "t-accent", "à envoyer"], ["get", "refresh", "t-accent", "à récupérer"], ["ok", "check", "t-ok", "à jour"],
     ["off", "wifi", "t-off", "hors ligne"], ["none", "info", "t-neutral", "non partagée"], ["nosave", null, "", "sans sauvegarde"]] },
   { key: "extra", label: "Extras", all: "Tous", options: () => [["keys", "keyboard", "t-neutral", "Touches clavier"], ["fakeping", "wifi", "t-neutral", "Relais fakeping"]] },
@@ -111,7 +111,7 @@ function profileBadges(i) {
 
 const stateBadge = (i) => {
   const [label, tip] = STATES[i.state] || [i.state, ""];
-  return el("span", { className: `state ${i.state} c-state`, textContent: label, title: `${label} — ${tip}` });
+  return el("span", { className: `state ${i.state} c-state`, textContent: label, title: `${label} : ${tip}` });
 };
 
 export const versionLabel = (i) => el("span", { className: `ver${i.version ? "" : " none"}`, textContent: i.version || "sans version" });
@@ -147,19 +147,19 @@ export function libBusy(text, hint) {
   const paint = () => {
     const s = Math.round((Date.now() - start) / 1000);
     box.replaceChildren(el("span", { className: "spinner" }), el("div", { className: "body" },
-      el("strong", { textContent: `${text} — ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` }),
+      el("strong", { textContent: `${text} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` }),
       hint ? el("span", { textContent: hint }) : null));
   };
   clearInterval(busyTimer);
   paint();
   box.hidden = false;
   busyTimer = setInterval(paint, 1000);
-  $("btn-menu").classList.add("spin");
+  $("btn-refresh").classList.add("is-busy");
   return () => {
     if (--busyDepth > 0) return;
     clearInterval(busyTimer);
     box.hidden = true;
-    $("btn-menu").classList.remove("spin");
+    $("btn-refresh").classList.remove("is-busy");
   };
 }
 
@@ -193,18 +193,23 @@ export async function loadLibrary(refresh = false, saves = false) {
   }
 }
 
+// Filtres en icônes : Type, Manette et Synchro chacun dans son menu ; Système, Prefix, Runner et Extras
+// regroupés sous « Plus de filtres » (un menu en sections)
 export function renderFilters() {
   const f = state.filter;
   closeMenu();
-  $("filters").replaceChildren(...FILTERS.map((def) => {
+  const base = scopedItems(), total = base.length;
+  const defs = FILTERS.map((def) => {
     // Seuls les choix utiles : au moins un jeu, mais pas tous (le choix en cours reste affiché)
-    const base = scopedItems(), total = base.length;
     const options = def.options().map((o) => [...o, base.filter((i) => matches(i, def.key, o[0])).length])
       .filter((o) => o[0] === f[def.key] || (o[4] > 0 && o[4] < total));
     if (!options.length) { f[def.key] = ""; return null; }
     if (!options.some(([v]) => v === f[def.key])) f[def.key] = "";
-    return filterDropdown({ ...def, total, options, value: f[def.key], onChoose: (value) => { f[def.key] = value; renderLibrary(); } });
-  }).filter(Boolean));
+    return { ...def, total, options, value: f[def.key], onChoose: (value) => { f[def.key] = value; renderLibrary(); } };
+  }).filter(Boolean);
+  const more = defs.filter((d) => !d.glyph);
+  $("filters").replaceChildren(...defs.filter((d) => d.glyph).map((d) => filterDropdown(d)),
+    more.length ? filterGroupDropdown({ label: "Plus de filtres", glyph: "filter", groups: more }) : "");
 }
 
 // Une image correspond-elle à la valeur d'un filtre ?
@@ -279,15 +284,21 @@ export function renderLibrary() {
     const missing = list.filter((i) => i.kind === "missing").length, images = list.length - folders - work - missing;
     return [(images || (!folders && !work && !missing)) && plural(images, IMAGES), folders && plural(folders, ["dossier de jeu", "dossiers de jeu"]),
       work && plural(work, ["dossier de travail", "dossiers de travail"]),
-      missing && plural(missing, ["absent du manager", "absents du manager"])].filter(Boolean).join(" + ");
+      missing && plural(missing, ["absent du manager", "absents du manager"])].filter(Boolean)
+      .reduce((text, part, n, parts) => text + (n === 0 ? "" : n === parts.length - 1 ? " et " : ", ") + part, "");
   };
   // Onglet : tout ce que liste Images sur le manager (images + dossiers de jeu + dossiers de travail), détail en infobulle
   const all = [...state.items, ...workItems()];
   $("count-images").textContent = all.length;
   $("count-images").title = count(all);
-  $("lib-count").textContent = scope?.status === "ok" ? `${count(items)} sur ${scope.client.name}` : count(items);
-  $("lib-size").textContent = bigSize(total, 2);
-  $("visible-count").textContent = visible.length === base ? count(items) : countLabel(visible.length, base);
+  $("lib-count").textContent = count(items);
+  $("lib-size").textContent = total ? ` · ${bigSize(total, 2)}` : "";
+  // Au-dessus du titre : la machine affichée (pastille d'état et nom), rien pour « Tous »
+  const client = chosenClient();
+  $("lib-client").hidden = !client;
+  if (client) $("lib-client").replaceChildren(el("span", { className: `dot${client.ok ? " ok" : ""}`, ariaHidden: "true" }), el("span", { textContent: client.name }));
+  // Sous la liste : le compte des lignes affichées quand un filtre en masque
+  $("visible-count").textContent = visible.length === base ? "" : `${countLabel(visible.length, base)} affichés`;
   paintScope(scope);
   renderTodo();
   const grid = state.layout === "grid";
@@ -317,16 +328,15 @@ export function renderLibrary() {
   } else {
     const all = selectAllBox(visible.filter((i) => i.kind !== "missing").map((i) => i.id), state.selected, renderLibrary);
     const sortBtn = sortHeader(state.sort, (sort) => { state.sort = sort; storage.set(SORT_KEY, JSON.stringify(sort)); renderLibrary(); });
-    // Ordre des colonnes : Jeu, Manette, les trois tailles (image ou dossier, prefix avec son type, sauvegardes), Clients,
-    // Synchro, État, Réglages. Alignement : icônes seules au centre (Manette, Clients), nombres à droite, texte à gauche
-    $("thead").replaceChildren(all, sortBtn("name", "Jeu"), el("span", { className: "c-pad", textContent: "Manette" }),
-      sortBtn("size", "Taille", "r", { title: "Taille de l'image ou du dossier de jeu" }),
-      sortBtn("prefix", "Prefix", "r c-prefix", { title: "Type du prefix (Wine, Proton, jeu seul) et sa taille : sauvegardes, Windows de Proton, caches" }),
-      sortBtn("saves", "Sauveg.", "r c-saves", { title: "Taille des sauvegardes seules (ce qui est synchronisé)" }),
-      el("span", { className: "c-inst", textContent: "Clients", title: "Clients où l'image est installée" }),
-      sortBtn("sync", "Synchro", "c-sync", { title: "Trier par synchro des sauvegardes : conflits et retards d'abord" }), el("span", { className: "c-state hsort" }, sortBtn("state", "État"), el("span", { className: "hsep", textContent: "·" }),
-        sortBtn("activity", "Activité", "", { first: -1, title: "Trier par dernière activité : en cours, puis la partie la plus récente" })),
-      el("span", { className: "c-profile", textContent: "Réglages" }));
+    // Cinq colonnes : Jeu (nom, puis version, dernière partie, manette, à compresser), Taille, Prefix, Sauvegarde,
+    // Installé sur ; en-têtes en icône et nom. Runner et état sont dans la fiche.
+    $("thead").replaceChildren(all,
+      el("span", { className: "c-name hsort" }, sortBtn("name", "Jeu"),
+        sortBtn("activity", "Dernière partie", "", { first: -1, ico: "clock", bare: true, title: "Trier par dernière partie : en cours, puis la plus récente" })),
+      sortBtn("size", "Taille", "r", { ico: "drive", title: "Taille de l'image ou du dossier de jeu" }),
+      sortBtn("prefix", "Prefix", "c-prefix", { first: -1, ico: "folder", title: PREFIX_SIZE_TIP }),
+      sortBtn("saves", "Sauvegarde", "c-saves", { ico: "save", title: "Sauvegarde : état de la synchro, taille, dernière synchro" }),
+      headLabel("monitor", "Installé sur", "c-inst"));
     $("rows").replaceChildren(...stagger(visible.map((i) => (i.kind === "workdir" ? workRow(i, enter) : i.kind === "missing" ? missingRow(i, enter) : listRow(i, enter)))));
     if (!visible.length) $("rows").append(empty);
     $("grid").replaceChildren();
@@ -335,36 +345,40 @@ export function renderLibrary() {
   renderSelection();
 }
 
-// Une ligne de la liste : case, jaquette et nom (version), manette, taille, prefix, clients, sauvegardes, état, réglages actifs
-
-// Prefix : logo seul (Windows pour un prefix Wine, atome pour Proton, application pour un jeu seul) ; le nom est en infobulle
-const PREFIX_ICON = { wine_batocera: "windows", wine_other: "windows", wine_proton: "atom", game_only: "app", unknown: "alert" };
-
-// Prefix : son type en logo, puis sa taille (saves/<jeu> : sauvegardes, Windows de Proton, caches) si le jeu a déjà tourné
-export function prefixCell(type, title = `Prefix : ${typeLong(type)}`, bytes = null) {
-  const name = PREFIX_ICON[type];
-  return el("span", { className: `prefix c-prefix${type === "game_only" ? " none" : ""}`, title, ariaLabel: title },
-    name ? icon(name, "sm") : el("span", { className: "ico-gap" }),
-    el("span", { className: "psize", textContent: bytes == null ? "" : size(bytes) }));
+// Cellule Jeu : jaquette, nom (et pastille du type de dossier), puis une ligne de faits courts en icônes :
+// version (« ? » orange si inconnue), dernière partie, manette DualSense, et seulement les anomalies
+function gameCell(i, art, title = i.name, facts = gameFacts(i)) {
+  return el("div", { className: "iname c-name" }, art, el("div", { className: "t" }, nameRow(i, title), el("div", { className: "facts" }, ...facts)));
 }
 
-// Sauvegardes seules (le périmètre synchronisé) ; vide si le jeu n'a jamais tourné ici
-const savesCell = (i) => el("span", { className: "gsize c-saves", textContent: i.saves_present ? size(i.saves_size) : "",
-  title: i.saves_present ? `Sauvegardes seules : ${size(i.saves_size)}` : "Pas encore de sauvegarde : jeu jamais lancé ici" });
+const fact = (iconName, text, cls = "", title = "") => el("span", { className: `fact ${cls}`.trim(), title }, icon(iconName, "xs"), text ? el("span", { textContent: text }) : null);
+
+function gameFacts(i) {
+  const out = [i.version ? fact("tag", i.version, "mono", "Version") : fact("tag", "?", "warn", "Version inconnue : la renseigner pour suivre les mises à jour")];
+  const a = lastActivityOf(i);
+  if (a.t) out.push(fact(a.text.startsWith("en cours") ? "play" : "clock", a.text.replace(/^partie /, ""), a.text.startsWith("en cours") ? "live" : "", a.title));
+  if (i.hidraw) out.push(el("span", { className: "fact pad", title: "Manette : DualSense (accès direct, clé HIDRAW)", role: "img", ariaLabel: "Manette DualSense" }, icon("dualsense", "xs")));
+  out.push(...rowFlags(i));
+  return out;
+}
+
+// Prefix : icône du type (Wine, Proton, jeu seul) et taille du dossier saves/<jeu> ; vide s'il n'existe pas encore
+const PREFIX_ICON = { wine_batocera: "windows", wine_other: "windows", wine_proton: "atom", game_only: "app", unknown: "alert" };
+function prefixCell(i) {
+  const title = `Prefix : ${typeLong(i.type)}${i.saves_present ? ` · ${size(i.prefix_size)} (sauvegardes, Windows de Proton, caches)` : " · pas encore créé"}`;
+  const name = PREFIX_ICON[i.type];
+  return el("span", { className: `prefix c-prefix${i.type === "game_only" ? " none" : ""}`, title, ariaLabel: title },
+    name ? icon(name, "sm") : null, el("span", { className: "psize", textContent: i.saves_present ? size(i.prefix_size) : "" }));
+}
 
 function listRow(i, enter) {
   const row = el("div", { className: `grow item${state.selected.has(i.id) ? " selected" : ""}${enter ? " enter" : ""}` },
     selectBox(i),
-    el("div", { className: "iname" }, thumb(i), el("div", { className: "t" }, nameRow(i, i.name), versionLabel(i))),
-    padCell(i),
+    gameCell(i, thumb(i, "thumb", "poster")),
     el("span", { className: "gsize", textContent: size(i.size), title: `${i.kind === "folder" ? "Dossier" : "Image"} : ${size(i.size)}` }),
-    prefixCell(i.type, `Prefix : ${typeLong(i.type)}${i.saves_present ? ` · ${size(i.prefix_size)} (sauvegardes, Windows de Proton, caches)` : " · pas encore créé"}`,
-      i.saves_present ? i.prefix_size : null),
-    savesCell(i),
-    instCell(i),
-    syncCell(i),
-    listState(i),
-    listFlags(i));
+    prefixCell(i),
+    saveCell(i),
+    instCell(i));
   row.dataset.id = i.id;
   row.onclick = () => openDetail(i.id);
   return row;
@@ -383,17 +397,16 @@ const workAutorun = (i, cls = "flags c-profile") => el(cls.startsWith("profile")
   i.folder.has_autorun ? "autorun.cmd présent" : "Sans autorun : il sera proposé à la compression"));
 
 function workRow(i, enter) {
+  const { label, cls } = folderState(i.folder);
   const row = el("div", { className: `grow item work${state.selected.has(i.id) ? " selected" : ""}${enter ? " enter" : ""}` },
     selectBox(i),
-    el("div", { className: "iname" }, thumb(i.folder, "thumb", "folder"), el("div", { className: "t" }, nameRow(i, i.folder.folder))),
-    el("span", { className: "c-pad" }),
+    gameCell(i, thumb(i.folder, "thumb", "folder"), i.folder.folder, [
+      el("span", { className: `fact badge ${cls === "ok" ? "" : "violet"}`, title: `Compression : ${label}` }, icon("package", "xs"), el("span", { textContent: label.toLowerCase() })),
+      i.folder.has_autorun ? null : fact("terminal", "sans autorun", "err", "Sans autorun : il sera proposé à la compression")].filter(Boolean)),
     el("span", { className: "gsize" }),
-    prefixCell(i.type, `${i.folder.folder} : prefix intégré, dossier de travail à compresser`),
-    el("span", { className: "gsize c-saves" }),
-    el("span", { className: "c-inst" }),
-    el("span", { className: "c-sync" }),
-    workState(i),
-    workAutorun(i));
+    el("span", { className: "c-prefix" }),
+    el("span", { className: "c-saves" }),
+    el("span", { className: "c-inst" }));
   row.dataset.id = i.id;
   row.onclick = () => openWork(i);
   return row;
@@ -432,15 +445,12 @@ function missingButton(i) {
 function missingRow(i, enter) {
   return el("div", { className: `grow item missing${enter ? " enter" : ""}` },
     el("span"),
-    el("div", { className: "iname" }, missingThumb(i, "thumb"), el("div", { className: "t" }, nameRow(i, i.path), el("span", { className: "ver none", textContent: i.system || "—" }))),
-    el("span", { className: "c-pad" }),
+    gameCell(i, missingThumb(i, "thumb"), i.path, [el("span", { className: "fact badge warn", title: `Installé sur ${i.client.name}, mais pas dans la bibliothèque du manager` },
+      icon("drive", "xs"), el("span", { textContent: "absent du manager" })), missingButton(i)].filter(Boolean)),
     el("span", { className: "gsize", textContent: i.size ? size(i.size) : "" }),
     el("span", { className: "c-prefix" }),
-    el("span", { className: "gsize c-saves" }),
-    el("span", { className: "c-inst" }, el("span", { className: "inst-logo", title: i.client.name }, icon(machineIcon(i.client.id), "sm"))),
-    syncCell(i),
-    missingState(i),
-    el("span", { className: "flags c-profile" }, missingButton(i)));
+    saveCell(i),
+    el("span", { className: "c-inst" }, el("span", { className: "inst-logo", title: i.client.name }, icon(machineIcon(i.client.id), "sm"))));
 }
 
 function missingCard(i) {
@@ -450,37 +460,21 @@ function missingCard(i) {
       el("div", { className: "sub" }, el("span", { textContent: "absent du manager", title: i.size ? size(i.size) : "" }), missingButton(i))));
 }
 
-// Manette : le logo seul (le nom en infobulle) ; DualSense ressort, Xbox (le défaut) reste discrète
-export function padCell(i) {
-  const name = i.hidraw ? "DualSense" : "Xbox";
-  return el("span", { className: `c-pad pad ${i.hidraw ? "hidraw" : "xinput"}`, role: "img", ariaLabel: `Manette : ${name}`,
-    title: i.hidraw ? "Manette : DualSense (accès direct, clé HIDRAW)" : "Manette : Xbox" }, icon(i.hidraw ? "dualsense" : "xbox"));
-}
-
-// Réglages actifs seulement : commande pendant le jeu, surcharge à inscrire
-function listFlags(i) {
+// Ligne 2 de la cellule Jeu : les anomalies et états hors « Prêt » seulement (« Prêt » ne s'affiche pas)
+function rowFlags(i) {
   const flags = [];
-  if (i.kind === "folder" && folderOf(i.id)?.image_exists) flags.push(el("span", { className: "flag", textContent: "Compressé",
-    title: "L'image .wsquashfs de ce dossier existe : le dossier peut être supprimé (menu … de la fiche, ou corbeille de la barre de sélection)" }));
-  if (i.attach) flags.push(el("span", { className: "flag attach", textContent: "ATTACH", title: `Commande pendant le jeu : ${i.attach}` }));
-  if ((i.override || []).length) flags.push(el("span", { className: "flag warn", textContent: "Surcharge", title: "Surcharge à inscrire dans l'image" }));
-  return el("span", { className: "flags c-profile" }, ...flags);
-}
-
-// État : « Prêt » reste gris ; seules les exceptions sont en couleur
-// État, et dessous la dernière activité (en cours sur un client, sinon la dernière partie connue)
-function listState(i) {
+  const badge = (iconName, text, cls, title) => el("span", { className: `fact badge ${cls}`, title }, icon(iconName, "xs"), el("span", { textContent: text }));
   const f = i.kind === "folder" ? folderOf(i.id) : null;
-  let node;
-  if (f?.task) { const { label, cls } = folderState(f); node = el("span", { className: `state ${cls}`, textContent: label, title: `Compression : ${label}` }); }
-  else {
-    const [cls, label, tip] = (i.override || []).length ? ["warn", "Surcharge", "Surcharge à inscrire : réglage appliqué hors de l'image"]
-      : [i.state, ...(STATES[i.state] || [i.state, ""])];
-    node = el("span", { className: `state ${cls}`, textContent: label, title: `${label} — ${tip}` });
-  }
-  const a = lastActivityOf(i);
-  return el("span", { className: "c-state state-cell" }, node,
-    a.t ? el("span", { className: `act${a.text.startsWith("en cours") ? " live" : ""}`, textContent: a.text, title: a.title }) : null);
+  if (f?.task) { const { label } = folderState(f); flags.push(badge("package", label.toLowerCase(), "accent", `Compression : ${label}`)); }
+  else if (f && toPack(f)) flags.push(badge("folder", "à compresser", "warn", "Dossier de jeu pas encore empaqueté en .wsquashfs"));
+  if (f?.image_exists) flags.push(badge("check", "compressé", "", "L'image .wsquashfs de ce dossier existe : le dossier peut être supprimé (menu … de la fiche, ou corbeille de la barre de sélection)"));
+  if (i.kind !== "folder" && !i.cmd) flags.push(badge("terminal", "sans autorun", "err", "Le lanceur ne sait pas quel exécutable démarrer"));
+  if ((i.override || []).length) flags.push(badge("filepen", "surcharge", "warn", "Surcharge à inscrire : réglage appliqué hors de l'image"));
+  if (i.state === "in_use") flags.push(badge("play", "en cours", "accent", "Jeu lancé : aucune reconstruction possible"));
+  else if (i.state === "modified") flags.push(badge("clock", "tâche", "accent", "Une tâche est en file pour cette image"));
+  if (i.has_old) flags.push(badge("history", ".old", "warn", "Ancienne version conservée : à supprimer ou restaurer"));
+  if (i.attach) flags.push(badge("terminal", "attach", "", `Commande pendant le jeu : ${i.attach}`));
+  return flags;
 }
 
 // Images absentes ou illisibles dont l'ancienne version (.old) est saine
@@ -504,31 +498,38 @@ async function loadRecovery() {
 }
 
 // Pastilles « À traiter » : seules celles dont le compteur est non nul ; un clic filtre, un deuxième le retire
-const SPECIALS = [   // [filtre, libellés (un, plusieurs), icône, ton, test]
-  ["noversion", ["sans version", "sans version"], "tag", "accent", (i) => !i.version && i.kind !== "workdir" && i.kind !== "missing"],
-  ["override", ["surcharge à inscrire", "surcharges à inscrire"], "filepen", "warn", (i) => (i.override || []).length > 0],
-  ["old", ["ancienne version à supprimer ou restaurer", "anciennes versions à supprimer ou restaurer"], "history", "accent", (i) => Boolean(i.has_old)],
-  ["inuse", ["en cours", "en cours"], "play", "accent", (i) => i.state === "in_use"],
-  ["noautorun", ["sans autorun", "sans autorun"], "terminal", "accent", (i) => !i.cmd && i.kind !== "missing"],
-  ["pack", ["dossier à compresser", "dossiers à compresser"], "package", "accent", (i) => toPack(folderOf(i.id))],
-  ["conflict", ["conflit de sauvegarde", "conflits de sauvegarde"], "alert", "warn", (i) => syncOfItem(i)?.sync.kind === "conflict"],
-  ["sync", ["sauvegarde à synchroniser", "sauvegardes à synchroniser"], "refresh", "accent", (i) => ["send", "get"].includes(syncOfItem(i)?.sync.kind)],
+const SPECIALS = [   // [filtre, libellés (un, plusieurs), icône, ton, test, explication]
+  ["noautorun", ["sans autorun", "sans autorun"], "terminal", "err", (i) => !i.cmd && i.kind !== "missing" && i.kind !== "folder" && i.kind !== "workdir",
+    "Le lanceur ne sait pas quel exécutable démarrer. Proposer un autorun depuis la fiche."],
+  ["override", ["surcharge à inscrire", "surcharges à inscrire"], "filepen", "warn", (i) => (i.override || []).length > 0,
+    "Un autorun temporaire attend d'être écrit dans l'image."],
+  ["pack", ["dossier à compresser", "dossiers à compresser"], "package", "violet", (i) => toPack(folderOf(i.id)),
+    "Dossiers de jeu pas encore empaquetés en .wsquashfs."],
+  ["noversion", ["sans version", "sans version"], "tag", "accent", (i) => !i.version && i.kind !== "workdir" && i.kind !== "missing",
+    "Renseigner la version pour suivre les mises à jour."],
+  ["conflict", ["conflit de sauvegarde", "conflits de sauvegarde"], "alert", "warn", (i) => syncOfItem(i)?.sync.kind === "conflict",
+    "Sauvegarde modifiée des deux côtés : choisir la version à garder."],
+  ["sync", ["sauvegarde à synchroniser", "sauvegardes à synchroniser"], "refresh", "accent", (i) => ["send", "get"].includes(syncOfItem(i)?.sync.kind),
+    "Un client a une copie en avance ou en retard."],
+  ["old", ["ancienne version à trier", "anciennes versions à trier"], "history", "warn", (i) => Boolean(i.has_old),
+    "Ancienne version (.old) à supprimer ou restaurer."],
+  ["inuse", ["en cours", "en cours"], "play", "accent", (i) => i.state === "in_use", "Jeu lancé : aucune reconstruction possible."],
 ];
 
 export function renderTodo() {
   const special = state.filter.special, items = scopedItems();
   const chips = [];
-  for (const [id, [one, many], iconName, tone, test] of SPECIALS) {
+  for (const [id, [one, many], iconName, tone, test, tip] of SPECIALS) {
     const n = items.filter(test).length;
     if (!n) continue;
     const on = special === id;
     chips.push(todoChip(n, n > 1 ? many : one, iconName, tone, on, () => {
       state.filter.special = on ? "" : id;
       renderLibrary();
-    }));
+    }, tip));
   }
   const failed = state.tasks.filter((t) => t.status === "failed").length;
-  if (failed) chips.push(todoChip(failed, `${failed > 1 ? "tâches" : "tâche"} en échec`, "alert", "err", false, openTasks));
+  if (failed) { const chip = todoChip(failed, `${failed > 1 ? "tâches" : "tâche"} en échec`, "alert", "err", false, openTasks); chip.title = "Tâches en échec : un clic ouvre la file des tâches."; chips.push(chip); }
   const active = SPECIALS.find((d) => d[0] === special);      // filtre actif, rappelé dans la barre
   paintTodo({ todo: "todo", clear: "filter-clear" }, chips, active ? cap(active[1][0]) : "");
 }
@@ -537,6 +538,7 @@ function renderSelection() {
   // Unité : « images » tant que la sélection ne contient que des images
   const unit = [...state.selected].every((id) => { const i = state.byId?.get(id); return i && isImage(i); }) ? IMAGES : ["élément", "éléments"];
   toggleSelbar($("selection"), state.selected.size, $("sel-count"), unit);
+  $("main").classList.toggle("has-selection", state.selected.size > 0);
   paintSelectionActions();
 }
 
@@ -557,5 +559,19 @@ export function init() {
     onChange: renderLibrary, list: "list", grid: "grid" });
   paintLayout();
   $("btn-refresh").onclick = () => { loadLibrary(false, true); loadConfig(); loadSaves(); };
-  $("btn-sel-clear").onclick = () => { state.selected.clear(); renderLibrary(); };
+  $("btn-sel-clear").onclick = () => { state.selected.clear(); $("main").classList.remove("selecting"); paintSelectMode(); renderLibrary(); };
+  // Traiter en masse : affiche les cases à cocher de chaque ligne (sinon visibles au survol, ou dès qu'une
+  // ligne est cochée) ; un second clic les masque et vide la sélection
+  $("btn-lib-select").onclick = () => {
+    const on = !$("main").classList.contains("selecting");
+    $("main").classList.toggle("selecting", on);
+    if (!on && state.selected.size) { state.selected.clear(); renderLibrary(); }
+    paintSelectMode();
+  };
+}
+
+function paintSelectMode() {
+  const on = $("main").classList.contains("selecting");
+  $("btn-lib-select").setAttribute("aria-pressed", String(on));
+  $("btn-lib-select").classList.toggle("on", on);
 }

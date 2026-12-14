@@ -226,3 +226,82 @@ details > summary:hover { color: var(--text); }
 .files > div.dir .ico { color: var(--accent2-400); }
 .files > div span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files > .more { color: var(--muted); font-family: var(--sans); }
+
+/* ------------------------------------------------------------------ fiche (refonte, docs/design/ui-refonte) */
+/* Panneau à droite, cadre fin ; jaquette en portrait, pastilles d'état, actions en icônes, onglets soulignés */
+aside.panel { padding: 20px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--divider); }
+#detail { display: flex; flex-direction: column; gap: 18px; }
+#detail[hidden] { display: none; }
+#detail > * { margin-top: 0; margin-bottom: 0; }
+#detail .detail-head { align-items: flex-start; gap: 16px; }
+#detail .cover { width: 84px; height: auto; aspect-ratio: 3 / 4; border-radius: 12px; font-size: 22px; }
+#detail .cover img { object-fit: cover; }
+#detail .detail-head .t { display: flex; flex-direction: column; gap: 8px; }
+#detail .detail-head h2 { margin: 0; font-size: 22px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+#detail .detail-head > .iconbtn { width: 36px; height: 36px; border-radius: 10px; background: transparent; }
+#detail .detail-head > .iconbtn:hover { background: var(--s2); }
+.status-line { gap: 6px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600;
+  white-space: nowrap; background: var(--s3); color: var(--muted); }
+.pill .ico { width: 12px; height: 12px; }
+.pill .pdot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill.ok { color: var(--muted); background: var(--s3); }
+.pill.warn { color: var(--warn); background: rgba(240, 166, 108, .12); }
+.pill.accent { color: var(--accent-300); background: var(--accent-900); }
+.pill.mono { font-family: var(--mono); font-weight: 500; color: var(--muted); }
+.d-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--faint); }
+.d-meta > span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Actions : essai (bouton principal, durée au choix), puis Vérifier, Synchroniser, Plus en icônes */
+#detail .dactions { flex-wrap: wrap; gap: 8px; margin: 0; }
+#detail .dactions .split { border-radius: 12px; background: var(--accent-600); color: #fff; }
+#detail .dactions .split > button { height: 44px; font-weight: 600; }
+#detail .dactions .split > button:first-child { padding: 0 12px 0 16px; }
+#detail .dactions .split > button.chev { padding: 0 10px; border-left: 1px solid rgba(255, 255, 255, .18); }
+#detail .dactions .split > button:hover { background: var(--accent); }
+#detail .dactions .split:has(> button:first-child:disabled) { background: var(--s3); color: var(--muted); }
+#detail .dactions .sqbtn[hidden] { display: none; }
+#detail .dactions .sqbtn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Onglets en icônes, pleine largeur, souligné sous l'onglet ouvert */
+#detail .dtabs, #fdetail .dtabs.icon-tabs { display: flex; gap: 4px; margin: 0; padding: 0; border-radius: 0; background: transparent;
+  border-bottom: 1px solid var(--divider); }
+#detail .dtabs > button { position: relative; flex: 1; display: inline-grid; grid-auto-flow: column; place-items: center; place-content: center; gap: 4px;
+  min-height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted);
+  box-shadow: inset 0 -2px 0 transparent; transition: color var(--dur-base), box-shadow var(--dur-base); }
+#detail .dtabs > button:hover { color: var(--text); }
+#detail .dtabs > button.on, #detail .dtabs > button[aria-selected="true"] { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+#detail .dtabs .tdot { top: 8px; right: calc(50% - 16px); }
+#detail .dtabs .count { font-size: 10.5px; padding: 0 6px; }
+
+/* Aperçu : bandeau Sauvegarde, blocs Lancement et Image en lignes « icône + valeur » */
+#d-apercu.dcards { gap: 18px; }
+.iblock { display: flex; flex-direction: column; }
+.iblock-head { display: flex; align-items: center; min-height: 36px; margin-bottom: 2px; }
+.iblock-head h3 { display: flex; margin: 0; color: var(--faint); }
+.iblock-head > .iconbtn { margin-left: auto; width: 36px; height: 36px; border-radius: 10px; color: var(--accent-300); }
+.irow { display: flex; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--divider); font-size: 13.5px; }
+.irow > .k { flex: none; width: 28px; display: inline-flex; color: var(--faint); }
+.irow > .k .ico { width: 16px; height: 16px; }
+.irow > .v { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.irow > .v.mono { font-family: var(--mono); font-size: 12.5px; }
+.irow > .v.muted { color: var(--muted); }
+.irow .warn { color: var(--warn); }
+.irow > .iconbtn { width: 32px; height: 32px; color: var(--accent-300); }
+.irow .chips { display: flex; gap: 6px; }
+.irow .chip.plain { font-family: var(--mono); font-size: 11.5px; padding: 2px 8px; border-radius: 6px; }
+.irow .pad-ic { display: inline-flex; align-items: center; gap: 8px; }
+.irow .pad-ic .ico { width: 18px; height: 18px; }
+#d-inst .inst-where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#d-inst .inst-down { font-size: 12px; color: var(--faint); }
+#d-inst .fact-acts { flex-basis: 100%; margin-top: 2px; }
+.saveband { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; padding: 10px 14px; border: 0; border-radius: 12px;
+  background: var(--s2); color: var(--text); text-align: left; font: inherit; cursor: pointer; transition: background var(--dur-base); }
+.saveband:hover, .saveband:focus-visible { background: var(--s3); }
+.saveband.ok { background: rgba(95, 209, 160, .08); }
+.saveband.ok:hover { background: rgba(95, 209, 160, .14); }
+.saveband.conflict { background: var(--warn-a14); }
+.saveband .savecell { flex-direction: row; align-items: center; gap: 12px; }
+.saveband .savecell .sv-size { font-weight: 600; }
+.saveband .band-cli { margin-left: auto; display: flex; gap: 6px; }

@@ -2,7 +2,7 @@
 
 import { api } from "./api.js";
 import { paintInitials, putArt, showArt } from "./art.js";
-import { countLabel, detailPanel, layoutToggle, markCurrent, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
+import { countLabel, detailPanel, headLabel, layoutToggle, markCurrent, plural, selectAllBox, sortHeader, toggleSelbar } from "./collection.js";
 import { $, ago, bigSize, el, emptyState, icon, setUnavailable, size, stagger, state, storage, when, withTip } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { openDetail } from "./detail/detail.js";
@@ -15,7 +15,7 @@ import { busyIcons } from "./aicons.js";
 import { connected } from "./mode.js";
 import { menuItem, onMachine } from "./saves-machines.js";
 import { openResolve, openRestore } from "./saves-resolve.js";
-import { deleteArchive, openSaveArchive, openSaveDelete, pullGames, pushFrom, pushManager, pushReserve, pushSelection, reachManagerTargets, syncResultNode } from "./saves-ops.js";
+import { deleteArchive, openSaveArchive, openSaveDelete, pullGames, pushFrom, pushManager, pushReserve, pushSelection, reachManagerTargets, syncGames, syncMoves, syncResultNode } from "./saves-ops.js";
 import { paintSettingsClients } from "./settings.js";
 
 // Onglet « Sauvegardes » (services/saves.py via /api/saves/*) : bandeau des clients,
@@ -288,6 +288,7 @@ function svVisible(base) {
       || (shown.get(r.g.game) || "").includes(q))
     && (!sv.platform || sectionOf(r.g) === sv.platform)
     && (sv.todo !== "conflict" || r.sync.kind === "conflict")
+    && sv.todo !== "archives"
     && (sv.todo !== "sync" || r.sync.kind === "send" || r.sync.kind === "get"))
     .sort((a, b) => (value ? dir * (value(a) - value(b)) : 0) || (value ? byName(a, b) : dir * byName(a, b)));
 }
@@ -310,22 +311,26 @@ function paintSvList() {
   const total = base.reduce((n, r) => n + (r.copy?.size || 0), 0);
   // En-tête comme Images : « N sauvegardes » (« sur <client> » s'il est choisi), la taille seule ;
   // hors ligne, les tailles viennent de la copie du manager (dernière synchro), dit l'infobulle
-  const saves = (n) => plural(n, SAVES);
-  $("sv-count").textContent = scope ? `${saves(base.length)} sur ${scope.name}` : saves(base.length);
-  $("sv-size").textContent = base.length ? bigSize(total, 2) : "";
+  $("sv-count").textContent = `${plural(base.length, GAMES)} sauvegardé${base.length > 1 ? "s" : ""}`;
+  $("sv-size").textContent = base.length ? ` · ${bigSize(total, 2)}` : "";
   $("sv-size").title = !scope ? "Sur tous les clients" : scope.ok ? `Sur ${scope.name}` : `${scope.name} hors ligne : tailles à sa dernière synchro`;
+  $("sv-client").hidden = !scope;
+  if (scope) $("sv-client").replaceChildren(el("span", { className: `dot${scope.ok ? " ok" : ""}`, ariaHidden: "true" }), el("span", { textContent: scope.name }));
   const off = Boolean(scope && !scope.ok);
   $("sv-offline").hidden = !off;
   $("sv-offline").replaceChildren(...(off ? [icon("wifi"), el("span", { textContent: `${scope.name} est hors ligne : sauvegardes connues à sa dernière synchro. Rien ne peut être envoyé avant son retour.` })] : []));
 
   const conflicts = base.filter((r) => r.sync.kind === "conflict").length;
   const syncs = base.filter((r) => r.sync.kind === "send" || r.sync.kind === "get").length;
-  const toggle = (key) => () => { sv.todo = sv.todo === key ? "" : key; paintSvList(); };
-  const chips = [];
-  if (conflicts) chips.push(todoChip(conflicts, conflicts > 1 ? "conflits" : "conflit", "alert", "warn", sv.todo === "conflict", toggle("conflict")));
-  if (syncs) chips.push(todoChip(syncs, "à synchroniser", "refresh", "accent", sv.todo === "sync", toggle("sync")));
-  paintTodo({ todo: "sv-todo", clear: "s-clear-filter" }, chips, { conflict: "Conflits", sync: "À synchroniser" }[sv.todo] || "");
-  $("s-visible").textContent = countLabel(visible.length, base.length, SAVES);
+  paintBand(base, conflicts, syncs);
+  if (sv.todo === "sync" && !syncs) sv.todo = "";
+  paintSeg(base.length, conflicts, syncs);
+  setUnavailable($("sv-sync-all"), busy() ? BUSY : syncMoves(base.map((r) => r.g)).length ? "" : "Rien à synchroniser : les clients joignables ont déjà la version la plus avancée");
+  const archivesView = sv.todo === "archives";
+  $("s-list").hidden = archivesView || sv.layout === "grid";
+  $("s-grid").hidden = archivesView || sv.layout !== "grid";
+  $("s-visible").hidden = visible.length === base.length || archivesView;
+  $("s-visible").textContent = `${countLabel(visible.length, base.length)} affichés`;
 
   const sig = [scope?.id ?? "all", sv.todo, sv.platform, sv.sort.key, sv.sort.dir, $("s-search").value.trim()].join("|");
   const enter = sig !== svSig;
@@ -333,15 +338,17 @@ function paintSvList() {
   const all = selectAllBox(visible.map((r) => r.g.game), sv.selected, () => { paintSvList(); paintSelection(); });
   // En-têtes triables, comme dans Images ; une date se trie d'abord de la plus récente
   const head = sortHeader(sv.sort, (sort) => { sv.sort = sort; storage.set(SORT_KEY, JSON.stringify(sort)); paintSvList(); });
-  const sortBtn = (key, label, cls = "", first = 1) => head(key, label, cls, { first,
+  const sortBtn = (key, label, cls = "", first = 1, ico = "") => head(key, label, cls, { first, ico,
     title: key === "synced" ? "Trier par dernière synchro : ce qui a changé récemment" : `Trier par ${label.toLowerCase()}` });
-  $("s-thead").replaceChildren(all, sortBtn("name", "Jeu"), sortBtn("size", "Taille", "c-size r", -1),
-    sortBtn("played", "Dernière partie", "c-when", -1), sortBtn("synced", "Synchro", "", -1), el("span"));
+  // Jeu, État, Taille, Présente sur, Synchro, actions ; en-têtes en icône et nom
+  $("s-thead").replaceChildren(all, sortBtn("name", "Jeu"), headLabel("shield", "État", "c-state"), sortBtn("size", "Taille", "c-size r", -1, "drive"),
+    headLabel("monitor", "Présente sur", "c-inst"), sortBtn("synced", "Synchro", "c-sync", -1, "refresh"), el("span"));
   paintPlatformFilter(base);
 
   const images = imageIds();
   const grid = sv.layout === "grid";
   paintLayout();
+  if (archivesView) { $("s-list").hidden = $("s-grid").hidden = true; }
   if (grid) {
     $("s-grid").replaceChildren(...visible.map((r) => svCard(r, images)));
     if (!visible.length) $("s-grid").append(el("div", { className: "fcard-empty" }, base.length
@@ -358,6 +365,36 @@ function paintSvList() {
   $("s-rows").replaceChildren(...stagger(rows));
 }
 
+// Bandeau d'état global : tout est à jour (vert), à synchroniser (accent) ou en conflit (orange) ; nombre de
+// conflits, dernière synchro
+function paintBand(base, conflicts, syncs) {
+  const band = $("sv-band");
+  band.hidden = !base.length;
+  if (band.hidden) return;
+  const last = Math.max(0, ...base.map((r) => r.synced || 0));
+  const [tone, iconName, text] = conflicts ? ["warn", "alert", `${conflicts} conflit${conflicts > 1 ? "s" : ""} à départager`]
+    : syncs ? ["accent", "sync", `${syncs} jeu${syncs > 1 ? "x" : ""} à synchroniser`] : ["ok", "check", "Tout est à jour"];
+  band.className = `sv-band ${tone}`;
+  band.replaceChildren(el("span", { className: "band-ic" }, icon(iconName)), el("b", { textContent: text }),
+    el("span", { className: "band-fact", title: "Conflits" }, icon("x", "xs"), el("span", { textContent: String(conflicts) })),
+    el("span", { className: "band-fact", title: last ? `Dernière synchro le ${when(last)}` : "Jamais synchronisé" }, icon("refresh", "xs"),
+      el("span", { textContent: last ? ago(last) : "jamais" })));
+}
+
+// Segments : Toutes, À synchroniser (s'il y en a), Conflits, Archives
+function paintSeg(total, conflicts, syncs) {
+  const seg = (key, iconName, label, n, disabled = false) => {
+    const b = el("button", { type: "button", role: "radio", className: sv.todo === key ? "on" : "", "aria-checked": String(sv.todo === key),
+      title: label, "aria-label": `${label} (${n})`, disabled }, icon(iconName, "sm"), el("span", { textContent: String(n) }));
+    b.onclick = () => { sv.todo = key; paintSvList(); paintArchives(); };
+    return b;
+  };
+  $("sv-seg").replaceChildren(seg("", "list", "Toutes", total),
+    syncs ? seg("sync", "sync", "À synchroniser", syncs) : "",
+    seg("conflict", "x", "Conflits", conflicts),
+    seg("archives", "history", "Archives", sv.archives.length, !sv.archives.length));
+}
+
 // Ouvre la fiche de l'image du jeu (onglet Images)
 const openImage = (id) => { showView("images"); openDetail(id); };
 
@@ -372,7 +409,8 @@ function svListRow({ g, sync, copy, synced }, enter, images) {
     icon("more", "sm"));
   const wrap = el("div", { className: "dd end sv-more" }, more);
   more.onclick = (event) => { event.stopPropagation(); openMenuNode(wrap, rowItems(g)); };
-  const primary = sync.button ? el("button", { type: "button", className: "btn secondary sm sv-act", textContent: sync.button, disabled: busy() }) : null;
+  const primary = sync.button ? el("button", { type: "button", className: "iconbtn bare sm sv-act", title: sync.button, "aria-label": `${sync.button} : ${gameLabel(g)}`, disabled: busy() },
+    icon(sync.kind === "conflict" ? "alert" : "sync", "sm")) : null;
   if (primary) {
     primary.onclick = (event) => {
       event.stopPropagation();
@@ -394,19 +432,19 @@ function svListRow({ g, sync, copy, synced }, enter, images) {
     thumb.title = NO_IMAGE;
   }
   const whenText = copy ? [dayText(copy.t), copy.where && copy.where !== scope?.name ? `sur ${copy.where}` : ""].filter(Boolean).join(", ") : "";
+  const stateTip = sync.title + (g.check ? " · la plus lourde n'est pas la plus récente : à vérifier" : "");
+  // Présente sur : une tuile par client qui a une copie
+  const on = presentIn(g).filter((st) => sv.machines.some((m) => m.id === st.id));
   const row = el("div", { className: `grow item${selected ? " selected" : ""}${enter ? " enter" : ""}` },
     box,
-    el("div", { className: "iname" }, thumb,
-      el("div", { className: "t" }, nameNode)),
-    el("span", { className: "gsize c-size", textContent: copy ? size(copy.size) : "—" }),
-    el("span", { className: "sv-when c-when", textContent: whenText || "—", title: copy ? when(copy.t) : "" }),
-    el("div", { className: `sync ${sync.kind}`, title: sync.title + (g.check ? " · la plus lourde n'est pas la plus récente : à vérifier" : "")
-      + (synced ? ` · dernière synchro le ${when(synced)}` : " · jamais synchronisé") },
-      el("span", { className: "sync-txt" },
-        el("span", { className: "sync-lbl" }, icon(SYNC_ICON[sync.kind], "sm"), el("span", { textContent: SYNC_LABEL[sync.kind] })),
-        el("span", { className: "sync-ago", textContent: synced ? ago(synced) : "jamais synchronisé" })),
-      primary),
-    wrap);
+    el("div", { className: "iname" }, thumb, el("div", { className: "t" }, nameNode)),
+    el("span", { className: `sv-state c-state ${sync.kind}`, title: `${SYNC_LABEL[sync.kind]} : ${stateTip}`, role: "img", ariaLabel: SYNC_LABEL[sync.kind] },
+      icon(SYNC_ICON[sync.kind], "sm")),
+    el("span", { className: "gsize c-size", textContent: copy ? size(copy.size) : "", title: whenText ? `Dernière partie : ${whenText}` : "" }),
+    el("span", { className: "c-inst" }, ...on.map((st) => el("span", { className: "inst-logo", title: st.name, role: "img", ariaLabel: st.name },
+      osIcon(sv.machines.find((m) => m.id === st.id)?.icon, "sm")))),
+    el("span", { className: "sv-ago c-sync", textContent: synced ? ago(synced) : "jamais", title: synced ? `Dernière synchro le ${when(synced)}` : "Jamais synchronisé" }),
+    el("span", { className: "sv-acts" }, primary, wrap));
   row.dataset.id = g.game;
   // Clic sur la ligne : la fiche du jeu, comme dans Images ; la case coche la ligne
   if (sv.current === g.game) row.classList.add("current");
@@ -457,6 +495,7 @@ export function paintSavesView() {
   $("s-empty").hidden = !none;
   $("s-body").hidden = !sv.loaded || none;
   $("sv-head").hidden = $("sv-toolbar").hidden = $("s-body").hidden;
+  if ($("s-body").hidden) $("sv-band").hidden = true;
   if (!$("s-body").hidden) {
     paintSvList();
     paintStatus();
@@ -473,7 +512,8 @@ const ORIGIN_TEXT = { auto: "automatique", automatique: "automatique", manuel: "
 function paintArchives() {
   // `game` : la clé (identifiant des appels) ; `label` : le nom affiché, jamais la clé
   const list = [...sv.archives].sort((a, b) => archiveLabel(a).localeCompare(archiveLabel(b), "fr", { numeric: true, sensitivity: "base" }));
-  $("sv-archives").hidden = !list.length;
+  // Segment « Archives » : la liste des jeux laisse la place aux archives
+  $("sv-archives").hidden = !list.length || sv.todo !== "archives";
   $("sv-archives-size").textContent = list.length ? `${list.length} · ${bigSize(list.reduce((n, a) => n + a.size, 0))}` : "";
   $("sv-archive-rows").replaceChildren(...list.map((a) => {
     const remove = el("button", { className: "btn bare sm sv-danger", title: `Supprimer définitivement l'archive de ${archiveLabel(a)}` },
@@ -610,6 +650,30 @@ export function syncCell(i) {
   return withTip(node, sync.title, [...syncTipLines(g), synced ? `Dernière synchro : ${when(synced)}` : "Jamais synchronisé"], false);
 }
 
+// Colonne Sauvegarde d'Images : l'état en icône (coche verte à jour, alerte en conflit, flèche à envoyer ou à
+// récupérer) et la taille de la copie, puis la dernière synchro ; détail par client en infobulle.
+// Sans copie partagée : la taille locale seule ; jamais lancé : vide.
+const SAVE_TONE = { ok: "t-ok", conflict: "t-warn", send: "t-accent", get: "t-accent", off: "t-off", none: "t-off", absent: "t-off" };
+
+export function saveCell(i) {
+  const r = syncOfItem(i);
+  const box = el("span", { className: "c-saves savecell" });
+  if (!r) {
+    if (!i.saves_present) return box;
+    box.title = `Sauvegardes seules : ${size(i.saves_size)} · pas de copie partagée`;
+    box.append(el("span", { className: "sv-line" }, el("span", { className: "sv-size muted", textContent: size(i.saves_size) })));
+    return box;
+  }
+  const { g, sync, synced } = r, copy = copyOf(g, scopeMachine());
+  const bytes = copy?.size ?? (i.saves_present ? i.saves_size : 0);
+  box.classList.add(sync.kind);
+  box.append(
+    el("span", { className: "sv-line" }, el("span", { className: `sv-ic ${SAVE_TONE[sync.kind] || ""}` }, icon(SYNC_ICON[sync.kind], "sm")),
+      el("span", { className: "sv-size", textContent: bytes ? size(bytes) : SYNC_LABEL[sync.kind] })),
+    el("span", { className: "sv-ago" }, icon("refresh", "xs"), el("span", { textContent: synced ? ago(synced) : "jamais" })));
+  return withTip(box, `Sauvegarde : ${SYNC_LABEL[sync.kind]}`, [...syncTipLines(g), synced ? `Dernière synchro : ${when(synced)}` : "Jamais synchronisé"], false);
+}
+
 // Fiche d'Images, onglet Sauveg. : un bloc par client et la copie du manager, en lecture
 export function saveRowsOf(g) {
   const row = (label, stateText, tone, facts) => el("div", { className: "frow" }, el("span", { className: "k" }, label),
@@ -631,7 +695,6 @@ export const SYNC_TEXT = SYNC_LABEL;
 
 const STATE_TEXT = { "à jour": ["À jour", ""], remonter: ["En avance", "accent"], descendre: ["En retard", "accent"],
   conflit: ["Conflit", "warn"] };
-const STATUS_TONE = { ok: "", send: "accent", get: "accent", conflict: "warn", none: "idle", absent: "idle", off: "idle" };
 
 export function openSave(game) {
   sv.current = game;
@@ -655,26 +718,32 @@ function paintSaveDetail() {
   const sync = syncOf(g, scope), copy = copyOf(g, scope);
   const synced = (scope ? stateOf(g, scope.id)?.synced : g.synced_at) || 0;
   const img = imageIds().get(g.game);
-  const sep = () => el("span", { className: "sep", textContent: "·" });
 
   $("svd-cover").replaceChildren(saveThumb(g, img, "cover"));
   $("svd-title").textContent = gameLabel(g);
   $("svd-title").title = gameLabel(g);
+  const PILL = { ok: "ok", conflict: "warn", send: "accent", get: "accent" };
   $("svd-status").replaceChildren(
-    el("span", { className: `st ${STATUS_TONE[sync.kind] ?? ""}`, textContent: SYNC_LABEL[sync.kind], title: sync.title }),
-    ...(copy ? [sep(), el("span", { textContent: size(copy.size) })] : []),
-    sep(), el("span", { textContent: synced ? `synchro ${ago(synced)}` : "jamais synchronisé", title: synced ? when(synced) : "" }));
+    el("span", { className: `pill ${PILL[sync.kind] ?? ""}`, title: sync.title }, el("span", { className: "pdot", ariaHidden: "true" }), el("span", { textContent: SYNC_LABEL[sync.kind] })),
+    ...(copy ? [el("span", { className: "svd-size", textContent: size(copy.size) })] : []));
+  $("svd-status").title = synced ? `Dernière synchro le ${when(synced)}` : "Jamais synchronisé";
 
-  // Actions : une seule principale (celle que propose la synchro), la fiche de l'image, puis « ⋯ »
-  const primary = sync.button ? el("button", { type: "button", className: "btn primary sm", disabled: busy() },
-    icon(sync.kind === "conflict" ? "alert" : "sync", "sm"), el("span", { textContent: sync.button })) : null;
-  if (primary) primary.onclick = () => { sv.opAct = "primary"; sync.act(); };
-  if (primary) working(primary, "primary");
-  const imageBtn = img ? el("button", { type: "button", className: "btn secondary sm", title: "Ouvrir la fiche de l'image dans Images" },
-    icon("image", "sm"), el("span", { textContent: "Fiche de l'image" })) : null;
-  if (imageBtn) imageBtn.onclick = () => openImage(img);
-  $("svd-actions").replaceChildren(...[primary, imageBtn].filter(Boolean));
-  $("svd-actions").hidden = !primary && !imageBtn;
+  // Actions en icônes : celle que propose la synchro (ou Synchroniser), restaurer une copie, la fiche de l'image
+  const sqbtn = (iconName, label, fn, cls = "") => {
+    const b = el("button", { type: "button", className: `sqbtn ${cls}`.trim(), title: label, "aria-label": label }, icon(iconName));
+    b.onclick = fn;
+    return b;
+  };
+  const syncMovesHere = syncMoves([g]).length;
+  const primary = sync.button ? sqbtn(sync.kind === "conflict" ? "alert" : "sync", sync.button, () => { sv.opAct = "primary"; sync.act(); }, "primary")
+    : sqbtn("sync", "Synchroniser : la version la plus avancée vers les clients joignables en retard", () => syncGames([g]), "primary");
+  setUnavailable(primary, busy() ? BUSY : sync.button || syncMovesHere ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée");
+  working(primary, "primary");
+  const restore = sqbtn("history", "Restaurer une copie : une version précédente gardée par le manager", () => openRestore(g));
+  setUnavailable(restore, busy() ? BUSY : g.reserve?.archives ? "" : "Aucune version précédente gardée par le manager");
+  const imageBtn = img ? sqbtn("arrow", "Ouvrir la fiche de l'image dans la Bibliothèque", () => openImage(img)) : null;
+  $("svd-actions").replaceChildren(...[primary, restore, imageBtn].filter(Boolean));
+  $("svd-actions").hidden = false;
   $("svd-op").replaceChildren(...(sv.op ? [el("div", { className: "notice info", role: "status" },
     el("span", { className: "spinner" }), el("span", { textContent: sv.op.text }))] : []));
 
@@ -712,21 +781,21 @@ function paintSaveDetail() {
       act("trash", `Supprimer la sauvegarde de ${m.name}…`, () => openSaveDelete([g], m.id), true));
   };
 
-  // Clients : état de la copie de chacun, taille, dernière partie, dernière synchro, ses actions
+  // Clients : icône et pastille d'état, nom et dernière synchro (ou hors ligne), coche ou croix ; détail et actions
   const clientRows = sv.machines.map((m) => {
     const s = stateOf(g, m.id);
-    const label = el("span", { className: "svd-client" }, osIcon(m.icon, "sm"), el("span", { textContent: m.name }));
-    let stateNode;
-    if (!m.ok || s?.state === "injoignable") stateNode = el("span", { className: "svd-state idle", textContent: "Hors ligne" });
-    else if (!s || s.state === "absente") stateNode = el("span", { className: "svd-state idle", textContent: "Pas de copie" });
-    else {
-      const [text, tone] = STATE_TEXT[s.action] || ["Présente", ""];
-      stateNode = el("span", { className: `svd-state ${tone}`, textContent: text });
-    }
-    const facts = s && PRESENT_STATES.has(s.state)
-      ? [size(s.size), s.newest ? `partie ${dayText(s.newest)}` : "", s.synced ? `synchro ${ago(s.synced)}` : ""].filter(Boolean).join(" · ") : "";
-    const value = el("span", { className: "svd-facts" }, stateNode, facts ? el("span", { className: "muted", textContent: facts }) : null);
-    return el("div", { className: "frow" }, el("span", { className: "k" }, label), el("span", { className: "v" }, value), clientActs(m, s) || el("span"));
+    const offline = !m.ok || s?.state === "injoignable";
+    const has = !offline && s && PRESENT_STATES.has(s.state);
+    const late = has && ["descendre", "conflit"].includes(s.action);
+    const sub = offline ? "hors ligne" : has ? (s.synced ? ago(s.synced) : "jamais synchronisé") : "pas de copie";
+    return el("div", { className: "svd-mrow" },
+      el("span", { className: "cli-ico big" }, osIcon(m.icon), el("span", { className: `dot${m.ok ? " ok" : ""}`, ariaHidden: "true" })),
+      el("span", { className: "svd-mname" }, el("b", { textContent: m.name }), el("small", { textContent: sub })),
+      clientActs(m, s) || "",
+      el("span", { className: `svd-mark ${has && !late ? "ok" : late ? "warn" : "off"}`, role: "img",
+        ariaLabel: has ? (late ? "En retard ou en conflit" : "À jour") : offline ? "Hors ligne" : "Pas de copie",
+        title: has ? [STATE_TEXT[s.action]?.[0] || "Présente", size(s.size), s.newest ? `partie ${dayText(s.newest)}` : ""].filter(Boolean).join(" · ") : sub },
+        icon(has ? (late ? "alert" : "check") : "x", "sm")));
   });
 
   // Manager : la copie de référence, d'où elle vient, quand elle a été reçue, versions archivées
@@ -745,7 +814,8 @@ function paintSaveDetail() {
     !conflict && reachManagerTargets(g).length ? act("install", `Envoyer la version du manager à ${names(reachManagerTargets(g))}`, () => pushReserve(g)) : null,
     r.archives ? act("history", "Restaurer une version précédente…", () => openRestore(g)) : null,
     act("trash", "Supprimer la copie du manager…", () => openSaveDelete([g], "manager"), true)) : null;
-  const cards = [card("Clients", clientRows), card("Manager", managerRows, managerActs)];
+  const cards = [el("div", { className: "svd-machines" }, el("h3", { title: "État par machine", role: "img", ariaLabel: "État par machine" }, icon("monitor", "sm")), ...clientRows),
+    card("Manager", managerRows, managerActs)];
   if (g.conflicts?.length) {
     cards.push(card("Conflit", g.conflicts.map((v) => row(v.source || machineName(v.machine_id) || "Client",
       [size(v.size), v.newest ? `partie ${dayText(v.newest)}` : ""].filter(Boolean).join(" · "))),
@@ -869,6 +939,9 @@ export function init() {
     if (["name", "size", "played", "synced"].includes(stored?.key) && Math.abs(stored.dir) === 1) sv.sort = stored;
   } catch { /* tri mémorisé illisible : tri par nom */ }
   $("s-clear-filter").onclick = () => { sv.todo = ""; paintSvList(); };
+  $("sv-sync-all").onclick = () => syncGames(svBase(scopeMachine()).map((r) => r.g));
+  // Dossiers synchronisés : section des Réglages (tous les clients à la fois)
+  $("sv-dirs").onclick = () => { $("btn-config").click(); requestAnimationFrame(() => $("st-syncdirs")?.scrollIntoView({ block: "start" })); };
   setInterval(pollSaves, SAVES_POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pollSaves(); });
   $("s-clear").onclick = () => { sv.selected.clear(); paintSvList(); paintSelection(); };

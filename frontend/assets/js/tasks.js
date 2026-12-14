@@ -6,7 +6,6 @@ import { playIcons } from "./aicons.js";
 import { loadAutorun } from "./detail/autorun.js";
 import { renderHistory } from "./detail/files.js";
 import { loadFolders } from "./pack.js";
-import { setTopMenu } from "./header.js";
 import { loadInstall } from "./install.js";
 import { installResultNode } from "./install-dialog.js";
 import { loadLibrary, renderTodo } from "./library.js";
@@ -170,7 +169,6 @@ export async function refreshTasks() {
 export function setTasksOpen(open) {
   if (open) showAnimated($("tasks-panel"), "is-leaving"); else hideAnimated($("tasks-panel"), "is-leaving", 200);
   $("btn-tasks").setAttribute("aria-expanded", String(open));
-  if (open) setTopMenu(false);
 }
 
 // Pastille des tâches (en-tête) : échecs en rouge ; sinon en cours ou cette nuit, avec le spinner ; sinon l'icône seule

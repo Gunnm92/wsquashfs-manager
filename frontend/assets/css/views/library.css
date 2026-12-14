@@ -1,110 +1,154 @@
-/* ------------------------------------------------------------------ vue Images */
+/* ------------------------------------------------------------------ vue Images (Bibliothèque) */
 main.images { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start;
-  max-width: 1720px; margin: 0 auto; padding: 22px 24px 130px; }
-main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(380px, 440px); }
+  max-width: 1720px; margin: 0 auto; padding: 28px 32px 130px; }
+main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(360px, 440px); }
 
-.lib { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-/* Zone de message vide (récupération, erreur, statut) : elle ne compte pas dans l'espacement, l'en-tête et la
-   barre d'outils restent à la même hauteur dans Images, Dossiers et Sauvegardes */
+.lib { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+/* Zone de message vide (récupération, erreur, statut) : elle ne compte pas dans l'espacement */
 .lib > div:empty { display: none; }
 /* Recherche et filtres en tête de liste, figés sous le bandeau pendant le défilement (Images, Dossiers, Sauvegardes) ;
    le fond plein cache les lignes qui passent dessous, la marge négative garde l'espacement au repos */
 .lib:not(.cfg-page) > .toolbar { position: sticky; top: var(--top-h); z-index: 20; margin: -10px 0; padding: 10px 0; background: var(--bg); }
-.lib-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
-.lib-title { display: flex; align-items: baseline; gap: 10px; font-size: 26px; }
-.lib-size { font-size: 15px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
-.todo-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.todo { display: flex; flex-wrap: wrap; gap: 8px; }
-.todo-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill);
-  border: 1.5px solid var(--line2); background: transparent; color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap;
-  transition: background var(--dur-base), border-color var(--dur-base); }
-.todo-chip:hover { background: var(--s2); }
-.todo-chip b { font-variant-numeric: tabular-nums; }
-.todo-chip.accent { color: var(--accent-300); }
-.todo-chip.warn { color: var(--warn); }
-.todo-chip.err { color: var(--err); }
-.todo-chip.on { background: var(--s2); border-color: currentColor; }
-.filter-clear { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 12px; border: 0; border-radius: var(--radius-pill);
+
+/* En-tête de page : machine affichée, titre, résumé ; actions en icônes à droite */
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+.ph-text { display: flex; flex-direction: column; gap: 4px; flex: 1 1 320px; min-width: 0; }
+.ph-client { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.ph-client[hidden] { display: none; }
+.ph-title { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
+.ph-sum { margin: 0; color: var(--muted); }
+.ph-sum .lib-size { font-size: inherit; font-weight: inherit; color: inherit; }
+.ph-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.sqbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 12px;
+  border: 0; border-radius: 12px; background: var(--s3); color: var(--text); font-weight: 600; font-size: 14px; white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--line2); transition: background var(--dur-base), box-shadow var(--dur-base); }
+.sqbtn:hover, .sqbtn:focus-visible { background: #2b303b; }
+.sqbtn.primary, .sqbtn.on { background: var(--accent-600); color: #fff; box-shadow: none; }
+.sqbtn.primary:hover, .sqbtn.on:hover { background: var(--accent); }
+.sqbtn .ico, .sqbtn .aico { width: 18px; height: 18px; }
+#btn-refresh .ico { transition: transform var(--dur-slow) var(--ease-spring); }
+@media (prefers-reduced-motion: no-preference) { .sqbtn.is-busy .ico { animation: spin 1s linear infinite; } }
+
+/* À traiter : pastilles rondes (icône colorée, nombre, deux mots), explication au survol ; un clic filtre */
+.todo-row:not(:has(.todo-chip)) { display: none; }
+.todo { display: flex; flex-wrap: wrap; gap: 10px; }
+.todo-chip { --tone: var(--accent); display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px 0 8px; border: 0;
+  border-radius: var(--radius-pill); background: var(--surface); color: var(--text); white-space: nowrap;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 25%, transparent); transition: background var(--dur-base), box-shadow var(--dur-base); }
+.todo-chip:hover, .todo-chip:focus-visible { background: var(--s2); }
+.todo-chip .tc-ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.todo-chip b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.todo-chip > span:last-child { font-size: 13.5px; color: var(--muted); }
+.todo-chip.err { --tone: var(--err); }
+.todo-chip.warn { --tone: var(--warn); }
+.todo-chip.violet { --tone: var(--accent2); }
+.todo-chip.accent { --tone: var(--accent); }
+.todo-chip.on { background: var(--s2); box-shadow: inset 0 0 0 1.5px var(--tone); }
+.todo-chip.on > span:last-child { color: var(--text); }
+.filter-clear { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px 0 12px; border: 0; border-radius: var(--radius-pill);
   background: var(--accent-900); color: var(--accent-300); font-size: 12.5px; font-weight: 600; animation: pop var(--dur-base) var(--ease-out); }
 
-/* Liste des images : colonnes Jeu, Manette, Taille, Prefix (type et taille), Sauveg., Clients, Synchro, État, Réglages */
-.ilist .grow { grid-template-columns: 28px minmax(240px, 2.2fr) 70px 76px 96px 76px 84px 120px 140px minmax(110px, 200px); gap: 12px; padding: 8px 14px; }
-/* Alignement commun aux listes Images et Dossiers (en-tête et cellules) : une colonne d'icônes seules est
-   centrée, un nombre à droite, le texte et les pastilles à gauche */
-.ilist :is(.c-pad, .c-inst) { justify-self: center; text-align: center; }
-.ilist .pad { display: inline-flex; align-items: center; color: var(--faint); }
-.ilist .pad.hidraw { color: var(--accent2-300); }
-.ilist .pad .ico { width: 18px; height: 18px; }
-.ilist .grow.item .c-inst { display: inline-flex; align-items: center; gap: 6px; }
-.inst-logo { display: inline-flex; color: var(--muted); }
-.ilist .grow.head { padding: 10px 14px; }
-.ilist .thumb { width: 36px; height: 36px; border-radius: var(--radius-sm); font-size: 12px; }
-.iname { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.iname .t { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
-.iname .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ilist .ver { font-size: 11.5px; color: var(--muted); }
-.ilist .ver.none { color: var(--faint); }
-/* Prefix : logo (Windows, atome Proton) puis le nom ; un jeu seul garde la place du logo pour aligner les noms */
-.ilist .prefix { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; white-space: nowrap; }
-.ilist .prefix.none { color: var(--faint); }
-.ilist .prefix .ico, .ilist .prefix .ico-gap { width: var(--ico-sm); height: var(--ico-sm); flex: none; }
-.ilist .prefix .aico-atom { color: var(--tone-violet-fg); }
-/* Prefix centré (en-tête et logo), comme dans Dossiers */
-.ilist .c-prefix { justify-self: end; text-align: right; }
-.ilist .prefix .psize { min-width: 48px; text-align: right; color: var(--text); }
-.ilist .gsize.c-saves { justify-self: end; color: var(--muted); }
-/* État centré (en-tête et pastille) */
-.ilist .c-state { justify-self: center; text-align: center; }
-.ilist .state-cell { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
-.ilist .state-cell .act { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.ilist .state-cell .act.live { color: var(--accent-300); font-weight: 600; }
-.ilist .grow.head .hsort { display: inline-flex; gap: 6px; align-items: center; }
-.ilist .grow.head .hsep { color: var(--faint); }
-.ilist .c-sync .sync-ago { font-size: 11.5px; font-weight: 400; color: var(--faint); white-space: nowrap; }
-.flags { display: flex; flex-wrap: wrap; gap: 5px; }
-.flag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: var(--radius-pill); font-size: 11.5px; font-weight: 600;
-  white-space: nowrap; background: var(--s3); color: var(--text); }
-.flag.attach { background: var(--s3); color: var(--text); }
-.flag.warn { background: var(--warn-a14); color: var(--warn); }
-.flag.kind { background: var(--s3); color: var(--accent-300); }
+/* Barre d'outils : recherche, filtres en icônes, bascule liste / jaquettes (cibles de 44 px) */
+.lib .toolbar .search { flex: 1 1 260px; max-width: none; }
+.lib .toolbar .search input:not([type=checkbox]) { height: 44px; border-radius: 12px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--divider); }
+.lib .toolbar .dd-btn { height: 44px; gap: 4px; padding: 0 10px 0 12px; border: 0; border-radius: 10px; background: var(--s2); color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--divider); }
+.lib .toolbar .dd-btn:hover { color: var(--text); }
+.lib .toolbar .dd.active .dd-btn { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.lib .toolbar .dd-btn .dd-n { font-size: 12px; font-weight: 700; color: var(--accent-300); }
+.lib .toolbar .filters { gap: 8px; }
+.lib .toolbar .pills.icons { gap: 2px; padding: 3px; border-radius: 10px; background: var(--s2); }
+.lib .toolbar .pills.icons > button { width: 38px; height: 38px; border-radius: 8px; }
+.lib .toolbar .pills.icons > button.on { background: var(--s3); color: var(--text); }
+.list-foot { margin: -8px 0 0; font-size: 13px; color: var(--faint); }
+.list-foot:empty { display: none; }
+
+/* Tableau : Jeu, Taille, Sauvegarde, Installé sur. Cadre arrondi, défilement horizontal dans le cadre */
+.ilist { padding: 0; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--divider); overflow-x: auto; }
+.ilist .grow { grid-template-columns: 24px minmax(240px, 1fr) 92px 100px minmax(130px, 170px) minmax(120px, 190px); gap: 16px; min-width: 760px;
+  padding: 10px 16px 10px 12px; border-radius: 0; border-bottom: 1px solid var(--divider); }
+#rows > .grow:last-child { border-bottom: 0; }
+.ilist .grow.head { padding: 12px 16px 12px 12px; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--faint); }
+.ilist .grow.head .hsort { display: inline-flex; align-items: center; gap: 8px; }
+.ilist .grow.head :is(button.hico, .hlabel) { display: inline-flex; align-items: center; gap: 6px; }
+.ilist .grow.head :is(button.hico, .hlabel) .ico { flex: none; }
+.ilist .grow.head button.hico .arrow { font-size: 11px; }
+.ilist .grow.head > .r { justify-self: end; }
+.ilist .grow.head .c-inst { display: inline-flex; }
+.ilist .grow.item:hover { background: var(--text-a025); }
+.ilist .grow.item.selected, .ilist .grow.item.current { background: var(--accent-a08); box-shadow: inset 3px 0 0 var(--accent); }
+/* Cases à cocher : au survol, au clavier, en mode « Traiter en masse » ou dès qu'une ligne est cochée */
+.ilist .grow > input[type=checkbox] { opacity: 0; transition: opacity var(--dur-fast); }
+.ilist .grow:hover > input[type=checkbox], .ilist .grow > input[type=checkbox]:focus-visible, .ilist .grow > input[type=checkbox]:checked,
+main.images:is(.selecting, .has-selection) .ilist .grow > input[type=checkbox] { opacity: 1; }
+
+.ilist .thumb { width: 36px; height: 47px; border-radius: 8px; font-size: 13px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.ilist .thumb img { object-fit: cover; }
+.iname { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.iname .t { display: flex; flex-direction: column; gap: 3px; min-width: 0; line-height: 1.3; }
+.iname .n { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Ligne 2 : faits courts en icônes, puis les anomalies en badges */
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--faint); }
+.fact { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.fact .ico { width: 13px; height: 13px; flex: none; }
+.fact.mono { font-family: var(--mono); color: var(--muted); }
+.fact.warn { color: var(--warn); }
+.fact.err { color: var(--err); }
+.fact.live { color: var(--accent-300); font-weight: 600; }
+.fact.pad { color: var(--accent2-300); }
+.fact.badge { padding: 1px 8px; border-radius: var(--radius-pill); background: var(--s3); color: var(--text); font-weight: 600; }
+.fact.badge.warn { background: var(--warn-a16); color: var(--warn); }
+.fact.badge.err { background: var(--err-soft); color: var(--err); }
+.fact.badge.accent { background: var(--accent-900); color: var(--accent-300); }
+.fact.badge.violet { background: var(--accent2-900); color: var(--accent2-300); }
+.facts .iconbtn { width: 26px; height: 26px; }
+.ilist .gsize { justify-self: end; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+/* Sauvegarde : coche et taille, dessous la dernière synchro */
+.savecell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.savecell .sv-line { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.savecell .sv-ic { display: inline-flex; background: none; }
+.savecell .sv-ic.t-ok { color: var(--faint); }
+.savecell .sv-ic.t-warn { color: var(--warn); }
+.savecell .sv-ic.t-accent { color: var(--accent-300); }
+.savecell .sv-ic.t-off { color: var(--faint); }
+.savecell.send .sv-ic .ico { transform: rotate(-90deg); }
+.savecell.get .sv-ic .ico { transform: rotate(90deg); }
+.savecell .sv-ago { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--faint); white-space: nowrap; }
+.savecell.conflict .sv-size { color: var(--warn); }
+/* Installé sur : une tuile par client */
+.ilist .grow.item .c-inst { display: flex; flex-wrap: wrap; gap: 6px; }
+.inst-logo { display: inline-grid; place-items: center; width: 34px; height: 26px; border-radius: 8px; background: var(--s2);
+  box-shadow: inset 0 0 0 1px var(--divider); color: var(--muted); }
+.inst-logo .ico { width: 16px; height: 16px; }
 /* Nom + petite pastille du type (dossier de jeu .pc, dossier de travail .wine) */
 .nrow { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .nrow .n { min-width: 0; }
 .dot-ic.kind-dot { width: 18px; height: 18px; }
 .dot-ic.kind-dot .ico { width: 11px; height: 11px; }
-.ilist .gsize { color: var(--text); }
-/* Tailles regroupées : image ou dossier, puis prefix · sauvegardes en petit */
-/* Synchro des sauvegardes : icône et libellé, détail par client en infobulle */
-/* (pas de classe .sync : saves-folders.css, hors couche, l'emporterait sur le masquage des colonnes) */
-.ilist .grow.item .c-sync { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
-.ilist .c-sync .ico { stroke-width: 2.4; }
-.ilist .c-sync.send .ico { transform: rotate(-90deg); }
-.ilist .c-sync.get .ico { transform: rotate(90deg); }
-.ilist .c-sync .sync-lbl { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.ilist .grow.item .c-sync:is(.send, .get) { color: var(--accent-300); }
-.ilist .grow.item .c-sync.conflict { color: var(--warn); }
-.ilist .grow.item .c-sync.ok { color: var(--accent2-400); }
-/* État : « Prêt » discret ; les exceptions se lisent d'un coup d'œil (couleur + libellé court) */
-.ilist .state.ok { color: var(--faint); }
-.ilist .state.warn, .ilist .state.has_old { color: var(--warn); }
-.ilist .state.in_use { color: var(--accent-300); font-weight: 700; }
-.ilist .state.modified { color: var(--accent-300); }
-/* Fiche ouverte : Jeu, Taille, Prefix, État (Manette, Réglages et Sauveg. masquées, l'état reste visible) */
-main.images.with-detail .ilist .grow { grid-template-columns: 28px minmax(180px, 1fr) 70px 90px 70px 140px; }
-/* Barre d'outils de la vue Images : recherche et menus à 36 px, comme la v2 */
+.flags { display: flex; flex-wrap: wrap; gap: 5px; }
+.flag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: var(--radius-pill); font-size: 11.5px; font-weight: 600;
+  white-space: nowrap; background: var(--s3); color: var(--text); }
+.flag.warn { background: var(--warn-a14); color: var(--warn); }
+.state.ok { color: var(--faint); }
+.state.warn, .state.has_old { color: var(--warn); }
+.state.in_use, .state.modified { color: var(--accent-300); }
+/* Fiche ouverte : Jeu, Taille, Sauvegarde (Installé sur passe dans la fiche) */
+main.images.with-detail .ilist .grow { grid-template-columns: 24px minmax(220px, 1fr) 84px minmax(100px, 130px); min-width: 0; }
+main.images.with-detail .ilist :is(.c-inst, .c-prefix) { display: none !important; }
+/* Anciennes cellules (Dossiers garde ses colonnes : voir folders.css) */
+.lib-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.lib-title { display: flex; align-items: baseline; gap: 10px; font-size: 26px; }
+.lib-size { font-size: 15px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
+.todo-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .lib .search input:not([type=checkbox]) { height: 36px; }
 .lib .dd-btn { height: 36px; }
-main.images.with-detail .ilist :is(.c-profile, .c-sync, .c-pad, .c-inst) { display: none; }
-/* Écrans étroits (dans la couche views, après la grille de base de la liste) */
 @media (max-width: 1100px) {
-  .ilist .grow { grid-template-columns: 28px minmax(200px, 1fr) 70px 90px 70px 140px; }
-  .ilist .grow.item .state, .ilist .grow.head .c-state { font-size: 12.5px; gap: 7px; visibility: visible; }
-  .ilist :is(.c-profile, .c-sync, .c-pad, .c-inst) { display: none; }
+  main.images { padding: 20px 16px 130px; }
 }
 @media (max-width: 640px) {
-  .ilist .grow { grid-template-columns: 28px minmax(0, 1fr) 80px 110px; }
-  .ilist :is(.c-prefix, .c-saves) { display: none; }
-  .ilist .grow.item .state, .ilist .grow.head .c-state { visibility: visible; }
+  .ph-title { font-size: 24px; }
+  .todo-chip { padding-right: 12px; }
 }
 
 /* Jaquettes */
@@ -131,3 +175,14 @@ main.images.with-detail .ilist :is(.c-profile, .c-sync, .c-pad, .c-inst) { displ
 .lib-loading { margin: 0; padding: 14px 16px; align-items: center; gap: 14px; }
 .lib-loading .body { gap: 2px; }
 .lib-loading .body span { color: var(--muted); font-size: 12.5px; }
+
+/* Prefix : icône du type et taille, centrés sous l'en-tête */
+.ilist .c-prefix, .ilist .grow.head > .c-prefix { justify-self: center; }
+.ilist .prefix { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+.ilist .prefix .ico { color: var(--faint); }
+.ilist .prefix .psize { font-variant-numeric: tabular-nums; color: var(--text); }
+.ilist .prefix.none .psize { color: var(--muted); }
+@media (max-width: 1100px) {
+  .ilist:not(.svlist) .grow { grid-template-columns: 24px minmax(220px, 1fr) 88px minmax(120px, 160px) minmax(110px, 170px); min-width: 640px; }
+  .ilist:not(.svlist) .grow > .c-prefix { display: none; }
+}

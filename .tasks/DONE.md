@@ -1,5 +1,22 @@
 # Done
 
+## TASK-026: Refonte de l'interface selon les maquettes docs/design/ui-refonte
+**Priority:** P1 | **Tags:** ui
+**Updated:** 2026-12-14 19:56
+
+Reproduire les maquettes validées (`docs/design/ui-refonte/maquette-*.html`, brief `HANDOFF.md`) dans le frontend vanilla existant : barre du haut sans barre latérale, Bibliothèque à 4 colonnes, fiche en panneau à onglets icônes, Réglages de lancement en cartes, Sauvegardes avec bandeau d'état. Icônes et animations existantes conservées, aucun changement backend ni contrat d'API.
+
+### Plan
+
+Fait :
+- Barre du haut : vues en icônes, sélecteur de machine avec pastilles et espace libre, boutons Réglages et Aide (menu engrenage retiré).
+- Bibliothèque : en-tête de page, puces « à traiter » colorées, filtres en icônes et menu « Plus de filtres », tableau cadré en 5 colonnes (jeu + faits, taille, sauvegarde, présente sur), mode « Traiter en masse ».
+- Fiche : pastilles d'état, essai scindé, onglets en icônes, blocs Sauvegarde / Lancement / Image en lignes à icônes.
+- Réglages de lancement : niveau Machine/Plateforme avec étapes, profils en cartes radio, interrupteurs d'add-on, pastille « modifié », barre d'enregistrement collante.
+- Sauvegardes : bandeau d'état, segments Toutes/À synchroniser/Conflits/Archives, colonnes en icônes, fiche par machine avec coche ou croix, actions en icônes.
+- Vérifié : 1110 tests backend, captures 1440/1000/760/500 px comparées aux maquettes.
+
+---
 ## TASK-025: Images : mémoriser le tri choisi entre les connexions
 **Priority:** P2 | **Tags:** interface
 **Updated:** 2026-12-14 18:58

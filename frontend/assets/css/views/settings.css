@@ -2,7 +2,7 @@
 body[data-mode="autonome"] [data-connected] { display: none !important; }
 
 /* ------------------------------------------------------------------ Réglages (page, menu ⚙) */
-#btn-menu.on, #btn-menu.on:hover { background: var(--accent-900); color: var(--accent-300); }
+
 @keyframes pagein { from { opacity: 0; transform: translateY(8px); } }
 main.settings { display: grid; grid-template-columns: 210px minmax(0, 820px); gap: 56px; justify-content: center; align-items: start;
   max-width: 1120px; margin: 0 auto; padding: 32px 24px 160px; animation: pagein var(--dur-med) var(--ease-out) backwards; }

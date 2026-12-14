@@ -1,6 +1,6 @@
 // detail/detail.js — Fiche d'une image : ouverture, en-tête, onglets (aperçu, sauvegardes, lancement, fichiers, journal).
 
-import { paintSaves } from "../actions.js";
+import { paintSaves, paintSyncButtons } from "../actions.js";
 import { api } from "../api.js";
 import { showArt } from "../art.js";
 import { detailPanel, markCurrent as markCurrentRow } from "../collection.js";
@@ -9,16 +9,16 @@ import { loadAutorun, paintAutoSave, saveFolder, syncForm } from "./autorun.js";
 import { loadFiles, renderHistory } from "./files.js";
 import { loadUpdateDefaults } from "./version.js";
 import { placeInd } from "../header.js";
-import { renderInstBox } from "../install.js";
+import { machineIcon, renderInstBox } from "../install.js";
 import { STATES, TYPES, loadLibrary } from "../library.js";
 import { connected, hostOn } from "../mode.js";
-import { gameOfItem, presentIn, sv } from "../saves.js";
+import { lastActivityOf, presentIn, saveCell, sv, syncOfItem } from "../saves.js";
 import { setTasksOpen } from "../tasks.js";
 import { currentFolder, dropFolder } from "../folder-detail.js";
 import { folderOf } from "../pack.js";
 
-// Ligne d'état de l'en-tête : « Prêt » en vert, les exceptions en couleur
-const LINE_STATE = { ok: ["Prêt", "st"], in_use: ["En cours", "st accent"], modified: ["Tâche en file", "st accent"], has_old: ["Ancienne version à supprimer ou restaurer", "st warn"] };
+// Pastille d'état de l'en-tête : « Prêt » en vert, les exceptions en couleur
+const LINE_STATE = { ok: ["Prêt", "ok"], in_use: ["En cours", "accent"], modified: ["Tâche en file", "accent"], has_old: ["Ancienne version à trier", "warn"] };
 
 export const TRIAL_DURS = [[30, "30 s"], [60, "60 s"], [120, "2 min"]];
 
@@ -92,6 +92,7 @@ export function renderDetailHeader() {
   paintOld(i);
   paintApercu();
   paintKind(i);
+  paintSyncButtons();
   if (state.tab === "saves") paintSaves();
 }
 
@@ -109,20 +110,25 @@ function paintKind(i) {
   for (const id of ["a-check", "a-propose"]) $(id).hidden = dossier;
 }
 
-// En-tête : une ligne d'état (Prêt · Prefix · version · taille) au lieu de pastilles
+// En-tête : pastilles d'état et de version, puis taille et dernière partie en icônes
 function paintStatusLine(i) {
-  const [label, cls] = (i.override || []).length && i.state === "ok" ? [isDossier(i) ? "Surcharge à reporter" : "Surcharge à inscrire", "st warn"]
-    : LINE_STATE[i.state] || [STATES[i.state]?.[0] || i.state, "st idle"];
-  const sep = () => el("span", { className: "sep", textContent: "·" });
+  const [label, tone] = (i.override || []).length && i.state === "ok" ? [isDossier(i) ? "Surcharge à reporter" : "Surcharge à inscrire", "warn"]
+    : LINE_STATE[i.state] || [STATES[i.state]?.[0] || i.state, "idle"];
+  const version = i.version ? i.version.replace(/^v/i, "") : "";
   $("d-status").replaceChildren(
-    el("span", { className: cls, textContent: label }), sep(),
-    el("span", { textContent: `Prefix ${TYPES[i.type] || i.type}` }), sep(),
-    el("span", { className: "mono", textContent: i.version ? `v${i.version.replace(/^v/i, "")}` : "sans version" }), sep(),
-    el("span", { textContent: size(i.size) }));
+    el("span", { className: `pill ${tone}` }, el("span", { className: "pdot", ariaHidden: "true" }), el("span", { textContent: label })),
+    el("span", { className: `pill ${version ? "mono" : "warn"}`, title: version ? "Version" : "Version inconnue : la renseigner pour suivre les mises à jour" },
+      icon("tag", "xs"), el("span", { textContent: version || "?" })));
+  const a = lastActivityOf(i);
+  $("d-meta").replaceChildren(
+    el("span", { title: `${isDossier(i) ? "Dossier" : "Image"} : taille` }, icon("drive", "xs"), el("span", { textContent: size(i.size) })),
+    a.t ? el("span", { title: a.title }, icon(a.text.startsWith("en cours") ? "play" : "clock", "xs"), el("span", { textContent: a.text.replace(/^partie /, "") })) : "");
 }
 
 export function paintTrial() {
-  $("d-trial-dur").textContent = (TRIAL_DURS.find(([s]) => s === trialPrefs.seconds) || TRIAL_DURS[1])[1];
+  const dur = (TRIAL_DURS.find(([s]) => s === trialPrefs.seconds) || TRIAL_DURS[1])[1];
+  $("d-trial-dur").textContent = dur;
+  $("d-trial").setAttribute("aria-label", `Lancer un essai de ${dur}`);
   // Essai sans client d'essai : grisé, la raison en infobulle
   const reason = hostOn() ? "" : "Aucun client d'essai : choisir un client (menu d'un client, « Utiliser pour les essais »)";
   setUnavailable($("d-trial"), reason);
@@ -147,71 +153,79 @@ function paintOld(i) {
   }
 }
 
-// Aperçu : trois cartes (Sauvegardes, Lancement, Image). Un champ vide est masqué et listé en note.
+// Aperçu : un bandeau Sauvegarde, puis les blocs Lancement et Image en lignes « icône + valeur » (le libellé
+// en infobulle et pour les lecteurs d'écran). Un champ vide est masqué et listé en note.
 function paintApercu() {
   const i = state.current, hiddenFields = [];
   const link = (text, action) => { const b = el("button", { type: "button", className: "linklike", textContent: text }); b.onclick = action; return b; };
-  const row = (label, value, { mono = false, action = null } = {}) => {
+  const row = (iconName, label, value, { mono = false, muted = false, action = null } = {}) => {
     const v = value instanceof Node ? value : document.createTextNode(String(value));
-    return el("div", { className: "frow" }, el("span", { className: "k", textContent: label }),
-      el("span", { className: mono ? "v mono" : "v" }, v), action || el("span"));
+    return el("div", { className: "irow" }, el("span", { className: "k", title: label, role: "img", ariaLabel: label }, icon(iconName)),
+      el("span", { className: `v${mono ? " mono" : ""}${muted ? " muted" : ""}` }, v), action || "");
   };
   const used = i.proton || i.wine;
   const exe = i.cmd ? [(i.dir || "").replace(/[\\/]+$/, ""), i.cmd].filter(Boolean).join("\\") : "";
   const gfx = [i.dxvk && "DXVK", i.vkd3d && "VKD3D"].filter(Boolean);
-  const gfxNode = gfx.length ? el("span", {}, ...gfx.map((t) => el("span", { className: "chip plain t-accent", textContent: t }))) : null;
-  const runner = i.runner === "default" ? "Aucun (choisi par le lanceur)"
-    : i.runner_joined ? `Intégré${used ? ` (${used})` : ""}` : `Custom${used || i.runner_path ? ` (${used || i.runner_path})` : ""}`;
-  // L'icône dit la manette : le nom va dans l'infobulle et l'aria-label
+  const gfxNode = gfx.length ? el("span", { className: "chips" }, ...gfx.map((t) => el("span", { className: "chip plain t-accent", textContent: t }))) : null;
+  const runner = i.runner === "default" ? "auto (choisi par le lanceur)"
+    : i.runner_joined ? `intégré${used ? ` (${used})` : ""}` : `custom${used || i.runner_path ? ` (${used || i.runner_path})` : ""}`;
   const padName = i.hidraw ? "DualSense" : "Xbox";
-  const pad = el("span", { className: "pad-ic", role: "img", title: `Manette : ${padName}`, ariaLabel: `Manette : ${padName}` },
-    icon(i.hidraw ? "dualsense" : "xbox"));
+  const pad = el("span", { className: "pad-ic" }, icon(i.hidraw ? "dualsense" : "xbox"), el("span", { textContent: padName }));
   const override = i.override || [];
-  const g = connected() ? sv.games.find((x) => x.game === gameOfItem(i)) : null;
-  const sync = g ? syncLine(g) : null;
+  const dossier = isDossier(i);
 
-  const saveRows = [];
-  if (i.saves_present) saveRows.push(row("Taille", size(i.saves_size)));
-  if (sync) saveRows.push(row("Synchro", sync));
-  if (!saveRows.length) saveRows.push(row("Taille", "aucune"));
+  // Bandeau Sauvegarde : état, taille, dernière synchro, machines qui ont une copie ; un clic ouvre l'onglet
+  const r = connected() ? syncOfItem(i) : null;
+  const band = el("button", { type: "button", className: `saveband ${r ? r.sync.kind : "none"}`, title: "Sauvegardes : ouvrir l'onglet" },
+    ...(r || i.saves_present ? [saveCell(i)] : [el("span", { className: "muted", textContent: "Pas encore de sauvegarde : jeu jamais lancé ici" })]),
+    r ? el("span", { className: "band-cli" }, ...presentIn(r.g).map((m) => el("span", { className: "inst-logo", title: m.name, role: "img", ariaLabel: m.name },
+      icon(machineIcon(m.id), "sm")))) : "");
+  band.onclick = () => showTab("saves");
 
   const launchRows = [];
-  if (exe) launchRows.push(row("Exécutable", exe, { mono: true })); else hiddenFields.push("Exécutable");
-  launchRows.push(row("Prefix", cap(TYPES[i.type] || i.type)));
-  launchRows.push(row("Runner", runner));
-  if (gfxNode) launchRows.push(row("Graphismes", gfxNode)); else hiddenFields.push("Graphismes");
-  launchRows.push(row("Manettes", pad));
-  if ((i.extras || []).length) launchRows.push(row("Extras", i.extras.join(", ")));
+  if (exe) launchRows.push(row("terminal", "Exécutable", exe, { mono: true })); else hiddenFields.push("Exécutable");
+  launchRows.push(row(i.type === "wine_proton" ? "atom" : i.type === "game_only" ? "app" : "windows", "Prefix", cap(TYPES[i.type] || i.type)));
+  launchRows.push(row("cpu", "Runner", runner, { muted: i.runner === "default" }));
+  if (gfxNode) launchRows.push(row("monitor", "Graphismes", gfxNode)); else hiddenFields.push("Graphismes");
+  launchRows.push(row("gamepad", "Manette", pad));
+  if ((i.extras || []).length) launchRows.push(row("sparkles", "Extras", i.extras.join(", ")));
   else hiddenFields.push("Extras");
-  if (i.attach) launchRows.push(row("Commande pendant le jeu", i.attach, { mono: true }));
+  if (i.attach) launchRows.push(row("link", "Commande pendant le jeu", i.attach, { mono: true }));
   else hiddenFields.push("Commande pendant le jeu");
-  if (override.length) launchRows.push(row("Surcharge", `${override.join(", ")} (à ${isDossier(i) ? "reporter" : "inscrire"})`, { action: link("Lancement", () => showTab("autorun")) }));
+  if (override.length) launchRows.push(row("filepen", "Surcharge", `${override.join(", ")} (à ${dossier ? "reporter" : "inscrire"})`));
   // Plusieurs surcharges voisines possibles (image renommée) : aucune n'est prise, le scan dit lesquelles
-  else if (i.override_note) launchRows.push(row("Surcharge", el("span", { className: "muted", textContent: i.override_note })));
-  else if (!isDossier(i)) hiddenFields.push("Surcharge");
+  else if (i.override_note) launchRows.push(row("filepen", "Surcharge", el("span", { className: "muted", textContent: i.override_note })));
+  else if (!dossier) hiddenFields.push("Surcharge");
 
-  const versionText = i.version ? i.version.replace(/^v/i, "") : "sans version";
-  const dossier = isDossier(i);
+  const versionText = i.version ? i.version.replace(/^v/i, "") : "?";
   const imageRows = [
-    row("Emplacement", i.path, { mono: true }),
-    row("Version", versionText, { mono: true, action: dossier ? null : link("Mettre à jour", () => showTab("version")) }),
-    row("Modifiée", when(i.mtime)),
+    row(dossier ? "folder" : "file", "Emplacement", i.path, { mono: true }),
+    row("tag", "Version", el("span", { className: i.version ? "" : "warn", textContent: versionText }), { mono: true,
+      action: dossier ? null : iconLink("upload", "Mettre à jour : appliquer un nouveau build ou un patch", () => showTab("version")) }),
+    row("clock", "Modifiée", when(i.mtime)),
   ];
 
-  const card = (title, linkText, action, rows) => el("div", {},
-    el("div", { className: "dsec-row" }, el("p", { className: "dsec", textContent: title }), linkText ? link(linkText, action) : null),
-    el("div", { className: "dcard" }, ...rows));
-  // « Installé sur » (mode connecté) fait partie de la carte Image. Le nœud est pris avant
-  // replaceChildren : la carte précédente le contient et le retire (sinon il serait introuvable)
+  const block = (iconName, title, extra, rows) => el("section", { className: "iblock" },
+    el("div", { className: "iblock-head" }, el("h3", { title, role: "img", ariaLabel: title }, icon(iconName, "sm")), extra || ""), ...rows);
+  // « Installé sur » (mode connecté) fait partie du bloc Image. Le nœud est pris avant replaceChildren :
+  // le bloc précédent le contient et le retire (sinon il serait introuvable)
   const inst = $("d-inst");
   $("d-apercu").replaceChildren(
-    card("Sauvegardes", "Gérer", () => showTab("saves"), saveRows),
-    card("Lancement", "Détails", () => showTab("autorun"), launchRows),
-    card(dossier ? "Dossier" : "Image", null, null, imageRows));
-  $("d-apercu").querySelectorAll(".dcard")[2].append(inst);
+    el("section", { className: "iblock" }, el("div", { className: "iblock-head" }, el("h3", { title: "Sauvegarde", role: "img", ariaLabel: "Sauvegarde" }, icon("save", "sm"))), band),
+    block("terminal", "Lancement", iconLink("filepen", "Modifier le lancement", () => { showTab("autorun"); setAutorunEdit(true); }), launchRows),
+    block(dossier ? "folder" : "package", dossier ? "Dossier" : "Image", null, imageRows));
+  $("d-apercu").lastChild.append(inst);
   $("d-apercu-note").hidden = !hiddenFields.length;
   $("d-apercu-note").replaceChildren(icon("info"), document.createTextNode(`Champs vides masqués : ${hiddenFields.join(", ")}.`));
 }
+
+// Petit bouton icône d'un bloc de l'aperçu (Modifier le lancement, Mettre à jour)
+function iconLink(iconName, label, action) {
+  const b = el("button", { type: "button", className: "iconbtn bare sm", title: label, ariaLabel: label }, icon(iconName, "sm"));
+  b.onclick = action;
+  return b;
+}
+
 
 // Synchro d'un jeu entre clients (mode connecté) : partagé si présent sur plusieurs clients
 export function syncLine(g) {

@@ -19,11 +19,20 @@ export const countLabel = (visible, total, unit = null) => unit && visible === t
 export const PREFIX_SIZE_TIP = "Taille du prefix du jeu (saves/<jeu>) : sauvegardes, Windows de Proton, fichiers temporaires et caches compris. Sauvegardes seules : fiche du jeu ou onglet Sauvegardes.";
 export const prefixSizeTitle = (i, size) => `Prefix : ${size(i.prefix_size)} · sauvegardes seules : ${size(i.saves_size)}`;
 
+// En-tête non triable : icône et nom
+export const headLabel = (iconName, label, cls = "", title = "") =>
+  el("span", { className: `${cls} hlabel`.trim(), title: title || label }, icon(iconName, "sm"), el("span", { textContent: label }));
+
 export function sortHeader(sort, onSort) {
-  return (key, label, cls = "", { first = 1, title = "" } = {}) => {
+  return (key, label, cls = "", { first = 1, title = "", ico = "", bare = false } = {}) => {
     const arrow = sort.key === key ? (sort.dir > 0 ? " ↑" : " ↓") : "";
-    const b = el("button", { type: "button", className: cls, textContent: label + arrow });
-    if (title) b.title = title;
+    // `ico` : icône devant le nom ; `bare` : icône seule, le nom dans l'infobulle et pour les lecteurs d'écran
+    const b = ico ? el("button", { type: "button", className: `${cls} hico`.trim() }, icon(ico, "sm"),
+      bare ? null : el("span", { textContent: label }), arrow ? el("span", { className: "arrow", textContent: arrow.trim() }) : null)
+      : el("button", { type: "button", className: cls, textContent: label + arrow });
+    if (ico && bare) b.setAttribute("aria-label", `Trier par ${label.toLowerCase()}${arrow ? (sort.dir > 0 ? ", croissant" : ", décroissant") : ""}`);
+    if (sort.key === key) b.setAttribute("aria-sort", sort.dir > 0 ? "ascending" : "descending");
+    if (title || bare) b.title = title || label;
     b.onclick = () => onSort({ key, dir: sort.key === key ? -sort.dir : first });
     return b;
   };
@@ -86,9 +95,10 @@ export function markCurrent(selector, id) {
 }
 
 // Pastille « À traiter » : nombre, libellé, icône ; un clic la bascule
-export function todoChip(n, label, iconName, tone, on, onClick) {
+export function todoChip(n, label, iconName, tone, on, onClick, tip = "") {
   const chip = el("button", { type: "button", className: `todo-chip ${tone}${on ? " on" : ""}` },
-    icon(iconName, "sm"), el("b", { textContent: n }), el("span", { textContent: label }));
+    el("span", { className: "tc-ic" }, icon(iconName, "sm")), el("b", { textContent: n }), el("span", { textContent: label }));
+  chip.title = `${label} : ${tip ? `${tip} ` : ""}${on ? "Un clic retire le filtre." : "Un clic filtre la liste."}`;
   chip.setAttribute("aria-pressed", String(on));
   chip.onclick = onClick;
   return chip;

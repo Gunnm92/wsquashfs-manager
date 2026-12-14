@@ -56,37 +56,67 @@ export function openMenuNode(wrap, nodes, trigger = wrap.querySelector("[aria-ha
   menus.open.querySelector("button:not([disabled])")?.focus({ preventScroll: true });
 }
 
+// Choix d'un menu de filtre : pastille d'icône, libellé, nombre de jeux, coche sur le choix actif
+function filterItem(value, onChoose) {
+  return (v, iconName, tone, text, n) => {
+    const b = el("button", { type: "button", className: v === value ? "on" : "" },
+      iconName ? el("span", { className: `dot-ic ${tone}` }, icon(iconName)) : el("span", { className: "dot-ic t-off" }),
+      el("span", { textContent: text }), el("span", { className: "n", textContent: n ?? "" }),
+      v === value ? icon("check", "sm") : el("span", { className: "nocheck" }));
+    b.onclick = () => { closeMenu(); onChoose(v); };
+    return b;
+  };
+}
+
+// Ouvre la liste d'un filtre sous son bouton (un second clic la referme), décalée pour rester à l'écran
+function openFilterMenu(wrap, button, nodes) {
+  const wasOpen = menus.open?.parentElement === wrap;
+  closeMenu();
+  if (wasOpen) return;
+  menus.open = el("div", { className: "dd-menu", role: "listbox" }, ...nodes);
+  wrap.append(menus.open);
+  markOpen(menus.open, button);
+  // Menu plus large que l'espace à droite (téléphone, dernier filtre) : décalé pour rester à l'écran
+  const wrapLeft = wrap.getBoundingClientRect().left;
+  menus.open.style.left = `${Math.max(8 - wrapLeft, Math.min(0, innerWidth - 8 - wrapLeft - menus.open.offsetWidth))}px`;
+  menus.open.querySelector("button.on, button")?.focus();
+}
+
 // Filtre en liste déroulante (Images, Sauvegardes) : le bouton affiche le choix actif (« Prefix : Wine »
 // devient « Wine », bordure accent) ; le menu liste « tous » puis chaque choix avec son nombre de jeux.
 // options : [valeur, icône ou null, ton, libellé, nombre] ; onChoose(valeur), "" pour tous.
-export function filterDropdown({ label, all, total, options, value, onChoose }) {
+// `glyph` : sans choix actif, le bouton n'est qu'une icône et un chevron (le nom en infobulle).
+export function filterDropdown({ label, glyph = "", all, total, options, value, onChoose }) {
   const current = options.find(([v]) => v === value);
-  const button = el("button", { type: "button", className: "dd-btn", title: label },
+  const button = el("button", { type: "button", className: `dd-btn${glyph && !current ? " ico-only" : ""}`, title: current ? `${label} : ${current[3]}` : label },
     current?.[1] ? el("span", { className: `dot-ic ${current[2]}` }, icon(current[1])) : null,
-    el("span", { textContent: current ? current[3] : label }), icon("chevd", "xs"));
+    current ? el("span", { textContent: current[3] }) : glyph ? icon(glyph) : el("span", { textContent: label }), icon("chevd", "xs"));
+  if (glyph) button.setAttribute("aria-label", current ? `Filtrer par ${label.toLowerCase()} : ${current[3]}` : `Filtrer par ${label.toLowerCase()}`);
   button.setAttribute("aria-haspopup", "listbox");
   button.setAttribute("aria-expanded", "false");
   const wrap = el("div", { className: `dd${current ? " active" : ""}` }, button);
   button.onclick = () => {
-    const wasOpen = menus.open?.parentElement === wrap;
-    closeMenu();
-    if (wasOpen) return;
-    const item = (v, iconName, tone, text, n) => {
-      const b = el("button", { type: "button", className: v === value ? "on" : "" },
-        iconName ? el("span", { className: `dot-ic ${tone}` }, icon(iconName)) : el("span", { className: "dot-ic t-off" }),
-        el("span", { textContent: text }), el("span", { className: "n", textContent: n ?? "" }),
-        v === value ? icon("check", "sm") : el("span", { className: "nocheck" }));
-      b.onclick = () => { closeMenu(); onChoose(v); };
-      return b;
-    };
-    menus.open = el("div", { className: "dd-menu", role: "listbox" }, item("", null, "", all, total), ...options.map((o) => item(...o)));
-    wrap.append(menus.open);
-    markOpen(menus.open, button);
-    // Menu plus large que l'espace à droite (téléphone, dernier filtre) : décalé pour rester à l'écran
-    const wrapLeft = wrap.getBoundingClientRect().left;
-    menus.open.style.left = `${Math.max(8 - wrapLeft, Math.min(0, innerWidth - 8 - wrapLeft - menus.open.offsetWidth))}px`;
-    menus.open.querySelector("button.on, button")?.focus();
+    const item = filterItem(value, onChoose);
+    openFilterMenu(wrap, button, [item("", null, "", all, total), ...options.map((o) => item(...o))]);
   };
+  return wrap;
+}
+
+// Plusieurs filtres dans un seul menu, en sections (« Plus de filtres ») : chaque groupe a la forme d'un
+// filterDropdown ({ label, all, total, options, value, onChoose }). Le bouton compte les filtres actifs.
+export function filterGroupDropdown({ label, glyph, groups }) {
+  const active = groups.filter((g) => g.value);
+  const button = el("button", { type: "button", className: `dd-btn${active.length ? "" : " ico-only"}`,
+    title: active.length ? `${label} : ${active.map((g) => g.options.find(([v]) => v === g.value)?.[3]).join(", ")}` : label },
+    icon(glyph), active.length ? el("span", { className: "dd-n", textContent: active.length }) : null, icon("chevd", "xs"));
+  button.setAttribute("aria-label", active.length ? `${label} (${active.length} actif${active.length > 1 ? "s" : ""})` : label);
+  button.setAttribute("aria-haspopup", "listbox");
+  button.setAttribute("aria-expanded", "false");
+  const wrap = el("div", { className: `dd${active.length ? " active" : ""}` }, button);
+  button.onclick = () => openFilterMenu(wrap, button, groups.flatMap((g) => {
+    const item = filterItem(g.value, g.onChoose);
+    return [el("div", { className: "dd-sub", textContent: g.label }), item("", null, "", g.all, g.total), ...g.options.map((o) => item(...o))];
+  }));
   return wrap;
 }
 

@@ -20,6 +20,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-026 — 2026-12-14
+**What:** Refonte de l'interface d'après les maquettes docs/design/ui-refonte : barre du haut, Bibliothèque, fiche, Réglages de lancement, Sauvegardes (JS et CSS vanilla, sans changement d'API).
+**Decisions:** Icônes animées existantes gardées (pas Lucide) ; états normaux masqués, seules les anomalies en badge ; menu engrenage remplacé par les boutons Réglages et Aide.
+**Outcome:** 1110 tests passent ; vérifié par captures en mode connecté simulé ; panneau d'un dossier .pc non vu (pas de dossier dans les données de test).
+
+---
+
 ## TASK-025 — 2026-12-14
 **What:** Le tri de la page Images (ex. Activité) est mémorisé dans le navigateur et retrouvé à la connexion suivante.
 **Decisions:** Même mécanisme que la page Sauvegardes (localStorage, clé `wsfs-sort`) ; valeur inconnue → tri par nom.

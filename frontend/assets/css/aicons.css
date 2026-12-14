@@ -32,19 +32,19 @@
 :is(button, a, [role^="menuitem"], .mcard, .dd-btn, .dot-ic, .st-pad):is(:hover, :focus-visible),
 .seg > button.on, [aria-checked="true"], [aria-expanded="true"], .is-busy {
   & .aico-set { color: var(--accent); }
-  & :is(.aico-tasks, .aico-shield) { color: var(--ok); }
+  & :is(.aico-tasks, .aico-shield) { color: var(--accent); }
   & .aico-trash { color: var(--err); }
 }
-/* Fin d'une tâche : la coche des Tâches se redessine en vert */
-.just-done .aico-tasks { color: var(--ok); }
+/* Fin d'une tâche : la coche des Tâches se redessine en bleu */
+.just-done .aico-tasks { color: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
   .just-done .aico-tasks [pathLength] { stroke-dasharray: 1; animation: aico-trace .6s var(--ease-out); }
 }
 /* Logos de marque en couleur au repos, sans teinte au survol : Tux porte les siennes, Windows en bleu.
    Steam et SteamOS gardent les couleurs de leur logo officiel. */
 .aico-windows, :is(button, a, [role^="menuitem"], .mcard, .dd-btn, .dot-ic, .st-pad):is(:hover, :focus-visible) .aico-windows { color: #3a96dd; }
-/* Client en jeu : son icône passe au vert, à côté du point qui pulse */
-#client-seg button:has(.dot.playing) .aico { color: var(--ok); }
+/* Client en jeu : son icône passe en bleu, à côté du point qui pulse */
+#client-seg button:has(.dot.playing) .aico { color: var(--accent); }
 
 /* ── Travail : boucle tant que l'action dure (withBusy pose .is-busy et la variante en boucle) ── */
 @media (prefers-reduced-motion: no-preference) {

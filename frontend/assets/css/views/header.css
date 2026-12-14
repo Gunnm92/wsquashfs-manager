@@ -1,41 +1,67 @@
 /* ------------------------------------------------------------------ en-tête */
-header.top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 14px; padding: 12px 24px;
-  background: var(--bg-a82); backdrop-filter: blur(14px); border-bottom: 1px solid var(--divider); }
+/* Une seule barre, collante, sur toute la largeur : logo et vues à gauche ; machine affichée, espace libre,
+   puis Tâches, Réglages et Aide à droite (maquette de refonte, docs/design/ui-refonte) */
+header.top { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 10px 32px;
+  background: rgba(18, 20, 25, .92); backdrop-filter: blur(14px); border-bottom: 1px solid var(--divider); }
 .brand { display: flex; align-items: center; gap: 10px; flex: none; }
-.brand .logo { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; }
+.brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accent-600); color: #fff; display: grid; place-items: center; }
 .brand .logo .ico { width: 18px; height: 18px; }
-.brand .name { font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
+.brand .name { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
 .vsep { width: 1px; height: 24px; flex: none; background: var(--line2); }
-nav.views { flex: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-nav.views > button { padding: 7px 14px; font-size: 13.5px; }
-/* Onglets en icônes seules : plus grandes, les compteurs restent à côté */
-nav.views > button.ico-only { padding: 6px 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-nav.views > button.ico-only .aico { width: 26px; height: 26px; flex: none; }
-.count { font-size: 11px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--text-a10); font-variant-numeric: tabular-nums; }
+/* Vues : icônes seules avec compteur ; la vue ouverte sur fond plus clair (l'indicateur glisse de l'une à l'autre) */
+nav.views { flex: none; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; padding: 0; background: transparent; box-shadow: none; }
+nav.views > .ind { top: 0; bottom: 0; height: auto; border-radius: 12px; background: var(--s3); box-shadow: none; }
+nav.views > button.ico-only { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 52px;
+  padding: 0 12px; border-radius: 12px; color: var(--muted); font-size: 14px; font-weight: 600; }
+nav.views > button.ico-only.on { color: var(--text); }
+nav.views > button.ico-only .aico { width: 22px; height: 22px; flex: none; }
+.count { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--s3); color: var(--muted);
+  font-variant-numeric: tabular-nums; }
+nav.views > button.on > .count { background: var(--s2); }
 .count:empty { display: none; }
-#count-saves { background: var(--warn-a16); color: var(--warn); }
-nav.views > button > .count { margin-left: 2px; }
-#status { font-size: 12.5px; color: var(--muted); }
+#status { font-size: 12.5px; color: var(--err); }
+#status:empty { display: none; }
 
-/* Sélecteur de client */
-.clients { display: flex; align-items: center; gap: 12px; min-width: 0; flex: none; }
-.clients .seg > button { padding: 5px 14px; font-size: 13px; }
-.clients .seg > button:not(.on) { font-weight: 600; }
+/* Machine affichée : icône du client, pastille d'état (verte en ligne, grise hors ligne) et nom ; « Tous » en grille */
+.clients { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.clients-ico { display: inline-flex; color: var(--faint); }
+.clients .seg { gap: 2px; padding: 3px; border-radius: 11px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--divider); }
+.clients .seg > .ind { top: 3px; bottom: 3px; height: auto; border-radius: 8px; background: var(--s3); box-shadow: none; }
+.clients .seg > button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 11px 0 8px; border-radius: 8px;
+  font-size: 13.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.clients .seg > button.on { color: var(--text); font-weight: 600; }
+.clients .seg > button.off:not(.on) { color: var(--faint); }
+.clients .seg > button.all { min-width: 38px; padding: 0; justify-content: center; }
+.cli-ico { position: relative; display: inline-grid; place-items: center; width: 26px; height: 16px; flex: none; }
+.cli-ico > .ico { width: 16px; height: 16px; }
+.clients .seg > button.off .cli-ico > .ico { opacity: .45; }
+.cli-ico > .dot { position: absolute; right: 0; bottom: -1px; width: 6px; height: 6px; background: #4a505c; box-shadow: 0 0 0 2px var(--s2); }
+.cli-ico > .dot.ok { background: var(--accent-400); }
 .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--faint); }
-.dot.ok { background: var(--ok); }
-.client-info { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.dot.ok { background: var(--accent-400); }
+.client-info { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--faint); white-space: nowrap; }
+.client-info:empty { display: none; }
+.client-info.live { color: var(--accent-300); font-weight: 600; }
 .client-info.fade { animation: fadein var(--dur-med) var(--ease-out); }
 /* Dossiers : pas de client à choisir (le manager). Le sélecteur garde sa place : pas de saut de mise en page */
 body[data-view="folders"] #client-seg, body[data-view="folders"] #client-info { visibility: hidden; }
 
+/* Outils à droite, séparés par un filet : Tâches, Réglages, Aide */
+.top-tools { display: flex; align-items: center; gap: 2px; padding-left: 8px; border-left: 1px solid var(--divider); }
+.topbtn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: transparent;
+  color: var(--muted); transition: background var(--dur-base), color var(--dur-base); }
+.topbtn:hover, .topbtn:focus-visible { background: var(--surface); color: var(--text); }
+.topbtn.on { background: var(--s3); color: var(--text); }
+.topbtn .ico, .topbtn .aico { width: 20px; height: 20px; }
+
 /* Tâches : pastille de l'en-tête et panneau en menu déroulant */
 .tasks-wrap { position: relative; flex: none; }
-.taskpill { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 11px; border: 0; border-radius: var(--radius-pill);
+.taskpill { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 40px; height: 40px; padding: 0 10px; border: 0; border-radius: 10px;
   background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap;
   transition: background var(--dur-base), color var(--dur-base); }
 .taskpill:hover, .taskpill[aria-expanded=true] { background: var(--surface); color: var(--text); }
 .taskpill .spinner { display: none; width: 14px; height: 14px; border-width: 2.5px; }
-.taskpill .idle { width: 16px; height: 16px; }
+.taskpill .idle { width: 20px; height: 20px; }
 .taskpill .lbl:empty { display: none; }
 .taskpill .fail { padding: 0 2px; }
 .taskpill.busy { color: var(--accent-300); }
@@ -50,12 +76,8 @@ body[data-view="folders"] #client-seg, body[data-view="folders"] #client-info { 
 #tasks-panel .head strong { font-size: 17px; }
 #tasks-panel .head .muted { flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Menu ⚙ : Réglages, Actualiser, Aide */
+/* Menus déroulants (composant .menu / .menu-item, aussi utilisé par les menus d'action) */
 .menu-wrap { position: relative; flex: none; }
-#btn-menu[aria-expanded=true] { background: var(--s3); color: var(--text); }
-#btn-menu svg { transition: transform var(--dur-slow) var(--ease-out); }
-#btn-menu:hover svg { transform: rotate(30deg); }
-#btn-menu.spin .ico { animation: spin .9s linear infinite; }
 .menu { position: absolute; right: 0; top: calc(100% + 10px); z-index: 40; width: 250px; padding: 6px; display: flex; flex-direction: column;
   border-radius: var(--radius-md); background: var(--s3); box-shadow: var(--shadow-lg); transform-origin: top right; animation: menupop var(--dur-med) var(--ease-out); }
 .menu-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: var(--radius-sm); background: transparent;
@@ -74,7 +96,6 @@ body[data-view="folders"] #client-seg, body[data-view="folders"] #client-info { 
 .menu .menu-item[aria-checked="true"] { color: var(--accent-300); }
 .menu .menu-item .nocheck { width: 14px; flex: none; }
 .menu .dd-sub { padding: 10px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-#btn-refresh .ico { transition: transform var(--dur-slow) var(--ease-spring); }
 
 @keyframes menupop { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
 @keyframes fadein { from { opacity: 0; transform: translateY(3px); } }
@@ -85,8 +106,8 @@ body[data-view="folders"] #client-seg, body[data-view="folders"] #client-info { 
 .clients .seg > button .cplay { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
   background: var(--accent-900); color: var(--accent-300); margin-left: -2px; }
 .clients .seg > button .cplay .ico { width: 9px; height: 9px; }
-.clients .dot.playing { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-a25); }
+.clients .dot.playing, .cli-ico > .dot.playing { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-a25); }
 @media (prefers-reduced-motion: no-preference) {
-  .clients .dot.playing { animation: client-playing 1.6s var(--ease-out) infinite; }
+  .clients .dot.playing, .cli-ico > .dot.playing { animation: client-playing 1.6s var(--ease-out) infinite; }
 }
 @keyframes client-playing { 0%, 100% { box-shadow: 0 0 0 2px var(--accent-a35); } 50% { box-shadow: 0 0 0 5px var(--accent-a0); } }

@@ -58,6 +58,7 @@
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></symbol>
 <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"></rect><path d="M8 21h8M12 17v4"></path></symbol>
 <symbol id="i-tasks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"></path><path d="m3 7 2 2 4-4"></path><path d="M13 6h8M13 12h8M13 18h8"></path></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M10 20a1 1 0 0 0 .55.9l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .52-1.34L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.74 1.67l7.22 7.99A2 2 0 0 1 10 14z"></path></symbol>
 <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1.5"></rect><rect width="7" height="7" x="14" y="3" rx="1.5"></rect><rect width="7" height="7" x="14" y="14" rx="1.5"></rect><rect width="7" height="7" x="3" y="14" rx="1.5"></rect></symbol>
 <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13"></path></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></symbol>
@@ -89,35 +90,31 @@
   </div>
   <nav class="views seg" id="views" aria-label="Sections">
     <span class="ind" aria-hidden="true"></span>
-    <button data-view="images" class="ico-only" title="Images" aria-label="Images"><span data-aico="cartridge" data-cls="lg"></span><span class="count" id="count-images"></span></button>
-    <button data-view="config" class="ico-only" title="Configuration : réglages communs des machines et plateformes" aria-label="Configuration"><span data-aico="display" data-cls="lg"></span></button>
+    <button data-view="images" class="ico-only" title="Bibliothèque" aria-label="Bibliothèque"><span data-aico="cartridge" data-cls="lg"></span><span class="count" id="count-images"></span></button>
+    <button data-view="config" class="ico-only" title="Réglages de lancement : réglages communs des machines et plateformes" aria-label="Réglages de lancement"><span data-aico="display" data-cls="lg"></span></button>
     <button data-view="saves" data-connected class="ico-only" title="Sauvegardes : copies manuelles, restaurations, suppressions, conflits, Switch et dossiers déclarés" aria-label="Sauvegardes"><span data-aico="save" data-cls="lg"></span><span class="count" id="count-saves"></span></button>
   </nav>
-  <span class="vsep" aria-hidden="true"></span>
-  <div class="clients" id="clients" hidden>
-    <div class="seg" id="client-seg" role="radiogroup" aria-label="Client affiché"></div>
-    <span class="client-info" id="client-info"></span>
-  </div>
   <span id="status"></span>
   <span class="spacer"></span>
-  <div class="tasks-wrap">
-    <button class="taskpill" id="btn-tasks" title="File de tâches" aria-expanded="false" aria-controls="tasks-panel">
-      <span class="spinner"></span><span data-aico="tasks" data-cls="idle"></span><span class="lbl" id="tasks-label"></span><span class="fail" id="tasks-fail" hidden></span>
-    </button>
-    <section id="tasks-panel" hidden>
-      <div class="head"><strong>Tâches</strong><span class="muted" id="tasks-summary"></span>
-        <button class="btn bare sm" id="tasks-clear" title="Retire les tâches terminées de la liste (le journal de chaque image est conservé)"><svg class="ico sm"><use href="#i-trash"/></svg>Effacer les terminées</button>
-        <button class="iconbtn bare sm" id="tasks-close" title="Fermer" aria-label="Fermer"><svg class="ico sm"><use href="#i-x"/></svg></button></div>
-      <div class="tasks-list" id="tasks-list"></div>
-    </section>
+  <div class="clients" id="clients" hidden>
+    <span class="clients-ico" title="Machine affichée" aria-hidden="true"><svg class="ico"><use href="#i-monitor"/></svg></span>
+    <div class="seg" id="client-seg" role="radiogroup" aria-label="Machine affichée"></div>
+    <span class="client-info" id="client-info"></span>
   </div>
-  <div class="menu-wrap">
-    <button class="iconbtn bare lg" id="btn-menu" title="Menu : réglages, actualiser, aide" aria-label="Menu : réglages, actualiser, aide" aria-haspopup="menu" aria-expanded="false" aria-controls="top-menu"><span data-aico="settings" data-cls="lg"></span></button>
-    <div class="menu" id="top-menu" role="menu" hidden>
-      <button role="menuitem" class="menu-item" id="btn-config" title="Réglages : mode, systèmes, tâches de nuit, lanceur, illustrations"><span data-aico="settings"></span>Réglages</button>
-      <button role="menuitem" class="menu-item" id="btn-refresh" title="Actualiser : relit les images ajoutées ou modifiées (les autres viennent du cache)"><svg class="ico"><use href="#i-refresh"/></svg><span>Actualiser</span><span class="ago" id="refresh-ago"></span></button>
-      <button role="menuitem" class="menu-item" id="menu-help" title="Aide : images, autorun.cmd, lanceur"><svg class="ico"><use href="#i-book"/></svg>Aide</button>
+  <div class="top-tools">
+    <div class="tasks-wrap">
+      <button class="taskpill" id="btn-tasks" title="File de tâches" aria-label="File de tâches" aria-expanded="false" aria-controls="tasks-panel">
+        <span class="spinner"></span><span data-aico="tasks" data-cls="idle"></span><span class="lbl" id="tasks-label"></span><span class="fail" id="tasks-fail" hidden></span>
+      </button>
+      <section id="tasks-panel" hidden>
+        <div class="head"><strong>Tâches</strong><span class="muted" id="tasks-summary"></span>
+          <button class="btn bare sm" id="tasks-clear" title="Retire les tâches terminées de la liste (le journal de chaque image est conservé)"><svg class="ico sm"><use href="#i-trash"/></svg>Effacer les terminées</button>
+          <button class="iconbtn bare sm" id="tasks-close" title="Fermer" aria-label="Fermer"><svg class="ico sm"><use href="#i-x"/></svg></button></div>
+        <div class="tasks-list" id="tasks-list"></div>
+      </section>
     </div>
+    <button type="button" class="topbtn" id="btn-config" title="Réglages de l'application : mode, systèmes, tâches de nuit, lanceur, illustrations" aria-label="Réglages de l'application"><span data-aico="settings" data-cls="lg"></span></button>
+    <button type="button" class="topbtn" id="menu-help" title="Aide : images, autorun.cmd, lanceur" aria-label="Aide"><svg class="ico lg"><use href="#i-help"/></svg></button>
   </div>
 </header>
 
@@ -127,28 +124,36 @@
     <div id="recovery"></div>
     <div class="notice info lib-loading" id="lib-loading" role="status" hidden></div>
     <div class="notice info" id="lib-scope" role="status" hidden></div>
+    <header class="page-head">
+      <div class="ph-text">
+        <span class="ph-client" id="lib-client" hidden></span>
+        <h1 class="ph-title">Bibliothèque</h1>
+        <p class="ph-sum"><span id="lib-count"></span><span class="lib-size" id="lib-size"></span></p>
+      </div>
+      <div class="ph-acts">
+        <button type="button" class="sqbtn" id="btn-refresh" title="Actualiser : relit les images ajoutées ou modifiées (les autres viennent du cache)" aria-label="Actualiser"><svg class="ico lg"><use href="#i-refresh"/></svg></button>
+        <button type="button" class="sqbtn" id="btn-lib-select" title="Traiter en masse : cocher des jeux pour agir sur plusieurs à la fois" aria-label="Traiter en masse" aria-pressed="false"><span data-aico="tasks" data-cls="lg"></span></button>
+      </div>
+    </header>
+    <section class="todo-row" aria-labelledby="todo-label">
+      <span class="sr-only" id="todo-label" hidden>À traiter</span>
+      <div class="todo" id="todo"></div>
+    </section>
     <div class="toolbar">
-      <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="f-search" placeholder="Jeu, commande, version…"></label>
+      <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="f-search" placeholder="Jeu, commande, version…" aria-label="Rechercher un jeu, une commande, une version"></label>
       <div class="filters" id="filters"></div>
       <button type="button" class="filter-clear" id="filter-clear" hidden><span id="filter-clear-label"></span><svg class="ico sm"><use href="#i-x"/></svg></button>
-      <span class="spacer"></span>
-      <span id="visible-count"></span>
-      <div class="pills icons" id="layout">
+      <div class="pills icons" id="layout" role="group" aria-label="Affichage">
         <button data-layout="list" title="Liste" aria-label="Liste"><svg class="ico sm"><use href="#i-list"/></svg></button>
         <button data-layout="grid" title="Jaquettes" aria-label="Jaquettes"><svg class="ico sm"><use href="#i-grid"/></svg></button>
       </div>
     </div>
-    <div class="lib-head">
-      <h1 class="lib-title"><span id="lib-count"></span><span class="lib-size" id="lib-size"></span></h1>
-      <span class="vsep" aria-hidden="true"></span>
-      <span class="todo-label" id="todo-label" hidden>À traiter</span>
-      <div class="todo" id="todo"></div>
-    </div>
-        <div class="glist ilist" id="list">
+    <div class="glist ilist" id="list">
       <div class="grow head" id="thead"></div>
       <div id="rows"></div>
     </div>
     <div class="ggrid" id="grid" hidden></div>
+    <p class="list-foot" id="visible-count"></p>
 
     <div class="selbar" id="selection" hidden>
       <span class="lbl" id="sel-count"></span>
@@ -174,7 +179,7 @@
     </div>
   </section>
 
-  <aside id="detail" class="panel" hidden>
+  <aside id="detail" class="panel" hidden aria-label="Fiche du jeu">
     <header class="detail-head">
       <div class="dd cover-wrap">
         <div class="cover" id="d-cover" role="img" aria-label="Illustration de l'image"></div>
@@ -183,29 +188,29 @@
       <div class="t">
         <h2 id="d-title"></h2>
         <div class="status-line" id="d-status"></div>
+        <div class="d-meta" id="d-meta"></div>
       </div>
-      <button class="iconbtn" id="d-close" title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button>
+      <button class="iconbtn bare" id="d-close" title="Fermer la fiche" aria-label="Fermer la fiche"><svg class="ico"><use href="#i-x"/></svg></button>
     </header>
 
     <div class="dactions dd">
       <div class="split dd" id="d-trial-wrap" data-connected>
-        <button type="button" id="d-trial" title="Lance le jeu sur le client d'essai, l'observe puis l'arrête : tient-il, fenêtre, erreurs, capture"><svg class="ico sm" style="fill:currentColor"><use href="#i-play"/></svg>Essai <span id="d-trial-dur">60 s</span></button>
+        <button type="button" id="d-trial" title="Essai : lance le jeu sur le client d'essai, l'observe puis l'arrête (tient-il, fenêtre, erreurs, capture)" aria-label="Lancer un essai"><svg class="ico sm" style="fill:currentColor"><use href="#i-play"/></svg><span id="d-trial-dur">60 s</span></button>
         <button type="button" class="chev" id="d-trial-pick" aria-haspopup="menu" aria-expanded="false" aria-label="Durée de l'essai" title="Durée de l'essai"><svg class="ico sm"><use href="#i-chevd"/></svg></button>
       </div>
-      <button class="btn secondary sm" id="d-verify" type="button" title="Vérifier l'intégrité de l'image"><span data-aico="shield" data-cls="sm"></span>Vérifier</button>
-      <span class="spacer"></span>
-      <button class="iconbtn round" id="d-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Plus d'actions" title="Plus d'actions"><svg class="ico"><use href="#i-more"/></svg></button>
+      <button class="sqbtn" id="d-verify" type="button" title="Vérifier l'intégrité de l'image" aria-label="Vérifier l'intégrité de l'image"><span data-aico="shield"></span></button>
+      <button class="sqbtn" id="d-sync" type="button" data-connected title="Synchroniser la sauvegarde : la version la plus avancée vers les clients joignables qui l'ont en retard" aria-label="Synchroniser la sauvegarde"><span data-aico="sync"></span></button>
+      <button class="sqbtn" id="d-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Plus d'actions" title="Plus d'actions"><svg class="ico"><use href="#i-more"/></svg></button>
     </div>
 
     <div id="d-old"></div>
 
-    <nav class="seg dtabs" id="d-tabs" role="tablist" aria-label="Sections de la fiche">
-      <span class="ind" aria-hidden="true"></span>
-      <button type="button" role="tab" data-tab="apercu" class="on">Aperçu</button>
-      <button type="button" role="tab" data-tab="saves">Sauveg.</button>
-      <button type="button" role="tab" data-tab="autorun">Lancement<i class="tdot" id="tab-dirty" title="non enregistré" hidden></i></button>
-      <button type="button" role="tab" data-tab="files">Fichiers<span class="count" id="tab-files-count"></span></button>
-      <button type="button" role="tab" data-tab="journal">Journal</button>
+    <nav class="dtabs" id="d-tabs" role="tablist" aria-label="Sections de la fiche">
+      <button type="button" role="tab" data-tab="apercu" class="on" title="Aperçu" aria-label="Aperçu"><svg class="ico"><use href="#i-eye"/></svg></button>
+      <button type="button" role="tab" data-tab="autorun" title="Lancement" aria-label="Lancement"><svg class="ico"><use href="#i-terminal"/></svg><i class="tdot" id="tab-dirty" title="non enregistré" hidden></i></button>
+      <button type="button" role="tab" data-tab="saves" title="Sauvegardes" aria-label="Sauvegardes"><svg class="ico"><use href="#i-save"/></svg></button>
+      <button type="button" role="tab" data-tab="files" title="Fichiers" aria-label="Fichiers"><svg class="ico"><use href="#i-folder"/></svg><span class="count" id="tab-files-count"></span></button>
+      <button type="button" role="tab" data-tab="journal" title="Journal" aria-label="Journal"><svg class="ico"><use href="#i-history"/></svg></button>
     </nav>
 
     <!-- -------------------------------------------------- aperçu -->
@@ -334,11 +339,10 @@
     </section>
 
     <!-- installation sur les clients : rangée dans l'onglet Aperçu, carte Image -->
-    <div class="frow" id="d-inst" data-connected hidden>
-      <span class="k">Installé sur</span>
-      <span class="v"><span id="d-inst-where"></span>
+    <div class="irow" id="d-inst" data-connected hidden>
+      <span class="k" title="Installé sur" role="img" aria-label="Installé sur"><svg class="ico"><use href="#i-monitor"/></svg></span>
+      <span class="v"><span class="inst-where" id="d-inst-where"></span>
         <span class="fact-acts"><button type="button" class="linklike" id="d-inst-install">Installer sur…</button><button type="button" class="linklike" id="d-inst-uninstall">Désinstaller de…</button></span></span>
-      <span></span>
     </div>
   </aside>
   <!-- Panneau d'un dossier : autorun.cmd lu, modifié et enregistré dans le dossier avant compression -->
@@ -383,22 +387,28 @@
 
 
 <!-- ================================================================ Configuration -->
-<main id="config-main" class="images" hidden>
+<main id="config-main" class="images cfg-main" hidden>
   <section class="lib cfg-page">
-    <div class="lib-head">
-      <h1 class="lib-title"><span>Configuration</span></h1>
-      <span class="vsep" aria-hidden="true"></span>
-      <span class="muted" id="c-summary"></span>
-    </div>
-    <div class="toolbar">
-      <div class="filters" id="c-filters"></div>
-    </div>
+    <header class="page-head">
+      <div class="ph-text">
+        <span class="ph-client" id="c-client" hidden></span>
+        <h1 class="ph-title">Réglages de lancement</h1>
+        <p class="ph-sum" id="c-summary"></p>
+      </div>
+    </header>
+    <section class="cfg-level" aria-label="Niveau modifié">
+      <div class="cfg-level-pick">
+        <span class="clients-ico" title="Niveau modifié" aria-hidden="true"><svg class="ico"><use href="#i-settings"/></svg></span>
+        <div class="cfg-seg" id="c-filters" role="radiogroup" aria-label="Niveau"></div>
+      </div>
+      <ol class="cfg-steps" id="c-steps" aria-label="Ordre de priorité : la machine, puis la plateforme, puis le jeu"></ol>
+    </section>
     <div class="cfg-body" id="c-body"></div>
     <div class="cfg-actions" id="c-actions" hidden>
-      <span class="muted fine" id="c-dirty"></span>
+      <span class="cfg-dirty" id="c-dirty"></span>
       <span class="spacer"></span>
-      <button class="btn secondary sm" id="c-reset" disabled>Annuler</button>
-      <button class="btn primary sm" id="c-save" disabled title="Affiche les changements avant d'écrire"><svg class="ico sm"><use href="#i-check"/></svg>Enregistrer…</button>
+      <button class="iconbtn bare" id="c-reset" disabled title="Annuler les modifications" aria-label="Annuler les modifications"><svg class="ico"><use href="#i-x"/></svg></button>
+      <button class="sqbtn primary" id="c-save" disabled title="Enregistrer : affiche les changements avant d'écrire" aria-label="Enregistrer"><svg class="ico"><use href="#i-check"/></svg></button>
     </div>
   </section>
 </main>
@@ -406,23 +416,31 @@
 <!-- ================================================================ Sauvegardes -->
 <main id="saves-main" class="images" hidden>
   <section class="lib">
+    <header class="page-head" id="sv-head" hidden>
+      <div class="ph-text">
+        <span class="ph-client" id="sv-client" hidden></span>
+        <h1 class="ph-title">Sauvegardes</h1>
+        <p class="ph-sum"><span id="sv-count"></span><span class="lib-size" id="sv-size"></span></p>
+      </div>
+      <div class="ph-acts">
+        <button type="button" class="sqbtn" id="sv-dirs" title="Dossiers synchronisés : dossiers partagés comme des sauvegardes (émulateurs…), dans les Réglages" aria-label="Dossiers synchronisés"><svg class="ico lg"><use href="#i-folder"/></svg></button>
+        <button type="button" class="sqbtn primary" id="sv-sync-all" title="Tout synchroniser : la version la plus avancée de chaque jeu vers les clients joignables en retard" aria-label="Tout synchroniser"><span data-aico="sync" data-cls="lg"></span></button>
+      </div>
+    </header>
+    <div class="sv-band" id="sv-band" role="status" hidden></div>
     <div class="toolbar" id="sv-toolbar" hidden>
-      <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="s-search" placeholder="Jeu…"></label>
+      <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="s-search" placeholder="Jeu…" aria-label="Rechercher un jeu"></label>
+      <div class="sv-seg" id="sv-seg" role="radiogroup" aria-label="Sauvegardes affichées"></div>
       <div class="filters" id="s-filters"></div>
       <button type="button" class="filter-clear" id="s-clear-filter" hidden><span id="s-clear-filter-label"></span><svg class="ico sm"><use href="#i-x"/></svg></button>
-      <span class="spacer"></span>
-      <span id="s-visible"></span>
-      <div class="pills icons" id="s-layout">
+      <div class="pills icons" id="s-layout" role="group" aria-label="Affichage">
         <button data-layout="list" title="Liste" aria-label="Liste"><svg class="ico sm"><use href="#i-list"/></svg></button>
         <button data-layout="grid" title="Jaquettes" aria-label="Jaquettes"><svg class="ico sm"><use href="#i-grid"/></svg></button>
       </div>
     </div>
-    <div class="lib-head" id="sv-head" hidden>
-      <h1 class="lib-title"><span id="sv-count"></span><span class="lib-size" id="sv-size"></span></h1>
-      <span class="vsep" aria-hidden="true"></span>
-      <span class="todo-label" id="sv-todo-label" hidden>À traiter</span>
-      <div class="todo" id="sv-todo"></div>
-    </div>
+    <span class="sr-only" id="sv-todo-label" hidden>À traiter</span>
+    <div class="todo" id="sv-todo" hidden></div>
+    <p class="list-foot sv-visible" id="s-visible" hidden></p>
     <div class="notice info sv-offline" id="sv-offline" role="status" hidden></div>
     <div class="notice info" id="s-loading" role="status" hidden><span class="spinner"></span><span>Lecture des clients…</span></div>
     <div id="s-error"></div>

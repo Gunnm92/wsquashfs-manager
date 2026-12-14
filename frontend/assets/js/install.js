@@ -146,10 +146,14 @@ export function renderInstBox() {
   if (box.hidden) return;
   const ids = presentOn(i);
   const down = inst.machines.filter((m) => !m.ok).length;
-  let text = ids.length ? ids.map(machineNameOf).join(", ") : "nulle part";
-  if (!inst.loaded) text = inst.error ? "État des clients indisponible" : "Lecture des clients…";
-  else if (down) text += ` · ${down} client${down > 1 ? "s" : ""} injoignable${down > 1 ? "s" : ""} (non vérifié${down > 1 ? "s" : ""})`;
-  $("d-inst-where").textContent = text;
+  // Une tuile par client qui l'a ; dessous, ce qui n'a pas pu être vérifié
+  const note = !inst.loaded ? (inst.error ? "État des clients indisponible" : "Lecture des clients…")
+    : !ids.length ? "nulle part" : "";
+  const downNote = inst.loaded && down ? `${down} client${down > 1 ? "s" : ""} injoignable${down > 1 ? "s" : ""}, non vérifié${down > 1 ? "s" : ""}` : "";
+  $("d-inst-where").replaceChildren(
+    ...(inst.loaded ? ids.map((id) => el("span", { className: "inst-logo", role: "img", title: machineNameOf(id), ariaLabel: machineNameOf(id) }, icon(machineIcon(id), "sm"))) : []),
+    note ? el("span", { className: "muted", textContent: note }) : "",
+    downNote ? el("span", { className: "inst-down", textContent: downNote }) : "");
   setUnavailable($("d-inst-uninstall"), removableFrom(i).length ? "" : ids.length ? "Hors du dossier d'installation du client" : "Pas installée sur un client joignable");
 }
 

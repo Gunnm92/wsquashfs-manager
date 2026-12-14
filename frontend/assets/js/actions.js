@@ -87,11 +87,20 @@ export function paintSaves() {
     act.onclick = () => r.sync.act();
     setUnavailable(act, savesBusy() ? "Une opération sur les sauvegardes est déjà en cours" : "");
   }
-  setUnavailable($("s-sync-btn"), !g ? "Aucune sauvegarde partagée pour ce jeu" : savesBusy() ? "Une opération sur les sauvegardes est déjà en cours"
-    : syncMoves([g]).length ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée");
+  paintSyncButtons();
   $("s-where-box").hidden = !connected() || !g;
   $("s-where").replaceChildren(...(g ? saveRowsOf(g) : []));
   setUnavailable($("s-reset"), i.saves_present ? "" : NO_SAVES);
+}
+
+// Synchroniser (actions de la fiche et onglet Sauvegardes) : grisé avec sa raison quand il n'y a rien à faire
+export function paintSyncButtons() {
+  const i = state.current;
+  if (!i) return;
+  const g = syncOfItem(i)?.g;
+  const reason = !g ? "Aucune sauvegarde partagée pour ce jeu" : savesBusy() ? "Une opération sur les sauvegardes est déjà en cours"
+    : syncMoves([g]).length ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée";
+  for (const id of ["s-sync-btn", "d-sync"]) setUnavailable($(id), reason);
 }
 
 const NO_SAVES = "Aucune sauvegarde pour ce jeu";
@@ -170,6 +179,7 @@ export function init() {
   };
   $("s-open").onclick = () => openSavesFor(state.current.name);    // nom de l'image, jamais la clé
   $("s-sync-btn").onclick = () => { const g = saveGameOf(state.current); if (g) syncGames([g]); };
+  $("d-sync").onclick = () => { const g = saveGameOf(state.current); if (g) syncGames([g]); };
   $("s-reset").onclick = () => resetSaves([state.current.id]).catch((error) => alert(error.message));
   $("btn-verify").onclick = () => withBusy($("btn-verify"), () => verify(selectedIds()).catch((error) => alert(error.message)));
   // Illustrations de la sélection : un aperçu par image, validé ensemble (ajout ou remplacement)

@@ -51,6 +51,12 @@ export function iniDirty(d) {
   return d.sections.some((s) => s.keys.some((k) => (d.values[s.name]?.[k.key] ?? "") !== saved(k)));
 }
 
+// Nombre de clés changées par rapport à ce qui est enregistré (texte brut : 1 s'il diffère)
+export function iniChanges(d) {
+  if (d.raw !== null) return d.raw !== d.text ? 1 : 0;
+  return d.sections.reduce((n, s) => n + s.keys.filter((k) => (d.values[s.name]?.[k.key] ?? "") !== saved(k)).length, 0);
+}
+
 // Corps de l'écriture : texte brut, ou valeurs de toutes les clés (vide : clé retirée du fichier)
 export function iniBody(d, baseSha) {
   return d.raw !== null ? { text: d.raw, base_sha: baseSha } : { values: d.values, base_sha: baseSha };
@@ -76,7 +82,7 @@ export function optiscalerNode(d, onChange, onMode, ctx = { inherited: {}, from:
   const essential = ESSENTIAL.map((group) => {
     const rows = group.keys.map(([section, key, label, choices, help]) => find(section, key) && { ...find(section, key), meta: { label, choices, help } }).filter(Boolean);
     if (!rows.length) return null;
-    return el("div", { className: "cfg-group" }, el("p", { className: "dsec", textContent: group.title }),
+    return el("div", { className: "cfg-group" }, el("p", { className: "cfg-gh", textContent: group.title }),
       ...rows.map(({ s, k, meta }) => keyRow(d, s, k, onChange, ctx, meta).node));
   }).filter(Boolean);
 
@@ -157,14 +163,18 @@ function keyRow(d, s, k, onChange, ctx, meta = null) {
     control.oninput = () => { d.values[s.name][k.key] = control.value; onChange(); };
   }
   const changed = () => (d.values[s.name][k.key] ?? "") !== saved(k);
-  const flags = el("span", { className: "ini-flags" },
-    k.override ? el("span", { className: "chip plain t-accent", title: "Réglage déjà enregistré ici" }, "réglé") : null,
+  // « modifié » : la valeur réglée ici s'écarte de celle du modèle
+  const differs = () => { const v = d.values[s.name][k.key] ?? ""; return v !== "" && v !== (k.default || "auto"); };
+  const mod = el("span", { className: "pill accent cfg-mod", hidden: !differs(), title: `Modèle : ${k.default || "auto"}` }, el("span", { className: "pdot", ariaHidden: "true" }), "modifié");
+  control.addEventListener(control.tagName === "SELECT" ? "change" : "input", () => { mod.hidden = !differs(); });
+  const flags = el("span", { className: "ini-flags" }, mod,
     k.extra ? el("span", { className: "chip plain t-neutral", title: "Clé absente du modèle installé" }, "hors modèle") : null);
-  const node = el("div", { className: "ini-row" },
+  const node = el("div", { className: `ini-row${meta ? " essential" : ""}` },
     // Clé essentielle : aide française (écrite ici) ; les autres n'ont que le commentaire anglais d'OptiScaler.ini
     el("div", { className: "ini-k", title: meta ? meta.help || "" : k.help ? `Aide d'OptiScaler (en anglais) : ${k.help}` : "" },
       el("span", { className: "row" }, el("b", { className: label ? "lbl" : "", textContent: label || k.key }), flags),
-      el("small", { className: "muted", textContent: meta ? [meta.help, `[${s.name}] ${k.key}`].filter(Boolean).join(" · ") : (k.help || "") })),
+      meta ? (meta.help ? el("small", { className: "muted", textContent: meta.help }) : null) : el("small", { className: "muted", textContent: k.help || "" }),
+      meta ? el("code", { textContent: `[${s.name}] ${k.key}` }) : null),
     control);
   node.dataset.key = k.key;
   return { node, changed, override: Boolean(k.override), text: `${s.name} ${k.key} ${k.help || ""}`.toLowerCase() };

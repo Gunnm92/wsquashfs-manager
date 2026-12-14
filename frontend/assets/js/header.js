@@ -1,6 +1,6 @@
-// header.js — En-tête : vues, clients, menu ⚙, actualisation.
+// header.js — En-tête : vues, machine affichée, Tâches, Réglages, Aide ; âge du dernier chargement.
 
-import { $, bigSize, el, hideAnimated, icon, isShown, motionOff, replay, showAnimated, state, storage } from "./core.js";
+import { $, bigSize, el, icon, motionOff, replay, state, storage } from "./core.js";
 import { loadConfig, paintConfig } from "./config.js";
 import { loadHelp } from "./help.js";
 import { inst } from "./install.js";
@@ -9,7 +9,6 @@ import { playingOn } from "./activity.js";
 import { connected } from "./mode.js";
 import { loadSaves, osIcon, paintSavesView, sv } from "./saves.js";
 import { openSettings, paintSettingsClients, settingsBusy, settingsChanges } from "./settings.js";
-import { setTasksOpen } from "./tasks.js";
 
 export function showView(name) {
   if (name === "saves" && !connected()) name = "images";     // autonome : pas d'onglet Sauvegardes
@@ -20,7 +19,9 @@ export function showView(name) {
   }
   document.body.dataset.view = name;
   paintViews(name);
-  $("btn-menu").classList.toggle("on", name === "settings");   // le ⚙ de l'en-tête montre la page ouverte
+  // Réglages et Aide n'ont pas d'onglet : leur bouton de l'en-tête montre la page ouverte
+  $("btn-config").classList.toggle("on", name === "settings");
+  $("menu-help").classList.toggle("on", name === "help");
   swapView(name);
   storage.set("wsfs-view", name);
   if (name === "config") loadConfig();
@@ -136,12 +137,18 @@ export function paintClients() {
     // L'indicateur est gardé : recréé, il repartirait de zéro au lieu de glisser jusqu'au choix
     const ind = seg.querySelector(":scope > .ind") ?? el("span", { className: "ind", ariaHidden: "true" });
     seg.replaceChildren(ind, ...choices.map((c) => {
-      const playing = c.ok !== null && c.playing.length > 0;
-      const b = el("button", { type: "button", role: "radio",
-        title: c.ok === null ? `${list.length} clients` : playing ? `${c.name} : en jeu (${c.playing.join(", ")})`
-          : `${c.name} : ${c.ok ? "en ligne" : "hors ligne"}` },
-        c.ok === null ? null : el("span", { className: `dot${c.ok ? " ok" : ""}${playing ? " playing" : ""}` }),
-        c.ok === null ? null : osIcon(c.icon, "sm"), el("span", { textContent: c.name }),
+      if (c.ok === null) {
+        // « Tous » : une grille, le nom en infobulle
+        const all = el("button", { type: "button", role: "radio", className: "all", title: "Toutes les machines", ariaLabel: "Toutes les machines" }, icon("grid"));
+        all.dataset.client = c.id;
+        return all;
+      }
+      const playing = c.playing.length > 0;
+      // Icône du client, pastille d'état posée dessus (verte en ligne, grise hors ligne), puis le nom
+      const b = el("button", { type: "button", role: "radio", className: c.ok ? "" : "off",
+        title: playing ? `${c.name} : en jeu (${c.playing.join(", ")})` : `${c.name} : ${c.ok ? "en ligne" : "hors ligne"}` },
+        el("span", { className: "cli-ico" }, osIcon(c.icon, "sm"), el("span", { className: `dot${c.ok ? " ok" : ""}${playing ? " playing" : ""}`, ariaHidden: "true" })),
+        el("span", { className: "cname", textContent: c.name }),
         playing ? el("span", { className: "cplay", title: c.playing.join(", ") }, icon("play", "xs")) : null);
       b.dataset.client = c.id;
       return b;
@@ -153,26 +160,26 @@ export function paintClients() {
     b.setAttribute("aria-checked", String(on));
   }
   placeInd(seg);
+  // À côté : la partie en cours sur la machine affichée, sinon son espace libre ; rien pour « Tous » ou hors ligne
+  // (la pastille le dit déjà)
   const c = state.client === "all" ? null : list.find((x) => x.id === state.client);
-  const text = !c ? `${list.length} client${list.length > 1 ? "s" : ""}` : c.playing.length ? `En jeu · ${c.playing.join(", ")}`
-    : !c.ok ? "Hors ligne" : c.free ? `${bigSize(c.free)} libres` : "En ligne";
   const info = $("client-info");
-  if (info.textContent !== text) {
-    info.textContent = text;
+  const text = !c ? "" : c.playing.length ? `En jeu · ${c.playing.join(", ")}` : c.ok && c.free ? bigSize(c.free) : "";
+  if (info.dataset.text !== text) {
+    info.dataset.text = text;
+    const live = Boolean(c?.playing.length);
+    info.classList.toggle("live", live);
+    info.title = !text ? "" : live ? `${c.name} : en jeu` : `Espace libre sur ${c.name}`;
+    info.replaceChildren(...(!text ? [] : live ? [icon("play", "xs"), el("span", { textContent: text })] : [icon("drive", "sm"), el("span", { textContent: text })]));
     replay(info, "fade");
   }
 }
 
-// Menu ⚙ : Réglages, Actualiser (avec l'âge du dernier chargement), Aide
+// Bouton Actualiser de la Bibliothèque : l'âge du dernier chargement dans son infobulle
 export function paintRefreshAgo() {
   const min = state.loadedAt ? Math.floor((Date.now() - state.loadedAt) / 60000) : null;
-  $("refresh-ago").textContent = min === null ? "" : min < 1 ? "à l'instant" : `il y a ${min} min`;
-}
-
-export function setTopMenu(open) {
-  if (open) showAnimated($("top-menu"), "is-leaving"); else hideAnimated($("top-menu"), "is-leaving", 200);
-  $("btn-menu").setAttribute("aria-expanded", String(open));
-  if (open) { paintRefreshAgo(); setTasksOpen(false); }
+  const ago = min === null ? "" : min < 1 ? " · chargée à l'instant" : ` · chargée il y a ${min} min`;
+  $("btn-refresh").title = `Actualiser : relit les images ajoutées ou modifiées (les autres viennent du cache)${ago}`;
 }
 
 export function init() {
@@ -187,11 +194,5 @@ export function init() {
     if (!b) return;
     chooseClient(b.dataset.client);
   };
-  $("btn-menu").onclick = (event) => { event.stopPropagation(); setTopMenu(!isShown($("top-menu"))); };
-  $("top-menu").addEventListener("click", (event) => { if (event.target.closest("button")) setTopMenu(false); });
-  document.addEventListener("click", (event) => {
-    if (!$("top-menu").hidden && !event.target.closest("#top-menu, #btn-menu")) setTopMenu(false);
-  });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !$("top-menu").hidden) setTopMenu(false); });
   $("menu-help").onclick = () => { showView("help"); window.scrollTo(0, 0); };
 }

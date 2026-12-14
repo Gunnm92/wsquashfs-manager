@@ -53,7 +53,7 @@
 .cfg-pcard b { font-size: 14px; }
 .cfg-pcard small { line-height: 1.35; overflow-wrap: anywhere; }
 .cfg-pcard.is-current { border-color: var(--accent); }
-.cfg-pcard.is-rec { box-shadow: 0 0 0 1px var(--ok); }
+.cfg-pcard.is-rec { box-shadow: 0 0 0 1px var(--accent-a25, var(--accent)); }
 .cfg-pcard:disabled { opacity: .55; cursor: not-allowed; }
 .cfg-pnote { color: var(--warn); }
 .cfg-pchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
@@ -90,3 +90,102 @@
 /* Client hors ligne : texte lisible, icône du bouton à sa taille normale */
 .cfg-body .empty-state > span { max-width: 640px; line-height: 1.5; }
 .cfg-body .empty-state .btn .ico { width: 16px; height: 16px; color: inherit; }
+
+/* ------------------------------------------------------------------ Réglages de lancement (refonte) */
+/* Contenu centré ; niveau modifié et ordre de priorité ; profils en cartes radio ; réglages en lignes dans des cadres ;
+   barre d'enregistrement collante en bas */
+main.cfg-main { grid-template-columns: minmax(0, 1240px); justify-content: center; padding-bottom: 40px; }
+.cfg-page { max-width: 1240px; gap: 28px; }
+.cfg-page .ph-sum { max-width: 680px; text-wrap: pretty; }
+.cfg-page h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.cfg-section { display: flex; flex-direction: column; gap: 14px; }
+.cfg-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.cfg-section-head > div:first-child { flex: 1 1 300px; display: flex; flex-direction: column; gap: 2px; }
+.cfg-section-head p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.cfg-body { gap: 28px; margin-top: 0; padding-bottom: 0; }
+
+/* Niveau : Machine / Plateforme, et le schéma Machine → Plateforme → Jeu */
+.cfg-level { display: flex; flex-direction: column; gap: 10px; }
+.cfg-level-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cfg-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--s2); }
+.cfg-seg > button, .cfg-seg > .cfg-plat > button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border: 0;
+  border-radius: 9px; background: transparent; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.cfg-seg button:hover { color: var(--text); }
+.cfg-seg button.on { background: var(--s3); color: var(--text); font-weight: 600; }
+.cfg-seg button:disabled { opacity: .5; cursor: not-allowed; }
+.cfg-plat { position: relative; display: inline-flex; }
+.cfg-steps { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cfg-step { flex: 1 1 180px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider); }
+.cfg-step .num { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--s3); color: var(--muted);
+  font-size: 12px; font-weight: 700; }
+.cfg-step .txt { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.cfg-step b { font-weight: 600; }
+.cfg-step small { font-size: 12px; color: var(--muted); }
+.cfg-step.on { background: rgba(109, 135, 245, .1); box-shadow: inset 0 0 0 1px rgba(109, 135, 245, .45); }
+.cfg-step.on .num { background: var(--accent-600); color: #fff; }
+.cfg-arrow { display: grid; place-items: center; color: var(--faint); }
+
+/* Profils : cartes radio (grille auto-fit, 240 px mini) */
+.cfg-profile { padding: 0; background: transparent; border-radius: 0; gap: 14px; }
+.cfg-pstatus { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.cfg-pgrid { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.cfg-pcard { gap: 8px; padding: 16px; border: 0; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--divider);
+  transition: background var(--dur-fast), box-shadow var(--dur-fast); }
+.cfg-pcard:hover:not(:disabled) { background: var(--s2); }
+.cfg-pcard .cfg-ph { display: flex; align-items: center; gap: 10px; }
+.cfg-pcard .cfg-ph b { font-size: 15px; font-weight: 600; }
+.cfg-pcard .radio { width: 18px; height: 18px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line2); transition: box-shadow var(--dur-fast); }
+.cfg-pcard small { font-size: 13px; text-wrap: pretty; }
+.cfg-pcard .cfg-pnote { font-size: 12.5px; }
+.cfg-pcard.is-current { background: rgba(109, 135, 245, .07); box-shadow: inset 0 0 0 2px var(--accent); }
+.cfg-pcard.is-current .radio { box-shadow: inset 0 0 0 5px var(--accent); }
+.cfg-pcard.is-rec { box-shadow: inset 0 0 0 1px var(--divider); }
+.cfg-pcard.is-rec.is-current { box-shadow: inset 0 0 0 2px var(--accent); }
+.cfg-pchips { gap: 6px; }
+.cfg-pnote { display: inline-flex; align-items: center; gap: 6px; color: var(--warn); }
+
+/* Génération d'images : texte et interrupteur dans un cadre */
+.cfg-addon { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 18px; background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--divider); }
+.cfg-addon .txt { flex: 1 1 320px; display: flex; flex-direction: column; gap: 4px; }
+.cfg-addon .txt small { font-size: 13px; }
+.cfg-addon .txt .cfg-pnote { font-size: 12.5px; }
+.switch-btn { display: flex; align-items: center; width: 52px; height: 30px; padding: 0 4px; border: 0; border-radius: var(--radius-pill);
+  background: var(--s3); box-shadow: inset 0 0 0 1px var(--line2); transition: background var(--dur-base); }
+.switch-btn .knob { width: 22px; height: 22px; border-radius: 50%; background: var(--muted); transition: transform var(--dur-base) var(--ease-spring), background var(--dur-base); }
+.switch-btn.on { background: var(--accent-600); box-shadow: none; }
+.switch-btn.on .knob { transform: translateX(22px); background: #fff; }
+.switch-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Réglages détaillés : un cadre par thème, une ligne par réglage (libellé, description, clé, liste à droite) */
+.cfg-tabs { align-self: auto; }
+.cfg-cols { gap: 16px; }
+.cfg-cols > .cfg-group { display: flex; flex-direction: column; gap: 0; border-radius: 18px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--divider); overflow: hidden; }
+.cfg-gh { margin: 0; padding: 14px 20px 10px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.cfg-group > .cfg-kv, .cfg-group > .ini-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; padding: 16px 20px; border-radius: 0;
+  background: transparent; border-top: 1px solid var(--divider); }
+.cfg-group > .cfg-kv > .cfg-k, .cfg-group > .ini-row > .ini-k { flex: 1 1 320px; gap: 4px; }
+.cfg-group > .cfg-kv > select, .cfg-group > .cfg-kv > input, .cfg-group > .ini-row > select, .cfg-group > .ini-row > input { flex: 0 1 260px; min-height: 44px; }
+.cfg-group > .cfg-kv > .cfg-end { flex: none; }
+.cfg-group > .ini-row:hover { background: transparent; }
+.cfg-k b, .ini-k b.lbl { font-size: 14px; font-weight: 600; }
+.cfg-k small, .ini-k small { font-size: 13px; }
+.cfg-k code, .ini-k code { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+.cfg-kt, .ini-k .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cfg-mod[hidden] { display: none; }
+.cfg-cols2 > .cfg-kv { background: var(--s2); }
+
+/* Barre d'enregistrement collante : « 1 modification », Annuler (×), Enregistrer (✓) */
+.cfg-actions { position: sticky; bottom: 16px; z-index: 5; gap: 10px; margin-top: 4px; padding: 12px 12px 12px 20px; border-radius: 16px;
+  background: var(--s2); box-shadow: inset 0 0 0 1px var(--line2), 0 10px 30px rgba(0, 0, 0, .5); }
+.cfg-dirty { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); }
+.cfg-actions.dirty .cfg-dirty { color: var(--text); }
+.cfg-actions.dirty .cfg-dirty::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.cfg-actions .iconbtn { width: 44px; height: 44px; border-radius: 12px; }
+.cfg-actions .sqbtn:disabled { background: var(--s3); color: var(--faint); box-shadow: none; cursor: not-allowed; }
+.cfg-cols > .cfg-group { align-items: stretch; }
+.cfg-k code, .ini-k code { padding: 0; background: none; border-radius: 0; }
+.cfg-group > .cfg-kv > select, .cfg-group > .ini-row > select, .cfg-group > .cfg-kv > input, .cfg-group > .ini-row > input { margin-left: auto; }
+/* Rien à enregistrer : pas de barre */
+.cfg-actions:not(.dirty) { display: none; }
