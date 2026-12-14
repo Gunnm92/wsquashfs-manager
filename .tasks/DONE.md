@@ -1,5 +1,18 @@
 # Done
 
+## TASK-025: Images : mémoriser le tri choisi entre les connexions
+**Priority:** P2 | **Tags:** interface
+**Updated:** 2026-12-14 18:58
+
+Le tri de la page Images (ex. « Activité ») revient à « Jeu » à chaque connexion. Le mémoriser dans le navigateur, comme le fait déjà la page Sauvegardes.
+
+### Plan
+
+Fait :
+- library.js : le tri d'Images est écrit dans localStorage (`wsfs-sort`) à chaque clic sur un en-tête, et relu dans init() ; une clé inconnue ou une valeur illisible retombe sur le tri par nom.
+- Vérifié en headless : tri Activité ↓, rechargement, tri conservé.
+
+---
 ## TASK-002: Renommer une image ou un dossier de jeu (onglet Images)
 **Priority:** P2 | **Tags:** images
 **Updated:** 2026-12-12 19:13

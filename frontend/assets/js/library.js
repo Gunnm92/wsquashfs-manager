@@ -3,7 +3,7 @@
 import { api } from "./api.js";
 import { paintInitials, thumb } from "./art.js";
 import { countLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
-import { $, bigSize, cap, dotIc, el, emptyState, icon, size, stagger, state, toast } from "./core.js";
+import { $, bigSize, cap, dotIc, el, emptyState, icon, size, stagger, state, storage, toast } from "./core.js";
 import { markCurrent, openDetail, renderDetailHeader } from "./detail/detail.js";
 import { chosenClient, paintRefreshAgo } from "./header.js";
 import { inst, instCell, instPins, machineIcon, machineOf, missingItems, onClient } from "./install.js";
@@ -74,6 +74,7 @@ const SYNC_RANK = { conflict: 0, send: 1, get: 2, off: 3, ok: 4, absent: 5, none
 const SORTS = { name: (i) => i.name, size: (i) => i.size || 0, prefix: (i) => (i.saves_present ? i.prefix_size || 0 : -1),
   saves: (i) => (i.saves_present ? i.saves_size || 0 : -1), sync: (i) => SYNC_RANK[syncOfItem(i)?.sync.kind] ?? 7, state: (i) => i.state,
   activity: (i) => lastActivityOf(i).t };
+const SORT_KEY = "wsfs-sort"; // tri mémorisé dans le navigateur, comme celui des Sauvegardes
 
 // Colonne et filtre : « aucun », « custom » ou « intégré » ; le détail est dans l'info-bulle
 const runnerLabel = (i) => i.runner === "default" ? "aucun" : i.runner_joined ? "intégré" : "custom";
@@ -315,7 +316,7 @@ export function renderLibrary() {
     $("rows").replaceChildren();
   } else {
     const all = selectAllBox(visible.filter((i) => i.kind !== "missing").map((i) => i.id), state.selected, renderLibrary);
-    const sortBtn = sortHeader(state.sort, (sort) => { state.sort = sort; renderLibrary(); });
+    const sortBtn = sortHeader(state.sort, (sort) => { state.sort = sort; storage.set(SORT_KEY, JSON.stringify(sort)); renderLibrary(); });
     // Ordre des colonnes : Jeu, Manette, les trois tailles (image ou dossier, prefix avec son type, sauvegardes), Clients,
     // Synchro, État, Réglages. Alignement : icônes seules au centre (Manette, Clients), nombres à droite, texte à gauche
     $("thead").replaceChildren(all, sortBtn("name", "Jeu"), el("span", { className: "c-pad", textContent: "Manette" }),
@@ -546,6 +547,10 @@ async function loadConfig() {
 }
 
 export function init() {
+  try {
+    const stored = JSON.parse(storage.get(SORT_KEY) || "null");
+    if (Object.hasOwn(SORTS, stored?.key) && Math.abs(stored.dir) === 1) state.sort = { key: stored.key, dir: stored.dir };
+  } catch { /* tri mémorisé illisible : tri par nom */ }
   $("filter-clear").onclick = () => { state.filter.special = ""; renderLibrary(); };
   $("f-search").addEventListener("input", renderLibrary);
   paintLayout = layoutToggle($("layout"), { key: "wsfs-layout", get: () => state.layout, set: (v) => { state.layout = v; },

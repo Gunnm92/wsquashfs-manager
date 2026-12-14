@@ -20,6 +20,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-025 — 2026-12-14
+**What:** Le tri de la page Images (ex. Activité) est mémorisé dans le navigateur et retrouvé à la connexion suivante.
+**Decisions:** Même mécanisme que la page Sauvegardes (localStorage, clé `wsfs-sort`) ; valeur inconnue → tri par nom.
+
+---
+
 ## TASK-001 — 2026-12-12
 **What:** Supprimer une image depuis Images : fichiers et voisins, désinstallation des seuls clients concernés, sauvegardes archivées aussitôt.
 **Decisions:** Sauvegardes archivées (choix A) ; client hors ligne → à son retour ; refus sur conflit ou client en avance.
