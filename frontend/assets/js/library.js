@@ -374,7 +374,7 @@ function prefixCell(i) {
 function listRow(i, enter) {
   const row = el("div", { className: `grow item${state.selected.has(i.id) ? " selected" : ""}${enter ? " enter" : ""}` },
     selectBox(i),
-    gameCell(i, thumb(i, "thumb", "poster")),
+    gameCell(i, thumb(i, "thumb", "image")),
     el("span", { className: "gsize", textContent: size(i.size), title: `${i.kind === "folder" ? "Dossier" : "Image"} : ${size(i.size)}` }),
     prefixCell(i),
     saveCell(i),
