@@ -20,6 +20,11 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-027 — 2026-12-15
+**What:** Icône du jeu entière dans la fiche et la vue liste (cadres carrés, contain), rognée depuis la refonte UI.
+
+---
+
 ## TASK-026 — 2026-12-14
 **What:** Refonte de l'interface d'après les maquettes docs/design/ui-refonte : barre du haut, Bibliothèque, fiche, Réglages de lancement, Sauvegardes (JS et CSS vanilla, sans changement d'API).
 **Decisions:** Icônes animées existantes gardées (pas Lucide) ; états normaux masqués, seules les anomalies en badge ; menu engrenage remplacé par les boutons Réglages et Aide.

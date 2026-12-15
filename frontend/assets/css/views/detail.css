@@ -228,14 +228,14 @@ details > summary:hover { color: var(--text); }
 .files > .more { color: var(--muted); font-family: var(--sans); }
 
 /* ------------------------------------------------------------------ fiche (refonte, docs/design/ui-refonte) */
-/* Panneau à droite, cadre fin ; jaquette en portrait, pastilles d'état, actions en icônes, onglets soulignés */
+/* Panneau à droite, cadre fin ; icône carrée, pastilles d'état, actions en icônes, onglets soulignés */
 aside.panel { padding: 20px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--divider); }
 #detail { display: flex; flex-direction: column; gap: 18px; }
 #detail[hidden] { display: none; }
 #detail > * { margin-top: 0; margin-bottom: 0; }
 #detail .detail-head { align-items: flex-start; gap: 16px; }
-#detail .cover { width: 84px; height: auto; aspect-ratio: 3 / 4; border-radius: 12px; font-size: 22px; }
-#detail .cover img { object-fit: cover; }
+/* Icône intégrée (carrée), pas la jaquette : cadre carré, image entière (contain, components.css) */
+#detail .cover { width: 84px; height: 84px; border-radius: 12px; font-size: 22px; }
 #detail .detail-head .t { display: flex; flex-direction: column; gap: 8px; }
 #detail .detail-head h2 { margin: 0; font-size: 22px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }

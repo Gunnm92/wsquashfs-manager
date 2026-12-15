@@ -1,5 +1,22 @@
 # Done
 
+## TASK-027: Fiche jeu : icône rognée dans l'en-tête
+**Priority:** P2
+**Updated:** 2026-12-15 14:22
+
+Depuis la refonte UI (55b80e2), l'icône carrée est coupée à gauche et à droite dans le cadre vertical de la fiche ; même défaut dans la vue liste.
+
+### Plan
+
+- Fait : cadres carrés (fiche 84×84, liste 44×44) et image entière (contain) ; règles `object-fit: cover` retirées de detail.css et library.css.
+- Vérifié en navigateur headless avec une icône ronde de test.
+
+
+- Cause : `#detail .cover img { object-fit: cover; }` dans `frontend/assets/css/views/detail.css` s'applique aussi aux icônes carrées.
+- Afficher l'icône entière, garder le remplissage pour les vraies jaquettes.
+- Vérifier le rendu en navigateur headless.
+
+---
 ## TASK-026: Refonte de l'interface selon les maquettes docs/design/ui-refonte
 **Priority:** P1 | **Tags:** ui
 **Updated:** 2026-12-14 19:56
