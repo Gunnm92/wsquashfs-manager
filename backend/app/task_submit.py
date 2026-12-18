@@ -36,7 +36,7 @@ def blocked_reason(queue: TaskQueue, info: ImageInfo, rebuild: bool = True) -> s
     if info.state == ImageState.IN_USE:
         return "jeu en cours d'utilisation"
     if rebuild and pending_backup(info.path) is not None:
-        return "sauvegarde .old à valider ou restaurer d'abord"
+        return "ancienne version (.old) à supprimer ou restaurer d'abord"
     if queue.active_for(info.id):
         return "une tâche est déjà en attente ou en cours"
     return None
@@ -60,7 +60,7 @@ def submit(queue: TaskQueue, info: ImageInfo, kind: str, params: dict, title: st
 
 def old_action(settings: Settings, queue: TaskQueue, image_id: str, action: Callable,
                fresh: bool = True) -> ImageInfo:
-    """Valide ou restaure le .old d'une image. `fresh` : bibliothèque relue après coup (une
+    """Valide ou restaure le .old d'une image, ou annule sa dernière retouche. `fresh` : bibliothèque relue après coup (une
     action en masse la relit une seule fois à la fin : un scan complet par image prend des
     secondes)."""
     info = library_index.require_image(library_index.find_image(settings, image_id),

@@ -253,3 +253,47 @@ def test_install_clears_pending_uninstall(settings, tmp_path, monkeypatch):
                            image_path=str(tmp_path / f"{GAME}.wsquashfs"))
     install.run_install(settings, task, SimpleNamespace(log=lambda *a: None))
     assert image_delete.pending_for(settings, "m3") == [] and image_delete.pending_for(settings, "m1") == [GAME]
+
+
+def _library(tmp_path):
+    from app.config import Settings
+    roms = tmp_path / "bib" / "roms"
+    (roms / "win").mkdir(parents=True)
+    return roms, Settings(saves_dir=tmp_path / "bs", state_dir=tmp_path / "bstate", roms_dirs=[str(roms)])
+
+
+def test_catch_up_reads_the_library_before_uninstalling(tmp_path, monkeypatch):
+    """Client revenu avant la première analyse : l'image de retour garde le jeu installé."""
+    roms, settings = _library(tmp_path)
+    (roms / "win" / f"{GAME}.wsquashfs").write_bytes(b"x")
+    calls = []
+    monkeypatch.setattr(install, "uninstall", lambda s, name, ids, job=None: calls.append(name) or {"results": []})
+    image_delete.add_pending(settings, GAME, ["m3"])
+    image_delete.catch_up(settings, "m3")
+    assert calls == [] and image_delete.pending_for(settings, "m3") == []
+
+
+@pytest.mark.parametrize("state", ["absent", "vide"])
+def test_catch_up_waits_when_the_library_is_unmounted(tmp_path, monkeypatch, state):
+    roms, settings = _library(tmp_path)
+    (roms / "win").rmdir()
+    if state == "absent":
+        roms.rmdir()
+    calls = []
+    monkeypatch.setattr(install, "uninstall", lambda s, name, ids, job=None: calls.append(name) or {"results": []})
+    image_delete.add_pending(settings, GAME, ["m3"])
+    image_delete.catch_up(settings, "m3")
+    assert calls == [] and image_delete.pending_for(settings, "m3") == [GAME]
+
+
+def test_catch_up_is_not_held_by_an_empty_system_folder(tmp_path, monkeypatch):
+    """Un dossier de système sans jeu, à côté d'autres qui en ont, n'est pas un partage absent."""
+    roms, settings = _library(tmp_path)
+    (roms / "arcade").mkdir()
+    (roms / "arcade" / "Autre.wsquashfs").write_bytes(b"x")
+    settings.roms_dirs = [str(roms / "win"), str(roms / "arcade")]
+    calls = []
+    monkeypatch.setattr(install, "uninstall", lambda s, name, ids, job=None: calls.append(name) or {"results": [{"ok": True}]})
+    image_delete.add_pending(settings, GAME, ["m3"])
+    image_delete.catch_up(settings, "m3")
+    assert calls == [GAME + ".wsquashfs"] and image_delete.pending_for(settings, "m3") == []

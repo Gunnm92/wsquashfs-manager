@@ -349,6 +349,7 @@ def platform(tmp_path, monkeypatch):
     (roms / "win" / "jeu.wsquashfs").write_bytes(b"x")
     monkeypatch.setattr(deps.settings, "roms_dirs", [str(roms)])
     monkeypatch.setattr(deps.settings, "password", "")
+    monkeypatch.setattr(deps.settings, "mode", "connecte")       # page Configuration : mode connecté seulement
     return TestClient(main.app, headers={"x-wsfs-token": ""}), roms / "win"
 
 
@@ -457,6 +458,7 @@ def machine(monkeypatch):
     monkeypatch.setattr(clients_svc, "machine_rows", lambda settings: rows)
     monkeypatch.setattr(clients_svc, "open_machine", lambda settings, machine_id, timeout=3600: fake)
     monkeypatch.setattr(deps.settings, "password", "")
+    monkeypatch.setattr(deps.settings, "mode", "connecte")       # page Configuration : mode connecté seulement
     return fake, TestClient(main.app, headers={"x-wsfs-token": ""})
 
 

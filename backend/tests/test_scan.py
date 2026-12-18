@@ -197,6 +197,26 @@ def test_old_size_is_the_backup_size_next_to_the_image(tmp_path):
     assert (info.has_old, info.old_size) == (True, 1234)
 
 
+@pytest.mark.skipif(not shutil.which("mksquashfs"), reason="squashfs-tools absent")
+def test_in_place_edit_is_not_an_old_version(tmp_path):
+    """Retouche en place : aucune ancienne version gardée, seulement une annulation possible."""
+    from app.models import ImageState
+    from app.services import sqedit
+    from app.services.rebuild import Changes
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "autorun.cmd").write_bytes(b"CMD=a.exe\r\n")
+    image = tmp_path / "Jeu.wsquashfs"
+    subprocess.run(["mksquashfs", str(source), str(image), "-noappend", "-quiet"], check=True)
+    sqedit.edit(image, Changes(write={"autorun.cmd": b"CMD=b.exe\r\n"}))
+    settings = Settings(saves_dir=tmp_path / "saves", state_dir=tmp_path / "state")
+    info = _apply_dynamic(settings, ImageInfo(id="win/Jeu", path=image, name="Jeu"), set(), [], set())
+    assert (info.has_old, info.old_size, info.can_undo, info.state) == (False, 0, True, ImageState.OK)
+    sqedit.undo(image)
+    info = _apply_dynamic(settings, ImageInfo(id="win/Jeu", path=image, name="Jeu"), set(), [], set())
+    assert not info.can_undo
+
+
 def test_saves_size_cached_until_game_ends_or_forgotten(tmp_path, monkeypatch):
     """Taille des sauvegardes : mise en cache d'un scan à l'autre ; recalculée quand le jeu
     vient de se terminer, après forget_saves, sur force, ou au-delà de SAVES_TTL."""

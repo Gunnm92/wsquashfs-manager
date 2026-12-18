@@ -660,7 +660,7 @@ export function saveCell(i) {
   const box = el("span", { className: "c-saves savecell" });
   if (!r) {
     if (!i.saves_present) return box;
-    box.title = `Sauvegardes seules : ${size(i.saves_size)} · pas de copie partagée`;
+    box.title = `Sauvegardes seules : ${size(i.saves_size)}${connected() ? " · pas de copie partagée" : ""}`;
     box.append(el("span", { className: "sv-line" }, el("span", { className: "sv-size muted", textContent: size(i.saves_size) })));
     return box;
   }

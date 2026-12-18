@@ -230,7 +230,7 @@ def test_edit_matches_reference(variant: str, make, tmp_path: Path):
     assert result.old_size == old_size and result.new_size == image.stat().st_size
     assert result.new_size % 4096 == 0 and result.new_size > old_size
     assert result.backup == sqedit.sb_old_path(image) and result.backup.exists()
-    assert result.dead_bytes > 0 and sqedit.dead_bytes(image) == result.dead_bytes
+    assert result.dead_bytes > 0
     _layout(image)
 
 
@@ -285,16 +285,13 @@ def test_successive_edits_then_undo(make, tmp_path: Path):
             sqedit.edit(image, Changes(write={"z": b"z"}))
         sqedit.commit(image)
         assert not sqedit.sb_old_path(image).exists()
-    assert dead == sorted(dead) and dead[0] < dead[-1]           # cumulé
+    assert all(dead)                     # chaque édition dit ce qu'elle laisse perdu
 
     before = image.read_bytes()
-    dead_before = sqedit.dead_bytes(image)
     sqedit.edit(image, Changes(write={"docs/readme.txt": b"quatre\n", "n/e.txt": b"e"}))
-    assert sqedit.dead_bytes(image) > dead_before
     sqedit.undo(image)
     assert image.read_bytes() == before
     assert not sqedit.sb_old_path(image).exists()
-    assert sqedit.dead_bytes(image) == dead_before
     _check(image, ref, tmp_path, "apres-undo")
 
 
@@ -304,7 +301,7 @@ def test_undo_restores_original_after_one_edit(make, tmp_path: Path):
     sqedit.edit(image, _changes(tmp_path))
     sqedit.undo(image)
     assert _sha(image) == before
-    assert sqedit.dead_bytes(image) == 0 and not sqedit.dead_path(image).exists()
+    assert not sqedit.sb_old_path(image).exists()
     _check(image, ref, tmp_path)
 
 
@@ -333,7 +330,7 @@ def test_interrupted_before_superblock_leaves_image_untouched(make, tmp_path: Pa
     with pytest.raises(OSError, match="coupure"):
         sqedit.edit(image, _changes(tmp_path))
     assert image.read_bytes() == before          # même la taille : fichier retronqué
-    assert not sqedit.sb_old_path(image).exists() and not sqedit.dead_path(image).exists()
+    assert not sqedit.sb_old_path(image).exists()
     _check(image, ref, tmp_path)
 
 

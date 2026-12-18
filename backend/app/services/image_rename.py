@@ -297,7 +297,7 @@ def _refusal(settings: Settings, info, new_name: str, from_key: str, to_key: str
     if scan.image_in_use(info.path, from_key):
         return "jeu en cours sur le manager : image gardée"
     if rebuild.pending_backup(info.path) is not None:
-        return "sauvegarde .old à valider ou restaurer d'abord"
+        return "ancienne version (.old) à supprimer ou restaurer d'abord"
     if saves_sync.conflict_versions(settings, from_key):
         return "conflit de sauvegardes à départager d'abord"
     return ""

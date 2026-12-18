@@ -2,16 +2,18 @@
 
 import { api } from "./api.js";
 import { $, state, toast } from "./core.js";
+import { closeConfig } from "./config.js";
 import { loadDoctor } from "./doctor.js";
-import { paintClients, showView } from "./header.js";
+import { CONNECTED_VIEWS, paintClients, showView } from "./header.js";
 import { inst, loadInstall, paintInstall } from "./install.js";
 import { loadSaves, paintSavesView, sv } from "./saves.js";
 
-// Mode autonome : le manager ne fait que construire (Images, Dossiers), rien n'est connecté.
-// Mode connecté : sauvegardes entre clients, installation, lancement d'essai. Le client
-// d'essai se choisit dans le bandeau Clients de Sauvegardes (menu d'un client).
+// Mode autonome, la base : le manager ne fait que construire (Images, Dossiers), rien n'est connecté.
+// Mode connecté : ACTIVE en plus les sauvegardes entre clients, les réglages des machines (Configuration),
+// l'installation et le lancement d'essai. Tant que le mode n'est pas lu, rien de connecté n'est activé.
+// Le client d'essai se choisit dans le bandeau Clients de Sauvegardes (menu d'un client).
 
-export const connected = () => state.config?.mode !== "autonome";
+export const connected = () => state.config?.mode === "connecte";
 
 export const hostOn = () => Boolean(state.config && state.config.game_host && state.config.game_host !== "off");
 
@@ -21,8 +23,8 @@ export const isTrial = (m) => m.id === state.config?.game_host_machine || m.kind
 
 let appliedMode = null;         // mode affiché : le passage d'un mode à l'autre relance les lectures
 
-// Applique le mode sans recharger la page : ce qui touche un client disparaît (attribut
-// data-connected, voir app.css) ; en autonome, les clients lus sont oubliés.
+// Applique le mode sans recharger la page : en connecté, ce qui touche un client est activé (attribut
+// data-connected, voir settings.css) ; en autonome, les clients lus sont oubliés.
 export function applyMode() {
   const mode = connected() ? "connecte" : "autonome";
   const previous = appliedMode;
@@ -36,7 +38,7 @@ export function applyMode() {
   if (previous === null) return;                  // premier affichage : le démarrage charge tout
   if (mode === "autonome") {
     clearConnected();
-    if (document.body.dataset.view === "saves") showView("images");
+    if (CONNECTED_VIEWS.has(document.body.dataset.view)) showView("images");
   } else if (previous === "autonome") {
     loadInstall();
     if (document.body.dataset.view === "saves") loadSaves();
@@ -48,6 +50,8 @@ function clearConnected() {
   inst.machines = []; inst.loaded = false; inst.error = "";
   sv.machines = []; sv.games = []; sv.loaded = false; sv.error = "";
   state.doctor = null;
+  if (["conflict", "sync"].includes(state.filter.special)) state.filter.special = "";   // filtres de synchro
+  closeConfig();
   paintInstall();
   paintSavesView();
 }
@@ -69,7 +73,7 @@ const ANSI_RE = /\x1b\[([0-9;]*)m/g;
 
 export function stripAnsi(text) { return text.replace(ANSI_RE, ""); }
 
-function ansiToHtml(text) {
+export function ansiToHtml(text) {
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   let html = "", bold = false, dim = false, fg = null, last = 0, open = false;
   const flush = (chunk) => {

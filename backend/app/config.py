@@ -132,6 +132,9 @@ class Settings(BaseSettings):
     port: int = 8765
     password: str = ""
     allow_no_password: bool = False
+    # Proxy(s) devant l'interface (adresses ou réseaux, séparés par des virgules) dont l'en-tête
+    # X-Forwarded-For est cru ; vide : défaut d'uvicorn (127.0.0.1, ou FORWARDED_ALLOW_IPS)
+    trusted_proxies: str = ""
 
     # Outils (chemins sur la SteamBox)
     mksquashfs: str = "mksquashfs"

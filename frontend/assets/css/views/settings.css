@@ -1,5 +1,5 @@
-/* Mode autonome : ce qui touche une machine disparaît (la fenêtre Réglages suit l'état affiché) */
-body[data-mode="autonome"] [data-connected] { display: none !important; }
+/* Autonome par défaut : ce qui touche une machine n'est activé qu'en mode connecté (mode.js applyMode) */
+body:not([data-mode="connecte"]) [data-connected] { display: none !important; }
 
 /* ------------------------------------------------------------------ Réglages (page, menu ⚙) */
 

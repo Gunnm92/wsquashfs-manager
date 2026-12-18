@@ -49,7 +49,7 @@ function lineDiff(before, after) {
 }
 
 const spaceNotices = (space) => space.map((s) => notice(s.needed > s.free ? "err" : "info",
-  `${s.path} : ${size(s.needed)} nécessaires (anciennes images gardées en .old), ${size(s.free)} libres`, "drive"));
+  `${s.path} : ${size(s.needed)} nécessaires si les images sont reconstruites (originaux gardés en .old), ${size(s.free)} libres`, "drive"));
 
 const waiting = (text) => el("div", { className: "notice info" }, el("span", { className: "spinner" }), el("span", { textContent: text }));
 

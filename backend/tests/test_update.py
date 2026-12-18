@@ -13,7 +13,6 @@ from app.models import Task
 from app.services import scan
 from app.services.errors import ManagerError
 from app.services.jobs import Job
-from app.services.rebuild import validate_backup
 from app.services.update import default_anchor, plan_update, run_update
 
 pytestmark = pytest.mark.skipif(not shutil.which("mksquashfs"), reason="squashfs-tools absent")
@@ -104,5 +103,21 @@ def test_run_update_rebuilds_and_sets_aside_masked_saves(env):
     aside = next(settings.saves_dir.glob("Jeu.avant-maj-*"))
     assert (aside / "pfx/drive_c/Game/Game.exe").read_bytes() == b"ancienne copie"
     # Rejouée sur l'image à jour : plus rien à faire
-    validate_backup(image)
     assert run_update(settings, task, Job()).startswith("Rien à mettre à jour")
+
+
+def test_masking_files_found_in_the_launcher_folder(env):
+    """Le lanceur range les sauvegardes sous la clé du jeu, pas sous le nom de l'image."""
+    from app.services.saves import tech_name
+    from app.services.update import set_aside_masked
+    settings, image, patch, _ = env
+    image = image.rename(image.with_name("Crazy Taxi 3.wsquashfs"))
+    key = tech_name("Crazy Taxi 3")
+    masking = settings.saves_dir / key / "pfx" / "drive_c" / "Game" / "Game.exe"
+    masking.parent.mkdir(parents=True)
+    masking.write_bytes(b"ancienne copie")
+    plan = plan_update(settings, image, patch, "drive_c/Game", version="2.0")
+    assert plan.masked == ["drive_c/Game/Game.exe"]
+    aside = set_aside_masked(settings, image, plan.masked)
+    assert aside is not None and aside.parent.name.startswith(f"{key}.avant-maj-")
+    assert not masking.exists() and (aside / "drive_c/Game/Game.exe").read_bytes() == b"ancienne copie"

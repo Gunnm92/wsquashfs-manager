@@ -42,7 +42,8 @@
       <div data-f><dt>autorun.cmd</dt><dd>La petite fiche, dans l'image, qui dit quoi lancer et avec quels réglages.</dd></div>
       <div data-f><dt>Sauvegardes</dt><dd>Tout ce que le jeu écrit (parties, options), gardé à part dans <code>saves/&lt;jeu&gt;</code>.</dd></div>
       <div data-f><dt>Surcharge</dt><dd>Un réglage essayé à côté de l'image, sans la reconstruire. Batocera ne le voit pas.</dd></div>
-      <div data-f><dt>.old</dt><dd>L'ancienne version d'une image, gardée après une modification jusqu'à ce que tu la supprimes ou la restaures.</dd></div>
+      <div data-f><dt>.old</dt><dd>L'ancienne version d'une image, gardée après une <b>reconstruction</b> jusqu'à ce que tu la supprimes ou la restaures. Une petite modification (illustration, autorun, quelques fichiers) est faite en place et n'en laisse pas : voir Retouche en place.</dd></div>
+      <div data-f><dt>Retouche en place</dt><dd>Modification de quelques secondes, sans copie de l'image. Elle s'annule pendant 7 jours (menu <b>⋯</b> de la fiche, <b>Annuler la dernière modification</b>), jusqu'à la modification suivante. Le petit fichier <code>.sb-old</code> qui le permet s'efface ensuite tout seul.</dd></div>
       <div data-f><dt>Runner</dt><dd>Le Wine ou le Proton qui fait tourner le jeu Windows sous Linux. « Aucun » : choisi par le lanceur ; « custom » : un Wine du client (<code>RUNNER=</code>) ; « intégré » : copié dans l'image.</dd></div>
       <div data-f><dt>Prefix</dt><dd>Le dossier de configuration Windows du jeu (registre, fichiers système). Il vient de l'image (wine, proton) ou est créé au lancement (aucun). → <a href="#h-types">Prefix des images</a></dd></div>
       <div data-f><dt>Client</dt><dd>Une machine qui lance les jeux : PC, Steam Deck, AIBox, Batocera… Un client associé partage ses sauvegardes avec le manager. Le <b>client d'essai</b> sert aux lancements d'essai.</dd></div>
@@ -50,17 +51,17 @@
       <div data-f><dt>À traiter</dt><dd>Les pastilles au-dessus de la liste : un compteur par situation à régler (sans version, surcharge à inscrire, ancienne version…). Un clic filtre la liste ; un second clic retire le filtre.</dd></div>
     </dl>
 
-    <div class="tip" data-f><svg class="ico"><use href="#i-shield"/></svg><span>Rien n'est jamais détruit sans confirmation : une image modifiée est reconstruite à côté, et l'ancienne reste en <code>.old</code> tant que tu ne l'as pas supprimée ou restaurée.</span></div>
+    <div class="tip" data-f><svg class="ico"><use href="#i-shield"/></svg><span>Rien n'est jamais détruit sans confirmation : une image reconstruite l'est à côté, et l'ancienne reste en <code>.old</code> tant que tu ne l'as pas supprimée ou restaurée ; une petite retouche en place s'annule pendant 7 jours.</span></div>
   </section>
 
   <!-- ============================================================ L'interface -->
   <section class="hpage" data-page="ui" id="h-ui" hidden>
     <h1>L'interface</h1>
-    <p class="lead">Trois vues, une seule barre en haut. Les images s'ouvrent dans une fiche à droite, et les réglages ont leur propre page (menu <b>⚙</b>).</p>
+    <p class="lead">Une vue principale (trois en mode Connecté), une seule barre en haut. Les images s'ouvrent dans une fiche à droite, et les réglages ont leur propre page (menu <b>⚙</b>).</p>
 
     <h2>En-tête</h2>
     <ul data-f>
-      <li><b>Images · Configuration · Sauvegardes</b> : <b>Images</b> est la vue principale (images, dossiers de jeu et de travail, et l'essentiel des sauvegardes : état, synchro). <b>Sauvegardes</b> est l'onglet des opérations sensibles (source choisie à la main, restauration, suppressions, Switch) ; son compteur ne montre que les conflits. Il n'apparaît qu'en mode Connecté (voir <a href="#hs-mode">Mode</a> dans les réglages).</li>
+      <li><b>Images</b>, et en mode Connecté <b>Configuration</b> et <b>Sauvegardes</b> : <b>Images</b> est la vue principale (images, dossiers de jeu et de travail, et l'essentiel des sauvegardes : état, synchro). <b>Sauvegardes</b> est l'onglet des opérations sensibles (source choisie à la main, restauration, suppressions, Switch) ; son compteur ne montre que les conflits. <b>Configuration</b> règle les machines et les plateformes. Ces deux onglets ne sont activés qu'en mode Connecté (voir <a href="#hs-mode">Mode</a> dans les réglages).</li>
       <li><b>Client affiché</b> (mode Connecté) : « Tous » ou un seul client, et il filtre les vues. <b>Images</b> ne montre que les images installées sur ce client ; <b>Sauvegardes</b> ne montre que les jeux présents sur lui (sans les lignes « Absente »), avec la synchro de ce client. « Tous » montre tout. Les dossiers de travail (<code>.wine</code>) ne sont sur aucun client : ils n'apparaissent qu'avec « Tous » ; dans <b>Réglages</b>, il désigne le client dont on règle l'essai ou le diagnostic. Le choix reste d'une visite à l'autre.</li>
       <li><b>Tâches</b> (bouton à droite) : la file des reconstructions, vérifications et compressions. Un point animé pendant un travail ; un chiffre rouge si une tâche a échoué. Le panneau permet de voir l'état de chaque tâche et d'effacer les terminées (le journal de chaque image est conservé).</li>
       <li><b>⚙ Menu</b> : <b>Réglages</b> (la page des réglages), <b>Actualiser</b> (relit les images ajoutées ou modifiées ; les autres viennent du cache), <b>Aide</b>.</li>
@@ -92,7 +93,7 @@
       <li><b>Formulaire</b> ou <b>Texte brut</b> (fins de ligne CRLF ou LF). <b>Ajouter une clé</b> propose les clés reconnues.</li>
       <li><b>✦ Proposer</b> : analyse les exécutables de l'image et propose un autorun, avec la raison de chaque réglage.</li>
       <li><b>Contrôler</b> (bouclier) : vérifie sans rien écrire. <b>Annuler</b> (flèche) : abandonne les modifications. <b>Mémoriser</b> (signet) : garde ces réglages pour ce jeu, appliqués aux prochaines propositions.</li>
-      <li><b>Comment appliquer</b> : <b>Surcharge</b> (écrit à côté de l'image, effet au prochain lancement, sans reconstruction) ou <b>Reconstruire l'image</b> (définitif, l'original est gardé en <code>.old</code>). Le bouton de moment (éclair, lune) choisit maintenant ou cette nuit.</li>
+      <li><b>Comment appliquer</b> : <b>Surcharge</b> (écrit à côté de l'image, effet au prochain lancement, sans reconstruction) ou <b>Inscrire dans l'image</b> (durable : en place et annulable 7 jours si possible, sinon reconstruction avec l'original gardé en <code>.old</code>). Le bouton de moment (éclair, lune) choisit maintenant ou cette nuit.</li>
     </ul>
 
     <h2>Installer sur un client</h2>
@@ -113,7 +114,7 @@
       <li>Les actions propres aux images (autorun en lot, fichiers, vérification…) ignorent les dossiers de travail de la sélection.</li>
     </ul>
 
-    <h2 id="h-config">Configuration</h2>
+    <h2 id="h-config">Configuration (mode Connecté)</h2>
     <ul data-f>
       <li>Les <b>réglages communs</b> du lanceur (<code>DXVK</code>, <code>FSR4</code>, <code>NVAPI</code>, <code>WINE</code>…) s'appliquent à toutes les images d'une machine ou d'une plateforme, sans toucher à chaque <code>autorun.cmd</code>. L'ordre, du plus faible au plus fort : défauts du lanceur, machine, plateforme, image, surcharge du jeu.</li>
       <li><b>Machines</b> : le fichier <code>~/.config/wsquashfs/defaults.autorun</code> du client, lu et écrit par son agent. Les variables <code>WSQUASHFS_*</code> posées sur le client l'emportent sur ce fichier : la fiche les signale.</li>
@@ -128,7 +129,7 @@
     <h2>Réglages</h2>
     <p data-f>Menu <b>⚙</b> › Réglages. Une page avec un sommaire à gauche. Les modifications attendent le bouton <b>Enregistrer</b> (barre du bas) ; <b>Annuler</b> rétablit l'état précédent.</p>
     <dl class="glossary">
-      <div data-f id="hs-mode"><dt>Mode</dt><dd><b>Autonome</b> : construire et maintenir les images, sans client ni sauvegardes. <b>Connecté</b> : sauvegardes entre clients, installation et lancement d'essai.</dd></div>
+      <div data-f id="hs-mode"><dt>Mode</dt><dd><b>Autonome</b> : construire et maintenir les images, sans client. <b>Connecté</b> active en plus les sauvegardes entre clients, la page Configuration, l'installation et le lancement d'essai.</dd></div>
       <div data-f id="hs-saves"><dt>Sauvegardes</dt><dd><b>Synchronisation automatique</b> (jamais, 10 min, 1 h, 6 h) : les clients à synchro auto activée et en retard reçoivent la version du manager. <b>Adresse du manager pour les clients</b> : <code>https://hôte:port</code> par laquelle les clients le joignent ; déclarée à chaque client associé ; vide : pas de synchro automatique.</dd></div>
       <div data-f id="hs-clients"><dt>Clients</dt><dd>Les clients associés (icône, état, <b>en jeu</b> avec le jeu en cours, manettes branchées en infobulle, version du lanceur), dans l'ordre choisi avec les flèches ▲ ▼ de chaque ligne : c'est l'ordre du bandeau. <b>Associer un client</b> : code <code>wsq://…</code> à coller. Le menu d'un client : Utiliser pour les essais, Diagnostic et Maintenance (client d'essai), icône, Dossiers synchronisés, Oublier ce client.</dd></div>
       <div data-f id="hs-library"><dt>Bibliothèque</dt><dd>Les systèmes pris en compte dans la liste des images. Seuls les dossiers qui contiennent des images <code>.wsquashfs</code> ou des dossiers de jeu sont proposés ; la liste suit le disque. <b>Tout le dossier</b> lit aussi les systèmes ajoutés plus tard ; <b>Choisir les systèmes</b> ne lit que les cochés (avancé : dossiers de base, autres dossiers hors du dossier des roms).</dd></div>
@@ -172,7 +173,7 @@
         <li>Fiche du jeu → onglet <b>Lancement</b> → <b>Modifier</b> (ou menu … → Modifier l'autorun). Le panneau passe en édition : rien n'est écrit tant que tu n'enregistres pas.</li>
         <li>Modifier une valeur, ou <b>Ajouter une clé</b>. Chaque réglage est expliqué dans <a href="#h-keys">Réglages de l'autorun</a>. <b>Contrôler</b> vérifie l'ensemble sans rien écrire.</li>
         <li>Choisir <b>Surcharge</b> : le réglage s'applique au prochain lancement, en quelques secondes, sans reconstruire. Batocera, lui, ne le voit pas.</li>
-        <li>Quand le jeu marche : <b>Inscrire dans l'image</b> (ou <b>Reconstruire l'image</b>) pour inscrire le réglage dedans. L'ancienne image est gardée en <code>.old</code>.</li>
+        <li>Quand le jeu marche : <b>Inscrire dans l'image</b>. La retouche s'annule pendant 7 jours (menu <b>⋯</b>).</li>
       </ol>
     </details>
 
@@ -182,7 +183,7 @@
         <li>Fiche du jeu → badge d'illustration (ou menu … → Ajouter l'illustration). Pour plusieurs images : les cocher, puis <b>Ajouter l'illustration</b> dans la barre de sélection.</li>
         <li>Choisir dans l'aperçu et la galerie SteamGridDB. Une clé API doit être enregistrée (Réglages → Illustrations).</li>
         <li><b>Ajouter</b> ne reconstruit pas les images : seules celles qui n'ont pas encore d'illustration sont touchées. Pour un <b>dossier de jeu</b>, l'illustration est écrite dans le dossier, sans reconstruction.</li>
-        <li><b>Remplacer</b> reconstruit l'image : l'original est gardé en <code>.old</code>.</li>
+        <li><b>Remplacer</b> change l'illustration en quelques secondes, sans ancienne version : menu <b>⋯</b>, <b>Annuler la dernière modification</b> pour revenir en arrière (7 jours). Si l'image ne s'y prête pas, elle est reconstruite et l'original gardé en <code>.old</code>.</li>
       </ol>
     </details>
 
@@ -202,14 +203,14 @@
         <li>Déposer la nouvelle version (ou le patch) dans un dossier du serveur.</li>
         <li>Fiche du jeu → menu … → <b>Nouvelle version…</b> (ou le lien <b>Mettre à jour</b> dans l'aperçu), indiquer ce dossier.</li>
         <li><b>Aperçu</b> : la liste des fichiers ajoutés, remplacés et supprimés, et la place disque nécessaire.</li>
-        <li><b>Mettre à jour</b>. L'ancienne image est gardée en <code>.old</code>.</li>
+        <li><b>Mettre à jour</b>. L'ancienne image est gardée en <code>.old</code> (un petit patch est appliqué en place, annulable 7 jours).</li>
       </ol>
     </details>
 
     <details class="guide" id="g-old" data-f>
       <summary><svg class="ico"><use href="#i-history"/></svg><span>Supprimer ou restaurer l'ancienne version (.old)</span><svg class="ico chev"><use href="#i-chevd"/></svg></summary>
       <ol>
-        <li>Après une reconstruction ou une mise à jour, la fiche affiche « Une ancienne version est conservée », et la pastille <i>ancienne version à supprimer ou restaurer</i> apparaît dans la liste.</li>
+        <li>Après une reconstruction complète, la fiche affiche « Une ancienne version est conservée », et la pastille <i>ancienne version à supprimer ou restaurer</i> apparaît dans la liste.</li>
         <li>Lancer le jeu pour vérifier qu'il marche toujours.</li>
         <li><b>Supprimer l'ancienne version</b> l'efface définitivement ; <b>Restaurer l'ancienne version</b> remet l'image d'avant la modification (la reconstruction est perdue).</li>
         <li>Pour plusieurs jeux à la fois : les sélectionner, puis <b>Supprimer les anciennes versions (.old)</b> (confirmation avec le nombre d'images et la place libérée).</li>

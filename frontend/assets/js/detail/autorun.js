@@ -2,7 +2,7 @@
 
 import { reportSkipped } from "../actions.js";
 import { api } from "../api.js";
-import { $, el, icon, state, toast } from "../core.js";
+import { $, KEEP_NOTE, el, icon, state, toast } from "../core.js";
 import { KEY_LABELS, isDossier, leaveEdit, markDirty, showTab } from "./detail.js";
 import { loadLibrary } from "../library.js";
 import { queued } from "../tasks.js";
@@ -183,7 +183,7 @@ export async function commitOverrides(ids) {
   const withOverride = ids.filter((id) => (state.byId.get(id)?.override || []).length);
   if (!withOverride.length) { alert("Aucune image sélectionnée n'a de surcharge."); return; }
   const folders = withOverride.filter((id) => isDossier(state.byId.get(id))).length, images = withOverride.length - folders;
-  if (!confirm([images ? `Inscrire la surcharge dans ${images} image(s) ? Chaque image est reconstruite (original gardé en .old), puis sa surcharge supprimée.` : "",
+  if (!confirm([images ? `Inscrire la surcharge dans ${images} image(s) ? La surcharge est ensuite supprimée. ${KEEP_NOTE}` : "",
     folders ? `${folders} dossier(s) de jeu : surcharge reportée tout de suite dans l'autorun.cmd.` : ""].filter(Boolean).join("\n"))) return;
   try {
     const data = await api("/api/mass/override/commit", { method: "POST", body: { ids: withOverride, when: whenOf() } });
@@ -265,7 +265,7 @@ export function init() {
     }
   };
   $("a-save").onclick = async () => {
-    if (!confirm("Reconstruire l'image avec cet autorun ? L'original sera conservé en .old jusqu'à validation.")) return;
+    if (!confirm(`Inscrire cet autorun dans l'image ? ${KEEP_NOTE}`)) return;
     try {
       const data = await api(`/api/image/autorun?id=${encodeURIComponent(state.current.id)}`, { method: "POST", body: autorunBody() });
       const hadOverride = Boolean(state.autorun?.override);

@@ -6,7 +6,7 @@ import { openImageRename } from "./image-rename.js";
 import { openInstall } from "./install-dialog.js";
 import { isWsq, selectedIds } from "./install.js";
 import { api } from "./api.js";
-import { $, el, helpLink, icon, setUnavailable, size, state, storage, toast, withBusy } from "./core.js";
+import { $, KEEP_NOTE, el, helpLink, icon, setUnavailable, size, state, storage, toast, withBusy } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { TRIAL_DURS, isDossier, oldAction, paintTrial, setAutorunEdit, showTab, syncLine, trialPrefs } from "./detail/detail.js";
 import { loadLibrary } from "./library.js";
@@ -105,11 +105,12 @@ export function paintSyncButtons() {
 
 const NO_SAVES = "Aucune sauvegarde pour ce jeu";
 const NO_OLD = "Aucune ancienne version (.old) pour ce jeu";
+const NO_UNDO = "Rien à annuler : pas de retouche en place récente (7 jours), ou image modifiée depuis";
 // Raison d'une action qui a besoin du client d'essai (vide : il est choisi)
 const trialReason = () => hostOn() ? "" : "Aucun client d'essai : choisir un client (menu d'un client, « Utiliser pour les essais »)";
 
 async function applyRelink(id, sug, button) {
-  if (!confirm(`Reconstruire « ${state.current.name} » : réécrire ${sug.rewritten} lien(s) en relatif. L'original est gardé en .old.`)) return;
+  if (!confirm(`Modifier « ${state.current.name} » : réécrire ${sug.rewritten} lien(s) en relatif. ${KEEP_NOTE}`)) return;
   button.disabled = true;
   try {
     await api(`/api/image/relink?id=${encodeURIComponent(id)}`, { method: "POST", body: { when: whenOf() } });
@@ -158,6 +159,7 @@ export function init() {
       menuItem("Nouvelle version…", "upload", () => showTab("version")),
       setUnavailable(menuItem("Supprimer l'ancienne version", "archive-x", () => oldAction("validate", `Supprimer définitivement l'ancienne version de « ${i.name} » (.old) ?`)), i.has_old ? "" : NO_OLD),
       setUnavailable(menuItem("Restaurer l'ancienne version", "undo", () => oldAction("restore", "Remettre l'ancienne version à la place de l'image actuelle (.old) ? La reconstruction sera perdue.")), i.has_old ? "" : NO_OLD),
+      setUnavailable(menuItem("Annuler la dernière modification", "history", () => oldAction("undo", `Annuler la dernière modification de « ${i.name} » ? L'image redevient telle qu'elle était juste avant ; la modification est perdue.`)), i.can_undo ? "" : NO_UNDO),
       ...(connected() && isWsq(i) ? [menuItem("Supprimer l'image…", "trash", () => openImageDelete([i]), { danger: true })] : []),
     ];
     // Dossier de jeu : compression en image .wsquashfs, puis suppression du dossier (image vérifiée avant)

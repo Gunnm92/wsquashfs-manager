@@ -16,6 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import __version__, auth, background, deps, machines, task_submit
+from .body_limit import BodyLimit
 from .config import Settings
 from .routes import (
     assets,
@@ -109,9 +110,14 @@ async def simple_auth(request: Request, call_next):
     # Starlette décode les en-têtes en latin-1 : on retrouve les octets reçus.
     # Une HTTPException levée dans un middleware donnerait une erreur 500.
     token = request.headers.get("x-wsfs-token", "").encode("latin-1")
-    if not auth.same(token, auth.token(deps.settings.password)):
+    if not auth.same(token, auth.token(deps.settings)):
         return JSONResponse({"detail": "mot de passe invalide"}, status_code=401)
     return await call_next(request)
+
+
+# Aucune route de l'interface ne reçoit de gros fichier (réglages, autorun, listes d'identifiants) ;
+# /login est lu avant tout contrôle. Ajouté en dernier : s'applique avant les autres.
+app.add_middleware(BodyLimit, default=4 << 20, limits={("POST", "/login"): 64 << 10})
 
 
 # Routeurs : l'ordre d'inclusion suit celui des routes d'origine
@@ -148,4 +154,7 @@ def run() -> None:
     # avertissements sortaient. Les journaux d'uvicorn ont leurs propres handlers.
     logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
     check_access(deps.settings)
-    uvicorn.run(app, host=deps.settings.host, port=deps.settings.port)
+    # Derrière un proxy déclaré, request.client est l'adresse du navigateur (X-Forwarded-For) : la limite
+    # d'essais de /login ne bloque plus tout le monde à la fois. Sinon l'en-tête n'est pas cru.
+    uvicorn.run(app, host=deps.settings.host, port=deps.settings.port,
+                forwarded_allow_ips=deps.settings.trusted_proxies or None)

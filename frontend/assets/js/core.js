@@ -110,6 +110,10 @@ export function ago(t) {
   return `il y a ${k} ${unit === "an" && k > 1 ? "ans" : unit}`;
 }
 
+// Ce que devient l'image d'origine quand on modifie une image (retouche en place ou reconstruction, au choix
+// du serveur : services/rebuild.py)
+export const KEEP_NOTE = "Petite modification : faite en place, annulable pendant 7 jours. Sinon l'image est reconstruite et l'original gardé en .old.";
+
 export const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
 
 // Action impossible : elle reste visible, grisée (disabled + aria-disabled), la raison en infobulle

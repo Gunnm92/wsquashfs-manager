@@ -34,7 +34,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from ..config import Settings, saves_machines
 from . import activity, saves_archive, saves_keys, saves_store, saves_sync
@@ -104,12 +104,22 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
 
     Machine = Annotated[dict, Depends(caller)]
 
+    def body_of(model: type[BaseModel]):
+        """Corps JSON lu après le contrôle du jeton (un corps en paramètre de route serait lu avant,
+        même sans jeton). Invalide : 400, comme l'agent."""
+        async def read(request: Request, machine: Machine):
+            try:
+                return model.model_validate_json(await request.body())
+            except ValidationError:
+                raise HTTPException(status_code=400, detail="requête illisible") from None
+        return Depends(read)
+
     @router.get("/v1/info")
     def info(machine: Machine):
         return {"host": socket.gethostname(), "version": "manager"}
 
     @router.post("/v1/events")
-    def events(body: EventBody, machine: Machine):
+    def events(machine: Machine, body: Annotated[EventBody, body_of(EventBody)]):
         """Partie lancée ou terminée sur ce client (activity.py) ; l'interface la lit ensuite."""
         _check_game(body.game)
         activity.record(settings_of(), machine, body.model_dump())
@@ -247,7 +257,7 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
         return response
 
     @router.post("/v1/saves/state")
-    def saves_state(machine: Machine, body: StateBody):
+    def saves_state(machine: Machine, body: Annotated[StateBody, body_of(StateBody)]):
         settings = settings_of()
         _check_game(body.game)
         game = saves_keys.resolve_game(settings, body.game, exact=False)

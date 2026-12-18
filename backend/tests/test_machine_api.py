@@ -370,3 +370,11 @@ def test_put_from_old_client_stored_under_key(mapi):
     assert saves_store.reserve_games(settings) == ["splitfiction"]
     got = client.get("/v1/saves/tar", params={"game": "Split Fiction"}, headers=headers_a)
     assert got.status_code == 200 and got.content == gz("v2")
+
+
+def test_events_checks_the_token_before_the_body():
+    """Sans jeton : refusé sans lire le corps."""
+    from app import machines
+    from tests.test_api import _endless_post
+    status, read = _endless_post(machines.machine_app, "/v1/events")
+    assert status == 401 and read <= 1_000_000

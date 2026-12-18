@@ -1,7 +1,7 @@
 // detail/version.js — Montée de version : mise à jour d'une image depuis un dossier source.
 
 import { api } from "../api.js";
-import { $, el, size, state } from "../core.js";
+import { $, KEEP_NOTE, el, size, state } from "../core.js";
 import { notice } from "./autorun.js";
 import { markDirty, resetVersionForm } from "./detail.js";
 import { queued } from "../tasks.js";
@@ -45,7 +45,7 @@ export function init() {
         el("h3", { textContent: r.changed ? `Dans ${r.anchor || "la racine"} : ${r.added_count} ajouté(s), ${r.replaced_count} remplacé(s), ${r.deleted_count} supprimé(s), ${r.same} identique(s)` : "Rien à mettre à jour" }),
         el("dl", {}, el("dt", { textContent: "Version" }), el("dd", { textContent: `${r.version_before || "—"} → ${r.version || "inchangée"}${r.version_hint ? ` (${r.version_hint})` : ""}` }),
           el("dt", { textContent: "À copier" }), el("dd", { textContent: size(r.copy_size) }),
-          el("dt", { textContent: "Disque" }), el("dd", { textContent: `${size(r.space.needed)} nécessaires (ancienne image gardée en .old), ${size(r.space.free)} libres` })),
+          el("dt", { textContent: "Disque" }), el("dd", { textContent: `${size(r.space.needed)} nécessaires si l'image est reconstruite (original gardé en .old), ${size(r.space.free)} libres` })),
         ...[fileList(`Ajoutés${more(r.added_count, r.added.length)}`, r.added, (a) => `+ ${a.path}  (${size(a.size)})`),
           fileList(`Remplacés${more(r.replaced_count, r.replaced.length)}`, r.replaced, (x) => `~ ${x.path}  (${size(x.before)} → ${size(x.after)})`),
           fileList(`Supprimés${more(r.deleted_count, r.deleted.length)}`, r.deleted, (d) => `- ${d}`),
@@ -58,7 +58,7 @@ export function init() {
     }
   };
   $("u-run").onclick = async () => {
-    if (!confirm("Mettre à jour l'image ? L'original sera conservé en .old jusqu'à validation.")) return;
+    if (!confirm(`Mettre à jour l'image ? ${KEEP_NOTE}`)) return;
     try {
       await api(`/api/image/update?id=${encodeURIComponent(state.current.id)}`, { method: "POST", body: updateBody() });
       $("u-run").disabled = true;

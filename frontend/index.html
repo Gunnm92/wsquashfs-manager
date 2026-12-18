@@ -91,7 +91,7 @@
   <nav class="views seg" id="views" aria-label="Sections">
     <span class="ind" aria-hidden="true"></span>
     <button data-view="images" class="ico-only" title="Bibliothèque" aria-label="Bibliothèque"><span data-aico="cartridge" data-cls="lg"></span><span class="count" id="count-images"></span></button>
-    <button data-view="config" class="ico-only" title="Réglages de lancement : réglages communs des machines et plateformes" aria-label="Réglages de lancement"><span data-aico="display" data-cls="lg"></span></button>
+    <button data-view="config" data-connected class="ico-only" title="Réglages de lancement : réglages communs des machines et plateformes" aria-label="Réglages de lancement"><span data-aico="display" data-cls="lg"></span></button>
     <button data-view="saves" data-connected class="ico-only" title="Sauvegardes : copies manuelles, restaurations, suppressions, conflits, Switch et dossiers déclarés" aria-label="Sauvegardes"><span data-aico="save" data-cls="lg"></span><span class="count" id="count-saves"></span></button>
   </nav>
   <span id="status"></span>
@@ -162,7 +162,7 @@
       <span class="sep"></span>
       <button class="iconbtn bare lg" id="btn-verify" title="Vérifier" aria-label="Vérifier l'intégrité des images sélectionnées"><span data-aico="shield"></span></button>
       <button class="iconbtn bare lg" id="btn-cover" title="Ajouter l'illustration" aria-label="Ajouter l'illustration aux images sélectionnées qui n'en ont pas, sans les reconstruire"><svg class="ico"><use href="#i-image"/></svg></button>
-      <button class="iconbtn bare lg" id="btn-cover-replace" title="Remplacer l'illustration" aria-label="Remplacer l'illustration des images sélectionnées : reconstruction, l'original est gardé en .old"><svg class="ico"><use href="#i-refresh"/></svg></button>
+      <button class="iconbtn bare lg" id="btn-cover-replace" title="Remplacer l'illustration" aria-label="Remplacer l'illustration des images sélectionnées : en place (annulable 7 jours) si possible, sinon reconstruction avec l'original gardé en .old"><svg class="ico"><use href="#i-refresh"/></svg></button>
       <button class="iconbtn bare lg" id="btn-mass-validate" title="Supprimer les anciennes versions (.old)" aria-label="Supprimer les anciennes versions (.old) des images sélectionnées"><svg class="ico"><use href="#i-archive-x"/></svg></button>
       <button class="iconbtn bare lg" id="btn-mass-commit" title="Inscrire les surcharges" aria-label="Reconstruire chaque image avec son autorun effectif, puis supprimer la surcharge"><svg class="ico"><use href="#i-filepen"/></svg></button>
       <button class="iconbtn bare lg" id="btn-sync" data-connected title="Synchroniser les sauvegardes" aria-label="Synchroniser les sauvegardes des jeux sélectionnés : la version la plus avancée vers les clients joignables en retard"><span data-aico="sync"></span></button>
@@ -289,9 +289,9 @@
           <button type="button" class="choice" id="a-override" title="Appliquer tout de suite : écrit &lt;jeu&gt;.wsquashfs.autorun à côté de l'image, effet au prochain lancement (ignoré par Batocera)">
             <svg class="ico" style="color:var(--warn)"><use href="#i-zap"/></svg>
             <span><b>Surcharge</b><span>Essayer sans reconstruire : écrit à côté de l'image, effet au prochain lancement. Ignorée par Batocera.</span></span></button>
-          <button type="button" class="choice strong" id="a-save" title="Inscrit l'autorun dans l'image ; l'ancienne est gardée en .old">
+          <button type="button" class="choice strong" id="a-save" title="Inscrit l'autorun dans l'image : en place (annulable 7 jours) si possible, sinon reconstruction avec l'original gardé en .old">
             <svg class="ico" style="color:var(--accent-300)"><use href="#i-hammer"/></svg>
-            <span><b>Reconstruire l'image</b><span>Définitif : l'autorun est inscrit dans l'image, l'original est gardé en .old.</span></span></button>
+            <span><b>Inscrire dans l'image</b><span>Durable : quelques secondes en place, annulable 7 jours. Si ce n'est pas possible, l'image est reconstruite et l'original gardé en .old.</span></span></button>
         </div>
       </div>
 
@@ -308,7 +308,7 @@
         <button type="button" class="linklike with-ico" id="v-back"><svg class="ico xs" style="transform:rotate(180deg)"><use href="#i-chevr"/></svg>Aperçu</button>
         <p class="dsec" style="flex:1;text-align:right">Nouvelle version</p>
       </div>
-      <p class="pane-intro">Appliquer un nouveau build ou un patch (dossier sur le serveur) au dossier du jeu dans l'image. Aperçu d'abord ; l'original est gardé en .old.</p>
+      <p class="pane-intro">Appliquer un nouveau build ou un patch (dossier sur le serveur) au dossier du jeu dans l'image. Aperçu d'abord. Un petit patch est appliqué en place (annulable 7 jours) ; sinon l'image est reconstruite et l'original gardé en .old.</p>
       <div class="dcard form">
         <div class="v-form">
           <label class="field">Dossier source<input id="u-source" placeholder="/config/Téléchargements/Jeu v1.2"></label>

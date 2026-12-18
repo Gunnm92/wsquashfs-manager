@@ -66,8 +66,10 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(360px, 44
 
 /* Tableau : Jeu, Taille, Sauvegarde, Installé sur. Cadre arrondi, défilement horizontal dans le cadre */
 .ilist { padding: 0; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--divider); overflow-x: auto; }
-.ilist .grow { grid-template-columns: 24px minmax(240px, 1fr) 92px 100px minmax(130px, 170px) minmax(120px, 190px); gap: 16px; min-width: 760px;
+.ilist .grow { grid-template-columns: 24px minmax(240px, 1fr) 92px 100px minmax(130px, 170px) var(--col-inst, minmax(120px, 190px)); gap: 16px; min-width: var(--list-min, 760px);
   padding: 10px 16px 10px 12px; border-radius: 0; border-bottom: 1px solid var(--divider); }
+/* Autonome : pas de colonne « Installé sur » (library.js) */
+body:not([data-mode="connecte"]) #main .ilist { --col-inst: ; --list-min: 680px; }
 #rows > .grow:last-child { border-bottom: 0; }
 .ilist .grow.head { padding: 12px 16px 12px 12px; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--faint); }
 .ilist .grow.head .hsort { display: inline-flex; align-items: center; gap: 8px; }
@@ -182,6 +184,7 @@ main.images.with-detail .ilist :is(.c-inst, .c-prefix) { display: none !importan
 .ilist .prefix .psize { font-variant-numeric: tabular-nums; color: var(--text); }
 .ilist .prefix.none .psize { color: var(--muted); }
 @media (max-width: 1100px) {
-  .ilist:not(.svlist) .grow { grid-template-columns: 24px minmax(220px, 1fr) 88px minmax(120px, 160px) minmax(110px, 170px); min-width: 640px; }
+  .ilist:not(.svlist) .grow { grid-template-columns: 24px minmax(220px, 1fr) 88px minmax(120px, 160px) var(--col-inst, minmax(110px, 170px)); min-width: var(--list-min, 640px); }
+  body:not([data-mode="connecte"]) #main .ilist { --list-min: 530px; }
   .ilist:not(.svlist) .grow > .c-prefix { display: none; }
 }

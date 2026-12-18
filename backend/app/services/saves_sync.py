@@ -15,9 +15,12 @@ L'état exposé à l'interface est dans saves_status.py.
 from __future__ import annotations
 
 import logging
+import os
 import secrets
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 from ..config import Settings
 from ..models import Task, TaskStatus
@@ -124,9 +127,13 @@ def pull_one(settings: Settings, host: AgentHost, source: str, game: str,
         result["message"] = f"aucune sauvegarde sur {source}"
         return result
     d = reserve_dir(settings, game)
-    part = d / "fetch.part"
+    part: Path | None = None
     try:
         d.mkdir(parents=True, exist_ok=True)
+        # Un fichier par récupération : deux clients peuvent envoyer le même jeu en même temps
+        fd, part_name = tempfile.mkstemp(dir=d, prefix="fetch-", suffix=".part")
+        os.close(fd)
+        part = Path(part_name)
         fingerprint, profile = host.saves_get(name, part)
         newest = int(entry.get("newest") or 0)
         identity = _identity(settings, game, entry)
@@ -142,7 +149,8 @@ def pull_one(settings: Settings, host: AgentHost, source: str, game: str,
         result["message"] = str(exc)
         return result
     finally:
-        part.unlink(missing_ok=True)
+        if part is not None:
+            part.unlink(missing_ok=True)
     warning = ""
     try:
         host.saves_ack(name, fingerprint)

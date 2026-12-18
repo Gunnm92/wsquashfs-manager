@@ -233,13 +233,17 @@ export function syncLine(g) {
   return n > 1 ? `Partagées entre ${n} clients` : "Sur ce client seulement";
 }
 
+// Ancienne version (.old) : « validate » la supprime, « restore » la remet. « undo » annule la dernière retouche
+// en place, qui ne laisse pas d'ancienne version.
+const OLD_DONE = { validate: "Ancienne version supprimée", restore: "Ancienne version remise", undo: "Dernière modification annulée" };
+
 export async function oldAction(action, question) {
   if (!confirm(question)) return;
   try {
-    await api(`/api/image/old/${action}?id=${encodeURIComponent(state.current.id)}`, { method: "POST" });
+    await api(`/api/image/${action === "undo" ? "undo" : `old/${action}`}?id=${encodeURIComponent(state.current.id)}`, { method: "POST" });
     await loadLibrary();
     await loadAutorun();
-    toast(action === "validate" ? "Ancienne version supprimée" : "Ancienne version remise");
+    toast(OLD_DONE[action]);
   } catch (error) {
     alert(error.message);
   }

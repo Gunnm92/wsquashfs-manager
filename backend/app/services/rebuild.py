@@ -2,8 +2,9 @@
 
 Une petite retouche (illustration, autorun, quelques fichiers, liens) passe d'abord par
 l'**édition en place** (`sqedit`) : quelques secondes, quel que soit le poids de l'image ; elle
-garde l'ancien superbloc dans ``<jeu>.wsquashfs.sb-old`` (valider = le supprimer, restaurer = le
-remettre). Quand l'éditeur refuse (`sqedit.Unsupported` : arborescence entière, plus de 64 Mio,
+garde l'ancien superbloc dans ``<jeu>.wsquashfs.sb-old`` : pas d'ancienne version de l'image,
+seulement de quoi annuler la dernière retouche (`undo_edit`), jusqu'à la modification suivante ou
+UNDO_DAYS jours. Quand l'éditeur refuse (`sqedit.Unsupported` : arborescence entière, plus de 64 Mio,
 fichier à liens multiples…), l'image est reconstruite en entier. Deux façons de le faire :
 
 - **flux** (« stream », squashfs-tools 4.7 et plus) : `unsquashfs -pf -`
@@ -65,7 +66,7 @@ class RebuildResult:
     size_after: int
     backup: Path              # <image>.old, ou <image>.sb-old après une édition en place
     duration: float
-    dead_bytes: int = 0       # édition en place : espace perdu cumulé (non compacté)
+    dead_bytes: int = 0       # édition en place : espace perdu (non compacté)
 
     @property
     def mode_label(self) -> str:
@@ -76,8 +77,8 @@ class RebuildResult:
     def kept(self) -> str:
         """Ce qui reste de l'ancienne version, pour les messages à l'utilisateur."""
         if self.mode == "edit":
-            lost = f" (espace perdu cumulé : {self.dead_bytes / 1e6:.0f} Mo)" if self.dead_bytes else ""
-            return f"l'ancienne version peut être restaurée{lost}"
+            lost = f" ; espace perdu : {self.dead_bytes / 1e6:.0f} Mo" if self.dead_bytes >= 1e6 else ""
+            return f"retouche annulable pendant {UNDO_DAYS} jours, jusqu'à la modification suivante{lost}"
         return f"original conservé en {self.backup.name}"
 
 
@@ -92,12 +93,10 @@ def part_path(image: Path) -> Path:
 
 
 def pending_backup(image: Path) -> Path | None:
-    """Sauvegarde à valider ou restaurer : ``.sb-old`` (édition en place) ou ``.old``
-    (reconstruction complète), None sans."""
-    for path in (sqedit.sb_old_path(image), backup_path(image)):
-        if path.exists():
-            return path
-    return None
+    """Ancienne version (``.old``, reconstruction complète) à valider ou restaurer, None sans. Une
+    retouche annulable (``.sb-old``) n'en est pas une et ne bloque rien."""
+    path = backup_path(image)
+    return path if path.exists() else None
 
 
 def expected_listing(old: list[str], changes: Changes) -> set[str]:
@@ -441,6 +440,8 @@ def rebuild(settings: Settings, image: Path, changes: Changes, job: Job | None =
     if old_listing is None:
         raise ManagerError("arborescence de l'image illisible (unsquashfs -l)")
     expected = expected_listing(old_listing, changes)
+    if _forget_edit(image):
+        job.log("La retouche précédente devient définitive (une seule annulation possible)")
     if not changes.trees:
         edited = _edit_in_place(settings, image, changes, job, in_use, expected, began)
         if edited is not None:
@@ -472,7 +473,6 @@ def rebuild(settings: Settings, image: Path, changes: Changes, job: Job | None =
     finally:
         if not swapped:
             part.unlink(missing_ok=True)
-    sqedit.reset_dead(image)          # image neuve, compacte : plus d'espace perdu
     job.progress("terminé", 1.0)
     return RebuildResult(mode=mode, size_before=before.st_size, size_after=image.stat().st_size,
                          backup=backup, duration=time.monotonic() - began)
@@ -490,7 +490,7 @@ def _edit_in_place(settings: Settings, image: Path, changes: Changes, job: Job,
         job.log(f"Édition en place impossible ({exc}) : reconstruction complète")
         return None
     job.log(f"Mode : édition en place ({edit.new_size - edit.old_size} octets ajoutés, "
-            f"espace perdu cumulé {edit.dead_bytes / 1e6:.1f} Mo)")
+            f"espace perdu {edit.dead_bytes / 1e6:.1f} Mo)")
     try:
         job.progress("vérification", 0.5)
         squashfs.verify(settings, image, expected, changes)
@@ -527,47 +527,58 @@ def _swap(image: Path, part: Path, backup: Path, before: os.stat_result,
 
 # ------------------------------------------------------------------ .old et .sb-old
 
+# Une retouche reste annulable ce nombre de jours (moins si la rétention des .old est plus courte)
+UNDO_DAYS = 7
+
+
+def _forget_edit(image: Path) -> bool:
+    """Oublie l'annulation d'une retouche en place, s'il y en a une."""
+    if not sqedit.sb_old_path(image).exists():
+        return False
+    sqedit.commit(image)
+    return True
+
+
+def undo_edit(image: Path) -> None:
+    """« Annuler la dernière modification » : retouche en place défaite (ancien superbloc remis,
+    fichier retronqué)."""
+    if not sqedit.sb_old_path(image).exists():
+        raise ManagerError("rien à annuler : aucune retouche récente de cette image")
+    sqedit.undo(image)
+
+
 def validate_backup(image: Path) -> None:
-    """« Valider » : la nouvelle image convient, l'ancienne est supprimée (.old) ou son
-    superbloc oublié (.sb-old, édition en place)."""
-    if sqedit.sb_old_path(image).exists():
-        sqedit.commit(image)
-        return
+    """« Valider » : la nouvelle image convient, l'ancienne (.old) est supprimée."""
     backup = backup_path(image)
     if not backup.exists():
-        raise ManagerError("aucune sauvegarde .old")
+        raise ManagerError("aucune ancienne version (.old)")
     backup.unlink()
     fsync_dir(image.parent)
 
 
 def restore_backup(image: Path) -> None:
-    """« Revenir à l'ancienne » : la nouvelle image est remplacée par l'.old, ou l'édition en
-    place défaite (ancien superbloc remis, fichier retronqué)."""
-    if sqedit.sb_old_path(image).exists():
-        sqedit.undo(image)
-        return
+    """« Revenir à l'ancienne » : la nouvelle image est remplacée par l'.old."""
     backup = backup_path(image)
     if not backup.exists():
-        raise ManagerError("aucune sauvegarde .old")
+        raise ManagerError("aucune ancienne version (.old)")
+    _forget_edit(image)             # une annulation de l'image remplacée n'a plus de sens
     restore(backup, image)
 
 
 def purge_backups(images: list[Path], retention_days: int | None) -> list[Path]:
-    """Supprime les .old plus vieux que la rétention (les .sb-old sont validés). L'âge est
-    celui de l'échange (ctime : mis à jour par le renommage), pas celui du jeu."""
-    if retention_days is None:
-        return []
-    limit = time.time() - retention_days * 86400
+    """Supprime les .old plus vieux que la rétention (None : jamais) et oublie les retouches
+    annulables depuis plus de UNDO_DAYS jours. L'âge est celui de l'échange (ctime : mis à jour par
+    le renommage), pas celui du jeu."""
+    undo_days = UNDO_DAYS if retention_days is None else min(UNDO_DAYS, retention_days)
     removed = []
     for image in images:
-        for backup in (backup_path(image), sqedit.sb_old_path(image)):
+        for path, days in ((backup_path(image), retention_days), (sqedit.sb_old_path(image), undo_days),
+                           # compteur d'espace perdu écrit par les versions jusqu'à 0.2.0 : plus utilisé
+                           (image.with_name(image.name + ".sqedit"), 0)):
             try:
-                if backup.stat().st_ctime < limit:
-                    if backup == backup_path(image):
-                        backup.unlink()
-                    else:
-                        sqedit.commit(image)
-                    removed.append(backup)
-            except (OSError, ManagerError):
+                if days is not None and path.stat().st_ctime <= time.time() - days * 86400:
+                    path.unlink()
+                    removed.append(path)
+            except OSError:
                 continue
     return removed

@@ -123,6 +123,17 @@ CONNECTED_CALLS = [
     ("GET", "/api/launcher/doctor", None),
     ("POST", "/api/image/trial", None),
     ("POST", "/api/image/runner", None),
+    # Page Configuration (réglages communs des machines et plateformes), client d'essai, activité
+    ("GET", "/api/config/keys", None),
+    ("GET", "/api/config/machines", None),
+    ("GET", "/api/config/machines/m1", None),
+    ("PUT", "/api/config/machines/m1/defaults", {"text": ""}),
+    ("GET", "/api/config/folders", None),
+    ("GET", "/api/config/folders/win", None),
+    ("PUT", "/api/config/folders/win/optiscaler", {"text": ""}),
+    ("PUT", "/api/config/game_host", {"game_host": "local"}),
+    ("PUT", "/api/config/game_host/machine", {"id": "m1"}),
+    ("GET", "/api/clients/activity", None),
 ]
 
 
@@ -198,3 +209,12 @@ def test_every_queue_handler_receives_settings_task_job(tmp_path, monkeypatch):
     for kind, nom in fonctions.items():
         assert deps.queue.handlers[kind](task, job) == nom
         assert appels[nom] == (deps.settings, task, job), kind
+
+
+def test_autonomous_keeps_the_settings_page(client):
+    """Réglages reste utilisable en autonome : c'est là qu'on active le mode connecté."""
+    for path in ("/api/config", "/api/config/systems"):
+        assert client.get(path).status_code == 200
+    assert client.put("/api/config/night", json={"start": "01:00", "end": "06:00"}).status_code == 200
+    assert client.put("/api/config/mode", json={"mode": "connecte"}).status_code == 200
+    assert client.get("/api/config/keys").status_code == 200

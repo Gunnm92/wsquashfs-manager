@@ -4,5 +4,6 @@
 !backend/app/
 !backend/rules/
 !frontend/
+frontend/tests/
 !docker/
 **/__pycache__

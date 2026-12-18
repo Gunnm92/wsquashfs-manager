@@ -2716,3 +2716,99 @@ def test_old_agent_arcade_and_pc_names_stay_separate(tmp_path):
     assert resolver.key_of("Blade Strangers (APM3)") == "segaallsbladestrangers"
     assert resolver.key_of("Blade Strangers") == "bladestrangers"
     assert resolver.key_of("bladestrangers") == "bladestrangers"            # une clé reste elle-même
+
+
+def test_parallel_pulls_of_the_same_game_do_not_mix(tmp_path):
+    """Deux clients récupérés en même temps : chaque archive reste entière."""
+    settings = Settings(saves_dir=tmp_path / "saves", roms_dirs=[], state_dir=tmp_path / "state")
+    both = threading.Barrier(2, timeout=10)
+
+    class Host:
+        def __init__(self, data: bytes):
+            self.data = data
+
+        def saves_get(self, game, dest):
+            with open(dest, "wb") as out:
+                both.wait()                     # les deux fichiers sont ouverts
+                out.write(self.data)
+                out.flush()
+                both.wait()                     # les deux sont écrits avant le premier rangement
+            return hashlib.sha256(self.data).hexdigest(), None
+
+        def saves_ack(self, *args):
+            pass
+
+    results = {}
+
+    def pull(name, data):
+        results[name] = saves_sync.pull_one(settings, Host(data), name, "jeu", {"newest": 1, "size": len(data)})
+
+    threads = [threading.Thread(target=pull, args=a) for a in (("a", b"A" * 1000), ("b", b"B" * 5000))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=20)
+    assert all(r["ok"] for r in results.values()), results
+    folder = saves_store.reserve_dir(settings, "jeu")
+    stored = (folder / "current.tar.gz").read_bytes()
+    assert saves_store.reserve_meta(settings, "jeu")["fingerprint"] == hashlib.sha256(stored).hexdigest()
+    assert not list(folder.glob("*.part"))
+
+
+# ------------------------------------------------------------------ déclaration du manager : jetons concordants
+
+class _DeclaredHost:
+    """Agent qui garde le dernier jeton reçu ; `slow` : première réponse lente, `lost` : réponse perdue."""
+    def __init__(self, slow: float = 0, lost: int = 0):
+        self.token, self.calls, self.slow, self.lost = "", 0, slow, lost
+        self.lock = threading.Lock()
+
+    def saves_manager_put(self, name, url, token, fingerprint, ui=""):
+        with self.lock:
+            self.calls += 1
+            call, self.token = self.calls, token
+        if call == 1:
+            time.sleep(self.slow)
+        if call <= self.lost:
+            raise ManagerError("délai dépassé")
+
+
+def _declaring(tmp_path, monkeypatch, host) -> Settings:
+    settings = make_settings(tmp_path, machine_url=MANAGER_URL)
+    save_saves_machines(settings, [{"id": "a", "name": "A", "url": "https://x:1", "token": "t", "pem": "p"}])
+    monkeypatch.setattr(clients, "open_machine", lambda *a, **k: host)
+    monkeypatch.setattr(clients, "manager_fingerprint", lambda *a, **k: "AA")
+    return settings
+
+
+def _recognised(settings, host) -> bool:
+    return hashlib.sha256(host.token.encode()).hexdigest() == saves_machines(settings)[0].get("manager_token_sha256")
+
+
+def test_parallel_declarations_leave_matching_tokens(tmp_path, monkeypatch):
+    host = _DeclaredHost(slow=0.3)
+    settings = _declaring(tmp_path, monkeypatch, host)
+    threads = [threading.Thread(target=clients.declare_manager, args=(settings, "a", {"version": "18"}))
+               for _ in range(2)]
+    threads[0].start()
+    time.sleep(0.1)
+    threads[1].start()
+    for t in threads:
+        t.join(timeout=10)
+    assert host.calls == 2 and _recognised(settings, host)
+
+
+def test_lost_answer_is_declared_again(tmp_path, monkeypatch):
+    """L'agent a pris le jeton mais sa réponse s'est perdue : le relevé suivant redéclare, même si
+    l'agent annonce déjà la bonne empreinte."""
+    host = _DeclaredHost(lost=1)
+    settings = _declaring(tmp_path, monkeypatch, host)
+    info = {"version": "18", "manager": "AA"}
+    row = {"id": "a", "name": "A", "kind": "saved"}
+    with pytest.raises(ManagerError):
+        clients.declare_manager(settings, "a", info)
+    assert not _recognised(settings, host)
+    clients.ensure_declared(settings, row, info, "AA")
+    assert host.calls == 2 and _recognised(settings, host)
+    clients.ensure_declared(settings, row, info, "AA")              # tout concorde : plus rien à envoyer
+    assert host.calls == 2

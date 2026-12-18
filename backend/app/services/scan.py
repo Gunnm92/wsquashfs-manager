@@ -518,11 +518,11 @@ def _tree_size(root: Path) -> int:
     return total
 
 
-def saves_layer(settings: Settings, stem: str) -> Path:
+def saves_layer(settings: Settings, image: Path) -> Path:
     """Couche haute de l'overlay du jeu, comme le lanceur : saves/<jeu>/game pour une
     image qui ne contient que le jeu, saves/<jeu>/pfx (le prefix) pour une image qui en
     contient un."""
-    saves = settings.saves_dir / stem
+    saves = settings.saves_dir / saves_name(settings, image)
     return saves / "game" if (saves / "game").is_dir() else saves / "pfx"
 
 
@@ -627,15 +627,24 @@ def forget_saves(stem: str | None = None) -> None:
 def local_saves_name(settings: Settings, info: ImageInfo) -> str:
     """Dossier des sauvegardes locales (saves_dir) d'un jeu : sa clé, sinon son nom exact (pas encore
     migré par le lanceur), sinon la clé."""
-    key = info.save_key or base_key(info)
-    if (settings.saves_dir / key).is_dir() or not (settings.saves_dir / info.path.stem).is_dir():
+    return _saves_folder(settings, info.path, info.save_key or base_key(info))
+
+
+def saves_name(settings: Settings, image: Path) -> str:
+    """Comme local_saves_name, pour un chemin d'image seul (tâches) : clé du dernier scan, sinon
+    celle que donne son nom."""
+    return _saves_folder(settings, image, _path_keys.get(str(image))
+                         or tech_name(game_name(image.name), key_system(image)))
+
+
+def _saves_folder(settings: Settings, image: Path, key: str) -> str:
+    if (settings.saves_dir / key).is_dir() or not (settings.saves_dir / image.stem).is_dir():
         return key
-    return info.path.stem
+    return image.stem
 
 
 def _old_size(image: Path) -> int:
-    """Taille de l'ancienne version (<image>.old) : un simple stat, sans relire l'image. Une
-    édition en place (.sb-old) ne garde pas de copie : 0."""
+    """Taille de l'ancienne version (<image>.old), 0 sans : un simple stat, sans relire l'image."""
     try:
         return image.with_name(image.name + ".old").stat().st_size
     except OSError:
@@ -647,16 +656,17 @@ def _apply_dynamic(settings: Settings, info: ImageInfo, prefixes: set[str],
                    force: bool = False) -> ImageInfo:
     """État qui change sans que l'image change : recalculé à chaque scan (la taille des
     sauvegardes, coûteuse, est mise en cache : voir _saves_size)."""
+    from .sqedit import can_undo
     image = info.path
     in_use = any(is_in_use(n, prefixes, mounts, settings.launcher_cache, held)
                  for n in _game_names(image, info.save_key))
     info.saves_present, info.saves_size, info.prefix_size, info.saves_newest = _saves_size(
         settings, local_saves_name(settings, info), in_use, force)
     if info.kind == "folder":           # pas d'image : ni ancienne version ni clé à côté
-        info.has_old, info.old_size = False, 0
+        info.has_old, info.old_size, info.can_undo = False, 0, False
     else:
-        info.has_old = (image.with_name(image.name + ".old").exists()
-                        or image.with_name(image.name + ".sb-old").exists())
+        info.has_old = image.with_name(image.name + ".old").exists()
+        info.can_undo = can_undo(image)
         info.old_size = _old_size(image) if info.has_old else 0
         info.extras = [e for e in info.extras if e != ".keys"]
         if neighbor_file(image, ".keys") is not None:    # fichier À CÔTÉ de l'image (règle des voisins)

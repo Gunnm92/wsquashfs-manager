@@ -1,4 +1,4 @@
-# Lint, typage et tests du backend à chaque push et pull request.
+# Lint, typage et tests du backend, tests de l'interface, à chaque push et pull request.
 # squashfs-tools 4.7.5 compilé comme dans le Dockerfile (même version, même empreinte) :
 # la 4.6.1 des dépôts plante sur unsquashfs -pf, utilisé par la reconstruction.
 name: tests
@@ -12,6 +12,24 @@ env:
   SQUASHFS_SHA256: 547b7b7f4d2e44bf91b6fc554664850c69563701deab9fd9cd7e21f694c88ea6
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+
+      - name: syntaxe
+        run: find assets/js -name '*.js' -print0 | xargs -0 -n1 node --check
+
+      - name: tests
+        run: npm test
+
   backend:
     runs-on: ubuntu-latest
     defaults:

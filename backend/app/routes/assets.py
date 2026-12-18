@@ -63,7 +63,7 @@ def login(settings: SettingsDep, req: LoginReq, request: Request):
         raise HTTPException(status_code=401, detail="mot de passe invalide")
     with _login_lock:
         _login_failures.pop(address, None)
-    return {"token": auth.token(settings.password)}
+    return {"token": auth.token(settings)}
 
 
 @router.get("/", response_class=FileResponse)

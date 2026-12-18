@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -139,21 +140,63 @@ def test_rebuild_edits_in_place_and_keeps_superblock(image: Path, settings: Sett
 
     assert result.mode == "edit" and result.mode_label == "édition en place"
     assert result.backup == sqedit.sb_old_path(image) and result.backup.exists()
-    assert "restaurée" in result.kept and result.dead_bytes > 0
+    assert "annulable" in result.kept and ".old" not in result.kept and result.dead_bytes > 0
     assert _cat(image, "autorun.cmd") == new
     assert _listing(image) == listing_before
     assert not image.with_name(image.name + ".old").exists()
     assert not image.with_name(image.name + ".part").exists()
     assert any("édition en place" in line for line in log)
-    assert rebuild.pending_backup(image) == result.backup
-    with pytest.raises(ManagerError, match="sauvegarde existante"):
-        rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": b"CMD=x\r\n"}))
-    # Valider garde la nouvelle version ; restaurer remet l'image d'origine à l'octet près
+    assert not image.with_name(image.name + ".sqedit").exists()      # aucun compteur laissé à côté
+    # Pas d'ancienne version : rien à valider ni à restaurer. Annuler remet l'image à l'octet près
+    assert rebuild.pending_backup(image) is None
+    for action in (validate_backup, restore_backup):
+        with pytest.raises(ManagerError, match="aucune ancienne version"):
+            action(image)
+    rebuild.undo_edit(image)
+    assert image.read_bytes() == before and not sqedit.sb_old_path(image).exists()
+    with pytest.raises(ManagerError, match="rien à annuler"):
+        rebuild.undo_edit(image)
+
+
+@needs_tools
+def test_next_change_replaces_the_previous_undo(image: Path, settings: Settings):
+    """Une retouche annulable ne bloque pas la suivante ; un seul niveau d'annulation."""
+    rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": b"CMD=a\r\n"}))
+    after_first = image.read_bytes()
+    rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": b"CMD=b\r\n"}))
+    assert _cat(image, "autorun.cmd") == b"CMD=b\r\n"
+    rebuild.undo_edit(image)
+    assert image.read_bytes() == after_first
+
+
+@needs_tools
+def test_full_rebuild_forgets_the_undo(image: Path, settings: Settings, monkeypatch):
+    """L'ancien superbloc n'a pas de sens dans une image reconstruite : seul le .old reste."""
+    rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": b"CMD=a\r\n"}))
+    edited = image.read_bytes()
+    monkeypatch.setattr(sqedit, "MAX_NEW_DATA", 1)
+    rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": b"CMD=b\r\n"}))
+    assert not sqedit.sb_old_path(image).exists()
+    assert rebuild.pending_backup(image) == image.with_name(image.name + ".old")
     restore_backup(image)
-    assert image.read_bytes() == before
-    rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": new}))
-    validate_backup(image)
-    assert rebuild.pending_backup(image) is None and _cat(image, "autorun.cmd") == new
+    assert image.read_bytes() == edited
+
+
+@needs_tools
+def test_undo_refused_on_another_image(image: Path, settings: Settings, tmp_path: Path):
+    """Image remplacée à la main depuis la retouche : annuler l'abîmerait."""
+    rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": b"CMD=a\r\n"}))
+    assert sqedit.can_undo(image)
+    (tmp_path / "autre").mkdir()
+    (tmp_path / "autre" / "gros.bin").write_bytes(os.urandom(200_000))
+    other = tmp_path / "autre.wsquashfs"
+    subprocess.run(["mksquashfs", str(tmp_path / "autre"), str(other), "-noappend", "-quiet"], check=True)
+    other.replace(image)
+    content = image.read_bytes()
+    assert not sqedit.can_undo(image)
+    with pytest.raises(ManagerError, match="remplacée"):
+        rebuild.undo_edit(image)
+    assert image.read_bytes() == content
 
 
 @needs_tools
@@ -197,17 +240,6 @@ def test_unsupported_edit_falls_back_to_full_rebuild(image: Path, settings: Sett
     assert result.mode == "extract" and result.backup.name.endswith(".wsquashfs.old")
     assert any(line.startswith("Édition en place impossible") and "Mio" in line for line in log)
     assert _cat(image, "autorun.cmd") == b"CMD=game.exe\r\n" * 4
-    assert not sqedit.dead_path(image).exists()
-
-
-@needs_tools
-def test_full_rebuild_resets_dead_bytes(image: Path, settings: Settings, monkeypatch):
-    rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": b"CMD=a\r\n"}))
-    validate_backup(image)
-    assert sqedit.dead_bytes(image) > 0
-    monkeypatch.setattr(sqedit, "MAX_NEW_DATA", 1)
-    rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": b"CMD=b\r\n"}))
-    assert sqedit.dead_bytes(image) == 0
 
 
 @needs_tools
@@ -300,18 +332,6 @@ def test_validate_and_restore_backup(tmp_path: Path):
     assert not image.with_name("Jeu.wsquashfs.old").exists()
 
 
-def test_validate_and_restore_edit_backup(tmp_path: Path, image: Path):
-    before = image.read_bytes()
-    sqedit.edit(image, Changes(write={"autorun.cmd": b"CMD=z\r\n"}))
-    restore_backup(image)
-    assert image.read_bytes() == before
-    sqedit.edit(image, Changes(write={"autorun.cmd": b"CMD=z\r\n"}))
-    validate_backup(image)
-    assert not sqedit.sb_old_path(image).exists() and _cat(image, "autorun.cmd") == b"CMD=z\r\n"
-    with pytest.raises(ManagerError):
-        validate_backup(image)
-
-
 def test_purge_backups_respects_retention(tmp_path: Path):
     image = tmp_path / "Jeu.wsquashfs"
     image.with_name("Jeu.wsquashfs.old").write_bytes(b"old")
@@ -321,10 +341,14 @@ def test_purge_backups_respects_retention(tmp_path: Path):
 
 
 @needs_tools
-def test_purge_validates_old_edits(image: Path):
+def test_purge_forgets_old_undos_without_any_retention_set(image: Path, monkeypatch):
     sqedit.edit(image, Changes(write={"autorun.cmd": b"CMD=z\r\n"}))
-    assert purge_backups([image], 1) == []
-    assert purge_backups([image], -1) == [sqedit.sb_old_path(image)]
+    counter = image.with_name(image.name + ".sqedit")          # compteur laissé par une version précédente
+    counter.write_text('{"dead_bytes": 1}')
+    assert purge_backups([image], None) == [counter]            # retouche récente : encore annulable
+    now = time.time()
+    monkeypatch.setattr(rebuild.time, "time", lambda: now + (rebuild.UNDO_DAYS + 1) * 86400)
+    assert purge_backups([image], None) == [sqedit.sb_old_path(image)]
     assert not sqedit.sb_old_path(image).exists() and _cat(image, "autorun.cmd") == b"CMD=z\r\n"
 
 

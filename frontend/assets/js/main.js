@@ -83,8 +83,8 @@ initImageRename();
   $("known-keys").replaceChildren(...state.keys.map((k) => new Option(k.key, k.key)));
   buildForm();
   // La vue par défaut s'affiche tout de suite (Sauvegardes ne dépend pas de la bibliothèque) ;
-  // Images à l'ouverture : la vue centrale (sauvegardes comprises). Configuration, aide et réglages restent
-  // mémorisés ; Sauvegardes (onglet secondaire, ancien défaut) et l'ancienne vue Dossiers ramènent à Images.
+  // Images à l'ouverture : la vue centrale (sauvegardes comprises). Configuration (mode connecté), aide et
+  // réglages restent mémorisés ; Sauvegardes (onglet secondaire, ancien défaut) et l'ancienne vue Dossiers ramènent à Images.
   const stored = storage.get("wsfs-view");
   const view = ["config", "help", "settings"].includes(stored) ? stored : "images";
   showView(view);              // charge aussi les sauvegardes si c'est la vue

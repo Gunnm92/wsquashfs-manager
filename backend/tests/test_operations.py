@@ -21,7 +21,6 @@ from app.services.operations import (
     run_files,
     run_verify,
 )
-from app.services.rebuild import validate_backup
 
 pytestmark = pytest.mark.skipif(not shutil.which("mksquashfs"), reason="squashfs-tools absent")
 
@@ -89,8 +88,7 @@ def test_run_fakeping_rebuilds_and_updates_saves_layer(env):
     assert b'"dinput8"="native,builtin"' in _cat(image, "user.reg")
     saved = saved_reg.read_text()
     assert '"dinput8"="native,builtin"' in saved and '"x"="y"' in saved
-    # Deuxième passage : tout est déjà en place (la sauvegarde n'est pas en cause)
-    validate_backup(image)
+    # Deuxième passage : tout est déjà en place (la retouche annulable ne gêne pas)
     assert run_files(settings, task, Job()) == "Déjà à jour : image non reconstruite"
 
 
@@ -194,3 +192,34 @@ def test_mass_ops_start_from_effective_autorun(env):
                                    {"ops": [{"op": "set", "key": "GAME_VERSION", "value": "2"}]},
                                    validate=False)
     assert b"HIDRAW=1" in plan.after and b"GAME_VERSION=2" in plan.after
+
+
+# ------------------------------------------------------------------ sauvegardes rangées sous la clé du lanceur
+
+def _named(env, name: str) -> tuple[Settings, Path, str]:
+    """L'image de `env` sous un nom dont la clé du lanceur diffère, dans le système win."""
+    from app.services.saves import tech_name
+    settings, image, _ = env
+    target = image.parent.parent / "win" / f"{name}.wsquashfs"
+    target.parent.mkdir(exist_ok=True)
+    image.rename(target)
+    key = tech_name(name)
+    assert key != name
+    return settings, target, key
+
+
+def test_reset_saves_finds_the_launcher_folder(env):
+    settings, image, key = _named(env, "Crazy Taxi 3")
+    (settings.saves_dir / key).mkdir(parents=True)
+    renamed = reset_saves(settings, image)
+    assert renamed.name.startswith(f"{key}.avant-") and not (settings.saves_dir / key).exists()
+
+
+def test_files_update_the_registry_of_the_launcher_folder(env):
+    settings, image, key = _named(env, "Crazy Taxi 3")
+    _, _, task = env
+    layer = settings.saves_dir / key / "pfx"
+    layer.mkdir(parents=True)
+    (layer / "user.reg").write_text(USER_REG)
+    plan = plan_files(settings, image, "Crazy Taxi 3", "win", task.params)
+    assert list(plan.saves_writes) == [layer / "user.reg"]

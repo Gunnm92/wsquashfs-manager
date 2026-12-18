@@ -1,5 +1,60 @@
 # Done
 
+## TASK-032: Audit : premiers tests automatiques de l'interface (JavaScript)
+**Priority:** P2
+**Updated:** 2026-12-18 22:09
+
+Point 9 de l'audit : environ 8 300 lignes de JavaScript sans aucun test.
+
+### Plan
+
+Fait : `frontend/tests/` (node --test, DOM simulé, sans dépendance), 15 tests sur le mode, les vues, l'ancienne version et le formatage ; travail `frontend` dans la CI ; `make test`. Reste peu couvert : sauvegardes, fiche, masse, réglages.
+
+---
+## TASK-031: Audit : accès (jeton, limite d'essais, corps de requête, déclaration aux clients, dépendances)
+**Priority:** P1
+**Updated:** 2026-12-18 22:09
+
+Points 3, 4, 6, 7 et 8 de l'audit.
+
+### Plan
+
+Fait : jeton lié à un secret aléatoire (`STATE_DIR/session.key`, reconnexion nécessaire une fois) ; déclaration aux clients sérialisée et refaite après une réponse perdue ; corps limités (`body_limit.py`), jeton vérifié avant le corps ; `TRUSTED_PROXIES` ; certifi 2026.11.20, opentelemetry-api 1.45.3. À faire par l'utilisateur : poser `WSQUASHFS_MGR_TRUSTED_PROXIES` s'il y a un proxy.
+
+---
+## TASK-030: Audit : sauvegardes locales cherchées par la clé, récupérations parallèles, désinstallation différée
+**Priority:** P1
+**Updated:** 2026-12-18 22:09
+
+Points 1, 2 et 5 de l'audit : dossier de sauvegardes cherché au nom de l'image au lieu de la clé ; fetch.part partagé par deux récupérations ; désinstallation différée exécutée avant la première analyse de la bibliothèque.
+
+### Plan
+
+Fait : `scan.saves_name` (clé, sinon ancien nom exact) dans `operations` et `update` ; un fichier temporaire par récupération ; `image_delete.catch_up` analyse la bibliothèque si besoin et reporte si les dossiers roms sont absents ou tous vides. Un test par point, vu en échec avant.
+
+---
+## TASK-029: Mode autonome par défaut : les fonctions connectées s'activent en mode connecté
+**Priority:** P1
+**Updated:** 2026-12-18 22:09
+
+En autonome, la colonne des clients et la page Configuration restent présentes. Demande : ne pas seulement masquer ; l'autonome est la base et les fonctions connectées ne sont activées qu'en mode connecté.
+
+### Plan
+
+Fait : l'autonome est la base, `connected()` n'est vrai qu'en mode « connecte » lu. Configuration et Sauvegardes = vues connectées (`CONNECTED_VIEWS`). Colonne « Installé sur » construite seulement en connecté. Serveur : réglages des machines et plateformes, client d'essai et activité refusés en autonome (409). Vérifié dans un navigateur dans les deux modes : aucun appel connecté en autonome.
+
+---
+## TASK-028: Ancienne version : distinguer le vrai .old de l'annulation d'une retouche en place
+**Priority:** P1
+**Updated:** 2026-12-18 22:09
+
+Après un changement d'icône, l'interface propose de supprimer un .old qui n'existe pas : seul un petit fichier d'annulation (.sb-old) est écrit, et il n'est jamais supprimé. Un compteur .sqedit reste aussi à côté de l'image.
+
+### Plan
+
+Fait : `has_old` = vrai `.old` seulement ; `can_undo` et `/api/image/undo` (« Annuler la dernière modification ») pour les retouches en place. Une retouche ne bloque plus la suivante. `.sb-old` effacé après 7 jours au plus, refus d'annuler si l'image a été remplacée. Compteur `.sqedit` supprimé. Textes, aide, README, SPEC corrigés. Tests : test_rebuild, test_scan, test_api, frontend/tests/old-version.
+
+---
 ## TASK-027: Fiche jeu : icône rognée dans l'en-tête
 **Priority:** P2
 **Updated:** 2026-12-15 14:22

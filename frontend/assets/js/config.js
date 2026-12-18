@@ -59,6 +59,7 @@ const gpuText = (gpu) => (gpu ? [gpu.nvidia && "NVIDIA", gpu.amd && "AMD"].filte
 // ------------------------------------------------------------------ chargement
 
 export async function loadConfig() {
+  if (!connected()) return;
   if (!cfg.loaded) $("c-body").replaceChildren(busy("Lecture des clients et des plateformes…"));
   try {
     cfg.keys ??= await api("/api/config/keys");
@@ -74,6 +75,15 @@ export async function loadConfig() {
   if (cfg.platform && !cfg.folders.some((f) => f.id === cfg.platform)) cfg.platform = "";
   cfg.scopeSig = "";            // relue : un autre onglet a pu écrire
   paintConfig();
+}
+
+// Passage en autonome : les réglages lus sont oubliés (modifications en cours comprises)
+export function closeConfig() {
+  cfg.loaded = false;
+  cfg.machines = [];
+  cfg.folders = [];
+  cfg.view = null;
+  cfg.scopeSig = "";
 }
 
 // Redessine la page : appelée au chargement, au changement de plateforme et de client (en-tête)

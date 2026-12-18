@@ -4,7 +4,7 @@
 
 import { api } from "./api.js";
 import { artImages } from "./art.js";
-import { $, el, icon, state, storage, toast } from "./core.js";
+import { $, KEEP_NOTE, el, icon, state, storage, toast } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { showView } from "./header.js";
 import { queued } from "./tasks.js";
@@ -221,7 +221,7 @@ export function openCover(item, { choose = false, data = null, selected = undefi
       if (d.sgdb_error) msg.append(notice("err", `SteamGridDB : ${d.sgdb_error}`, "alert"));
       renderName(d, searched);
       apply.textContent = choose ? "Choisir" : present ? "Remplacer" : "Ajouter";
-      hint.textContent = choose ? "" : dossier ? TEXTE_DOSSIER : present ? "Remplacer réécrit l'image (reconstruction, l'ancienne est gardée en .old)."
+      hint.textContent = choose ? "" : dossier ? TEXTE_DOSSIER : present ? `Remplacer modifie l'image. ${KEEP_NOTE}`
         : "Ajout instantané, sans reconstruction.";
       if (!d.candidates.length) {
         galBox.replaceChildren(el("div", { className: "notice info", textContent: `Aucune proposition pour ${noun}.` }));
@@ -300,7 +300,7 @@ export function openCoverLot(ids, { dossier = false, items = null, onApplied = n
   const cancel = el("button", { type: "button", className: "btn secondary" }, "Annuler");
   cancel.onclick = () => dlg.close();
   const intro = [
-    folders < n ? "Les images déjà illustrées sont reconstruites (ancienne gardée en .old) ; les autres reçoivent l'illustration sans reconstruction." : "",
+    folders < n ? `Les images sans illustration la reçoivent par simple ajout ; celles qui en ont une sont modifiées. ${KEEP_NOTE}` : "",
     folders ? "Dans un dossier, l'illustration est écrite tout de suite, sans reconstruction. Une compression la reprendra." : "",
     "Clique une proposition pour en choisir une autre."].filter(Boolean).join(" ");
   dlg.append(dialogHead(`Illustrations de ${n} ${n > 1 ? plural[unit] : unit}`, dlg), msg,

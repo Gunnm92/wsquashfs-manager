@@ -34,7 +34,7 @@ const syncLabel = (s) => s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s 
 
 const MODE_HINTS = {
   autonome: "Construire et maintenir les images, sans client ni sauvegardes.",
-  connecte: "Sauvegardes entre clients, installation et lancement d'essai.",
+  connecte: "Active en plus : sauvegardes entre clients, configuration des machines, installation et lancement d'essai.",
 };
 
 const CHANGE_LABELS = { mode: "mode", dirs: "bibliothèque", night: "plage de nuit", sgdb: "illustrations",

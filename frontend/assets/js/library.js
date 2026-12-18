@@ -9,7 +9,7 @@ import { chosenClient, paintRefreshAgo } from "./header.js";
 import { inst, instCell, instPins, machineIcon, machineOf, missingItems, onClient } from "./install.js";
 import { uninstallMissing } from "./install-dialog.js";
 import { closeMenu, filterDropdown, filterGroupDropdown } from "./menu.js";
-import { applyMode } from "./mode.js";
+import { applyMode, connected } from "./mode.js";
 import { paintSelectionActions } from "./selbar.js";
 import { lastActivityOf, loadSaves, saveCell, syncOfItem } from "./saves.js";
 import { openTasks } from "./tasks.js";
@@ -328,15 +328,15 @@ export function renderLibrary() {
   } else {
     const all = selectAllBox(visible.filter((i) => i.kind !== "missing").map((i) => i.id), state.selected, renderLibrary);
     const sortBtn = sortHeader(state.sort, (sort) => { state.sort = sort; storage.set(SORT_KEY, JSON.stringify(sort)); renderLibrary(); });
-    // Cinq colonnes : Jeu (nom, puis version, dernière partie, manette, à compresser), Taille, Prefix, Sauvegarde,
-    // Installé sur ; en-têtes en icône et nom. Runner et état sont dans la fiche.
+    // Colonnes : Jeu (nom, puis version, dernière partie, manette, à compresser), Taille, Prefix, Sauvegarde, et
+    // Installé sur en mode connecté ; en-têtes en icône et nom. Runner et état sont dans la fiche.
     $("thead").replaceChildren(all,
       el("span", { className: "c-name hsort" }, sortBtn("name", "Jeu"),
         sortBtn("activity", "Dernière partie", "", { first: -1, ico: "clock", bare: true, title: "Trier par dernière partie : en cours, puis la plus récente" })),
       sortBtn("size", "Taille", "r", { ico: "drive", title: "Taille de l'image ou du dossier de jeu" }),
       sortBtn("prefix", "Prefix", "c-prefix", { first: -1, ico: "folder", title: PREFIX_SIZE_TIP }),
-      sortBtn("saves", "Sauvegarde", "c-saves", { ico: "save", title: "Sauvegarde : état de la synchro, taille, dernière synchro" }),
-      headLabel("monitor", "Installé sur", "c-inst"));
+      sortBtn("saves", "Sauvegarde", "c-saves", { ico: "save", title: connected() ? "Sauvegarde : état de la synchro, taille, dernière synchro" : "Sauvegarde : taille des sauvegardes sur ce serveur" }),
+      ...(connected() ? [headLabel("monitor", "Installé sur", "c-inst")] : []));
     $("rows").replaceChildren(...stagger(visible.map((i) => (i.kind === "workdir" ? workRow(i, enter) : i.kind === "missing" ? missingRow(i, enter) : listRow(i, enter)))));
     if (!visible.length) $("rows").append(empty);
     $("grid").replaceChildren();
@@ -378,7 +378,7 @@ function listRow(i, enter) {
     el("span", { className: "gsize", textContent: size(i.size), title: `${i.kind === "folder" ? "Dossier" : "Image"} : ${size(i.size)}` }),
     prefixCell(i),
     saveCell(i),
-    instCell(i));
+    connected() ? instCell(i) : null);
   row.dataset.id = i.id;
   row.onclick = () => openDetail(i.id);
   return row;
@@ -406,7 +406,7 @@ function workRow(i, enter) {
     el("span", { className: "gsize" }),
     el("span", { className: "c-prefix" }),
     el("span", { className: "c-saves" }),
-    el("span", { className: "c-inst" }));
+    connected() ? el("span", { className: "c-inst" }) : null);
   row.dataset.id = i.id;
   row.onclick = () => openWork(i);
   return row;
@@ -483,16 +483,18 @@ async function loadRecovery() {
   let damaged = [];
   try { damaged = await api("/api/recovery"); } catch { /* serveur plus ancien */ }
   $("recovery").replaceChildren(...damaged.map((d) => {
-    const fix = el("button", { className: "btn danger sm", textContent: "Remettre l'ancienne version" });
+    // Retouche en place interrompue : pas d'ancienne version, la retouche est seulement annulée
+    const edit = d.old.endsWith(".sb-old");
+    const fix = el("button", { className: "btn danger sm", textContent: edit ? "Annuler la retouche" : "Remettre l'ancienne version" });
     fix.onclick = async () => {
-      if (!confirm(`Remettre l'ancienne version de ${d.id} (${size(d.old_size)}) ?`)) return;
+      if (!confirm(edit ? `Annuler la dernière retouche de ${d.id} ?` : `Remettre l'ancienne version de ${d.id} (${size(d.old_size)}) ?`)) return;
       try {
         await api("/api/recovery/restore", { method: "POST", body: { old: d.old } });
         await loadLibrary();
       } catch (error) { alert(error.message); }
     };
     return el("div", { className: "notice err" }, icon("alert"),
-      el("div", { className: "body" }, el("span", { textContent: `${d.id} : ${d.problem}. L'ancienne version (.old) est intacte.` }),
+      el("div", { className: "body" }, el("span", { textContent: `${d.id} : ${d.problem}. ${edit ? "La dernière retouche peut être annulée." : "L'ancienne version (.old) est intacte."}` }),
         el("div", { className: "row" }, fix)));
   }));
 }

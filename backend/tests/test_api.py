@@ -289,12 +289,14 @@ def test_end_to_end_edit_rebuild_validate(tmp_path, monkeypatch, queue):
     assert task["status"] == "done", task
 
     info = client.get("/api/library").json()[0]
-    assert info["hidraw"] is None and info["has_old"] and info["state"] == "has_old"
+    assert info["hidraw"] is None and not info["has_old"] and info["can_undo"] and info["state"] == "ok"
     assert client.get("/api/tasks", params={"image": "win/Jeu"}).json()[0]["id"] == task_id
 
     assert image.with_name("Jeu.wsquashfs.sb-old").exists()         # édition en place
-    info = client.post("/api/image/old/validate", params={"id": "win/Jeu"}).json()
-    assert not info["has_old"]
+    refused = client.post("/api/image/old/validate", params={"id": "win/Jeu"})
+    assert refused.status_code == 409 and "aucune ancienne version" in refused.json()["detail"]
+    info = client.post("/api/image/undo", params={"id": "win/Jeu"}).json()
+    assert info["hidraw"] is True and not info["can_undo"]
     assert not image.with_name("Jeu.wsquashfs.old").exists()
     assert not image.with_name("Jeu.wsquashfs.sb-old").exists()
 
@@ -707,3 +709,68 @@ def test_folder_rename_is_accepted_and_other_kinds_refused(folders_client, monke
     target = library_index.library["win/Jeu.pc"]
     with pytest.raises(HTTPException, match="dossier"):
         task_submit.submit(queue, target, "delete", {}, "x", rebuild=False)
+
+
+# ------------------------------------------------------------------ jeton de session, corps de requête, proxy
+
+def test_token_cannot_be_computed_from_the_password(client, monkeypatch, tmp_path):
+    """Deviner le mot de passe par le jeton contournerait la limite d'essais de /login."""
+    import hashlib
+    import hmac
+
+    from app import auth
+    monkeypatch.setattr(deps.settings, "password", "sésame")
+    guess = hmac.new("sésame".encode(), b"wsquashfs-manager", hashlib.sha256).hexdigest()
+    assert client.get("/api/config", headers={"x-wsfs-token": guess}).status_code == 401
+    token = client.post("/login", json={"password": "sésame"}).json()["token"]
+    other = deps.settings.model_copy(update={"state_dir": tmp_path / "autre"})
+    assert token == auth.token(deps.settings) != auth.token(other)
+    secret = deps.settings.state_dir / auth.SECRET_FILE
+    assert secret.stat().st_mode & 0o777 == 0o600
+    monkeypatch.setattr(auth, "_secrets", {})                          # redémarrage : toujours connecté
+    assert client.get("/api/config", headers={"x-wsfs-token": token}).status_code == 200
+    monkeypatch.setattr(deps.settings, "password", "autre")            # mot de passe changé : déconnecté
+    assert client.get("/api/config", headers={"x-wsfs-token": token}).status_code == 401
+
+
+def _endless_post(app, path: str) -> tuple[int, int]:
+    """(statut, octets lus) d'un envoi sans fin annoncé, coupé par l'application."""
+    import asyncio
+    read, status = [0], []
+
+    async def receive():
+        read[0] += 1_000_000
+        return {"type": "http.request", "body": b" " * 1_000_000, "more_body": read[0] < 100_000_000}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            status.append(message["status"])
+
+    asyncio.run(app({"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
+                     "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "",
+                     "scheme": "http", "headers": [(b"content-type", b"application/json")],
+                     "client": ("1.2.3.4", 1), "server": ("h", 1)}, receive, send))
+    return status[0], read[0]
+
+
+def test_login_body_is_bounded(client, monkeypatch):
+    monkeypatch.setattr(deps.settings, "password", "sésame")
+    status, read = _endless_post(main.app, "/login")
+    assert status == 413 and read <= 2_000_000
+
+
+def test_announced_body_too_large_is_refused(client):
+    response = client.post("/login", content=b"x" * 70_000)
+    assert response.status_code == 413 and "trop volumineuse" in response.json()["detail"]
+
+
+def test_trusted_proxies_reach_the_server(client, monkeypatch):
+    """Derrière un proxy déclaré, la limite d'essais compte l'adresse du navigateur."""
+    seen = {}
+    monkeypatch.setattr(main.uvicorn, "run", lambda app, **kw: seen.update(kw))
+    monkeypatch.setattr(deps.settings, "trusted_proxies", "172.18.0.5")
+    main.run()
+    assert seen["forwarded_allow_ips"] == "172.18.0.5"
+    monkeypatch.setattr(deps.settings, "trusted_proxies", "")
+    main.run()
+    assert seen["forwarded_allow_ips"] is None                         # défaut d'uvicorn : 127.0.0.1 seulement

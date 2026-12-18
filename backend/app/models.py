@@ -70,6 +70,7 @@ class ImageInfo(BaseModel):
     saves_newest: int = 0          # date (s) du fichier de sauvegarde le plus récent ici : la dernière partie connue
     has_old: bool = False
     old_size: int = 0              # taille en octets de <image>.old (0 sans .old)
+    can_undo: bool = False         # dernière retouche en place annulable (aucune ancienne version gardée)
     override: list[str] = Field(default_factory=list)   # clés de <jeu>.wsquashfs.autorun
     override_note: str | None = None   # plusieurs surcharges voisines possibles : aucune prise (règle des voisins)
     state: ImageState = ImageState.OK

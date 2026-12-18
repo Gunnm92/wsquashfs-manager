@@ -150,15 +150,34 @@ def drop_pending(settings: Settings, name: str, machine_id: str) -> None:
         _save(settings, data)
 
 
+def _library_readable(settings: Settings) -> bool:
+    """Les dossiers roms sont là et ne sont pas tous vides : un partage pas encore monté ferait croire
+    que toutes les images ont disparu."""
+    try:
+        filled = [any(Path(d).expanduser().iterdir()) for d in settings.roms_dirs]
+        return not filled or any(filled)
+    except OSError:
+        return False
+
+
 def catch_up(settings: Settings, machine_id: str) -> None:
     """Retour d'un client : désinstallations reportées (gardées en attente si elles échouent, jeu en
     cours par exemple). Appelé avant le rattrapage des archives : une copie encore installée
     retiendrait l'effacement de ses sauvegardes archivées."""
+    from .. import library_index
     from . import image_rename, install, scan
 
+    waiting = pending_for(settings, machine_id)
+    if not waiting:
+        return
+    if not _library_readable(settings):
+        log.warning("désinstallations reportées sur le client %s : dossier de jeux absent ou vide", machine_id)
+        return
+    if not scan.library_scanned(settings):     # client revenu avant la première analyse
+        library_index.refresh_library(settings, force=False)
     back = set(scan.library_names(settings).values())
     renaming_to = {entry["to"] for entry in image_rename.pending_for(settings, machine_id)}
-    for name in pending_for(settings, machine_id):
+    for name in waiting:
         if name in renaming_to:                    # un renommage en attente vise ce nom : d'abord lui
             log.info("désinstallation de %s reportée : renommage en attente sur le client %s", name, machine_id)
             continue

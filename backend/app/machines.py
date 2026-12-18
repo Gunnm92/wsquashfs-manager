@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from . import __version__, deps
+from .body_limit import BodyLimit
 from .config import Settings
 from .services import clients as clients_svc
 from .services import machine_api
@@ -72,6 +73,10 @@ def sync_machine_listener() -> None:
 # sans l'interface, sans documentation, avec son propre contrôle (jeton par machine)
 machine_app = FastAPI(title="wsquashfs-manager (clients)", version=__version__,
                       docs_url=None, redoc_url=None, openapi_url=None)
+
+
+# Corps JSON courts ; l'envoi d'archive contrôle lui-même sa taille (MAX_ARCHIVE), après le jeton
+machine_app.add_middleware(BodyLimit, default=64 << 10, limits={("PUT", "/v1/saves/tar"): None})
 
 
 machine_app.include_router(machine_api.build_router(lambda: deps.settings))

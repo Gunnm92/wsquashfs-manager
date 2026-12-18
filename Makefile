@@ -17,6 +17,7 @@ push:
 
 test:
 	cd backend && .venv/bin/python -m pytest -q
+	cd frontend && npm test
 
 # Contrat commun avec le lanceur (agent) : la source de vérité est celle du dépôt du lanceur,
 # backend/contract/ en est la copie (agent-api.yaml et les tables cases/ ; un test vérifie qu'elles sont

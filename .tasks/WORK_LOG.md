@@ -20,6 +20,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-028 à TASK-032 — 2026-12-18
+**What:** Corrections de l'audit (sauvegardes cherchées par la clé, récupérations parallèles, désinstallation différée, jeton de connexion, corps de requête, déclaration aux clients, dépendances), vraie distinction entre `.old` et annulation d'une retouche en place, mode autonome par défaut, premiers tests de l'interface.
+**Decisions:** Retouche en place annulable 7 jours, un seul niveau, jamais bloquante ; fonctions connectées activées (et non masquées) par le mode connecté ; jeton lié à un secret de l'installation.
+**Outcome:** Une reconnexion nécessaire après la mise à jour ; `WSQUASHFS_MGR_TRUSTED_PROXIES` à poser s'il y a un proxy ; image du manager à reconstruire.
+
+---
+
 ## TASK-027 — 2026-12-15
 **What:** Icône du jeu entière dans la fiche et la vue liste (cadres carrés, contain), rognée depuis la refonte UI.
 

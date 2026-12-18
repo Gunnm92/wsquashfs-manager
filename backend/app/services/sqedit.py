@@ -15,8 +15,9 @@ Cet éditeur, en Python pur, ne réécrit donc rien d'existant sauf le superbloc
    Seuls sont recréés l'inode du fichier (ou du lien) et les inodes et listes des dossiers
    parents jusqu'à la racine ;
 3. le superbloc, écrit en dernier (96 octets, ``fsync``), fait basculer l'image. L'ancien est
-   gardé dans ``<image>.sb-old`` : « valider » (`commit`) le supprime, « restaurer » (`undo`)
-   le remet et retronque le fichier. Avant cette bascule, une erreur remet le fichier dans
+   gardé dans ``<image>.sb-old`` : « annuler » (`undo`) le remet et retronque le fichier ;
+   l'oublier (`commit`) rend l'édition définitive. Ce n'est pas une ancienne version de l'image :
+   96 octets, qui ne valent que pour l'image telle que l'édition l'a laissée. Avant cette bascule, une erreur remet le fichier dans
    son état d'origine.
 
 Choix de conception :
@@ -30,9 +31,8 @@ Choix de conception :
   un trou, sans conséquence en lecture (le noyau et unsquashfs n'exigent une numérotation
   dense que pour l'export, supprimé).
 - **Espace perdu** : anciennes tables et données remplacées ou supprimées ne sont pas
-  récupérées ; leur total approximatif, cumulé d'une édition à l'autre, est tenu dans
-  ``<image>.sqedit`` (JSON, à côté de l'image, jamais dedans). Une reconstruction complète
-  repart à zéro (`reset_dead`).
+  récupérées (total approximatif rendu dans `EditResult.dead_bytes`). Une reconstruction
+  complète les récupère.
 
 Tout ce dont l'éditeur n'est pas sûr lève `Unsupported` : l'appelant retombe alors sur la
 reconstruction complète."""
@@ -84,37 +84,13 @@ class EditResult:
     backup: Path          # <image>.sb-old
     old_size: int         # taille du fichier avant
     new_size: int         # après
-    dead_bytes: int       # espace perdu cumulé (tables et données remplacées)
+    dead_bytes: int       # espace perdu par cette édition (tables et données remplacées)
 
 
 # ------------------------------------------------------------------ fichiers annexes
 
 def sb_old_path(image: Path) -> Path:
     return image.with_name(image.name + ".sb-old")
-
-
-def dead_path(image: Path) -> Path:
-    return image.with_name(image.name + ".sqedit")
-
-
-def dead_bytes(image: Path) -> int:
-    """Espace perdu cumulé par les éditions en place (0 si l'image n'en a pas subi)."""
-    try:
-        return int(json.loads(dead_path(image).read_text(encoding="utf-8")).get("dead_bytes", 0))
-    except (OSError, ValueError, AttributeError):
-        return 0
-
-
-def _set_dead(image: Path, value: int) -> None:
-    if value > 0:
-        write_atomic(dead_path(image), json.dumps({"dead_bytes": value}))
-    else:
-        dead_path(image).unlink(missing_ok=True)
-
-
-def reset_dead(image: Path) -> None:
-    """Après une reconstruction complète : l'image est de nouveau compacte."""
-    dead_path(image).unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ superbloc
@@ -739,7 +715,6 @@ def edit(image: Path, changes: Changes, in_use: Callable[[Path], bool] | None = 
         sb = _Superblock.parse(raw_sb)
         ses = _Session(fd, sb, old_size)
         sb_old = sb_old_path(image)
-        before_dead = dead_bytes(image)
         sb_written = False
         try:
             ses.apply(changes)
@@ -750,9 +725,8 @@ def edit(image: Path, changes: Changes, in_use: Callable[[Path], bool] | None = 
             if end > ses.pos:
                 _pwrite(fd, bytes(end - ses.pos), ses.pos)
             os.fsync(fd)
-            total_dead = before_dead + ses.dead_estimate()
             write_atomic(sb_old, json.dumps({
-                "superblock": raw_sb.hex(), "size": old_size, "dead_bytes": before_dead,
+                "superblock": raw_sb.hex(), "size": old_size, "edited": new_sb.pack().hex(),
                 "date": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             }))
             if in_use and in_use(image):
@@ -768,9 +742,8 @@ def edit(image: Path, changes: Changes, in_use: Callable[[Path], bool] | None = 
         new_size = os.fstat(fd).st_size
     finally:
         os.close(fd)
-    _set_dead(image, total_dead)
     fsync_dir(image.parent)
-    return EditResult(backup=sb_old, old_size=old_size, new_size=new_size, dead_bytes=total_dead)
+    return EditResult(backup=sb_old, old_size=old_size, new_size=new_size, dead_bytes=ses.dead_estimate())
 
 
 def _rollback(fd: int, raw_sb: bytes, old_size: int, sb_old: Path, sb_written: bool) -> None:
@@ -800,8 +773,8 @@ def _read_backup(image: Path) -> dict:
 
 
 def undo(image: Path) -> None:
-    """Restaure la version d'avant la dernière édition : superbloc d'origine remis, fichier
-    retronqué à sa taille d'origine, sauvegarde supprimée."""
+    """Annule la dernière édition : superbloc d'origine remis, fichier retronqué à sa taille
+    d'origine, sauvegarde supprimée. Refusé si l'image a été remplacée ou modifiée depuis."""
     image = Path(image)
     info = _read_backup(image)
     old_size = int(info["size"])
@@ -810,14 +783,36 @@ def undo(image: Path) -> None:
             fd = f.fileno()
             if os.fstat(fd).st_size < old_size:
                 raise ManagerError("image plus courte que l'original : restauration impossible")
+            if _replaced(_pread(fd, SB_SIZE, 0), info):
+                raise ManagerError("image remplacée ou modifiée depuis la retouche : rien à annuler")
             _pwrite(fd, bytes.fromhex(info["superblock"]), 0)
             os.ftruncate(fd, old_size)
             os.fsync(fd)
     except OSError as exc:
         raise ManagerError(f"restauration impossible : {exc}") from exc
-    _set_dead(image, int(info.get("dead_bytes", 0)))
     sb_old_path(image).unlink()
     fsync_dir(image.parent)
+
+
+def _replaced(raw: bytes, info: dict) -> bool:
+    """Le superbloc en place est celui d'une autre image (ou d'un ajout fait depuis) : ni celui que
+    l'édition a écrit, ni celui d'origine. Un superbloc illisible (coupure) n'en est pas un. Les
+    sauvegardes écrites avant ce contrôle n'ont pas « edited » : rien à comparer."""
+    if not info.get("edited") or raw.hex() in (info["edited"], info["superblock"]):
+        return False
+    return raw[:4] == MAGIC.to_bytes(4, "little")
+
+
+def can_undo(image: Path) -> bool:
+    """La dernière édition peut être annulée : sauvegarde lisible, et image telle qu'elle l'a laissée."""
+    image = Path(image)
+    if not sb_old_path(image).exists() or not undo_possible(image):
+        return False
+    try:
+        with open(image, "rb") as f:
+            return not _replaced(f.read(SB_SIZE), _read_backup(image))
+    except (OSError, ManagerError):
+        return False
 
 
 def undo_possible(image: Path) -> bool:
@@ -829,7 +824,7 @@ def undo_possible(image: Path) -> bool:
 
 
 def commit(image: Path) -> None:
-    """Valide l'édition : la sauvegarde du superbloc est supprimée."""
+    """Rend l'édition définitive : la sauvegarde du superbloc est supprimée."""
     image = Path(image)
     sb_old = sb_old_path(image)
     if not sb_old.exists():

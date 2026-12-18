@@ -20,6 +20,8 @@ import secrets
 import shutil
 import socket
 import subprocess
+import threading
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -238,10 +240,18 @@ def _version_at_least(info: dict | None, minimum: int) -> bool:
     return version.isdigit() and int(version) >= minimum
 
 
+# Une déclaration à la fois par client : deux envois croisés laisseraient à l'agent un jeton et au
+# manager l'empreinte de l'autre
+_declare_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+# Champ d'un client : dernier envoi sans réponse (l'agent a peut-être pris le jeton), à refaire
+_UNSURE = "manager_token_unsure"
+
+
 def declare_manager(settings: Settings, machine_id: str, info: dict | None = None) -> bool:
     """Déclare le manager à un client associé (agent version 9) : un jeton neuf est envoyé
     avec l'adresse (Réglages) et l'empreinte du certificat du manager. Seule l'empreinte
-    SHA-256 du jeton est gardée, et seulement après l'accord de l'agent. False, sans rien
+    SHA-256 du jeton est gardée, et seulement après l'accord de l'agent ; sans réponse, le client est
+    noté pour être redéclaré au relevé suivant (ensure_declared). False, sans rien
     faire, si l'adresse du manager n'est pas réglée ou si l'agent est plus ancien.
     KeyError : client inconnu ; ManagerError : refus ou client injoignable."""
     if not settings.machine_url:
@@ -256,10 +266,22 @@ def declare_manager(settings: Settings, machine_id: str, info: dict | None = Non
     fingerprint = manager_fingerprint(settings).replace(":", "")
     token = secrets.token_urlsafe(32)
     name = f"wsquashfs-manager ({socket.gethostname()})"[:64]
-    host.saves_manager_put(name, settings.machine_url, token, fingerprint, ui=manager_ui_url(settings))
-    set_saves_machine_field(settings, machine_id, "manager_token_sha256",
-                            hashlib.sha256(token.encode("utf-8")).hexdigest())
+    with _declare_locks[machine_id]:
+        try:
+            host.saves_manager_put(name, settings.machine_url, token, fingerprint, ui=manager_ui_url(settings))
+        except ManagerError:
+            if not _declared_unsure(settings, machine_id):
+                set_saves_machine_field(settings, machine_id, _UNSURE, "1")
+            raise
+        set_saves_machine_field(settings, machine_id, "manager_token_sha256",
+                                hashlib.sha256(token.encode("utf-8")).hexdigest())
+        if _declared_unsure(settings, machine_id):
+            set_saves_machine_field(settings, machine_id, _UNSURE, "")
     return True
+
+
+def _declared_unsure(settings: Settings, machine_id: str) -> bool:
+    return any(m.get(_UNSURE) for m in saves_machines(settings) if m["id"] == machine_id)
 
 
 def manager_ui_url(settings: Settings) -> str:
@@ -275,12 +297,13 @@ def manager_ui_url(settings: Settings) -> str:
 
 def ensure_declared(settings: Settings, row: dict, info: dict, manager_fp: str) -> None:
     """Déclare le manager à un client associé (agent version 9 ou plus) qui ne le déclare pas
-    encore, ou dont l'adresse d'interface connue (manager_ui de /v1/info, absente des
-    anciens agents) diffère. `manager_fp` : empreinte du manager sans « : », "" sans
+    encore, dont l'adresse d'interface connue (manager_ui de /v1/info, absente des
+    anciens agents) diffère, ou dont la dernière déclaration est restée sans réponse. `manager_fp` : empreinte du manager sans « : », "" sans
     déclaration possible. Erreurs ignorées (journalisées)."""
     if (manager_fp and row["kind"] == "saved" and _version_at_least(info, MANAGER_PEER_VERSION)
             and (str(info.get("manager") or "").replace(":", "").upper() != manager_fp.upper()
-                 or ("manager_ui" in info and info["manager_ui"] != manager_ui_url(settings)))):
+                 or ("manager_ui" in info and info["manager_ui"] != manager_ui_url(settings))
+                 or _declared_unsure(settings, row["id"]))):
         try:
             declare_manager(settings, row["id"], info)
         except (ManagerError, OSError, KeyError) as exc:

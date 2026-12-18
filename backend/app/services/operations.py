@@ -280,7 +280,7 @@ def plan_files(settings: Settings, image: Path, name: str, system: str | None,
     variables = {"exe_dir": exe.rpartition("/")[0] if exe else None,
                  "exe_name": exe.rpartition("/")[2] if exe else None,
                  "name": name, "system": system or ""}
-    saves_root = scan.saves_layer(settings, image.stem)
+    saves_root = scan.saves_layer(settings, image)
     changes, actions, warnings = Changes(), [], []
     saves_writes: dict[Path, bytes] = {}
 
@@ -362,7 +362,7 @@ def run_files(settings: Settings, task: Task, job: Job) -> str:
         raise ManagerError("jeu en cours d'utilisation")
     if plan.saves_writes:
         _write_saves(plan.saves_writes)
-        scan.forget_saves(image.stem)
+        scan.forget_saves(scan.saves_name(settings, image))
         message += f" ; registre des sauvegardes mis à jour ({len(plan.saves_writes)} fichier(s))"
     return message
 
@@ -510,13 +510,14 @@ def _replace_cover(settings: Settings, image: Path, art, present: bool, job: Job
 def reset_saves(settings: Settings, image: Path) -> Path:
     """« Réinitialiser » (SPEC § 2.2) : saves/<jeu> est renommé en
     <jeu>.avant-<date>, jamais supprimé."""
-    saves = settings.saves_dir / image.stem
+    name = scan.saves_name(settings, image)
+    saves = settings.saves_dir / name
     if not saves.is_dir():
         raise ManagerError("aucune sauvegarde pour ce jeu")
     target = saves.with_name(f"{saves.name}.avant-{time.strftime('%Y%m%d-%H%M%S')}")
     os.rename(saves, target)
     fsync_dir(saves.parent)
-    scan.forget_saves(image.stem)
+    scan.forget_saves(name)
     return target
 
 

@@ -38,7 +38,8 @@ PURGE_INTERVAL = 86400                  # secondes entre deux purges des .old
 
 
 def purge_old_backups() -> None:
-    """Purge des .old plus vieux que la rétention (old_retention_days)."""
+    """Purge des .old plus vieux que la rétention (old_retention_days) et des annulations de
+    retouches en place trop anciennes (rebuild.UNDO_DAYS)."""
     try:
         images = [info.path for info in library_index.refresh_library(deps.settings, force=False)]
         purge_backups(images, deps.settings.old_retention_days)

@@ -473,7 +473,7 @@ def test_plan_refuses_target_on_disk_running_old_and_conflict(settings, tmp_path
     quiet(monkeypatch)
     old = info.path.with_name(info.path.name + ".old")
     old.write_bytes(b"o")
-    assert "à valider" in image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"]
+    assert "à supprimer ou restaurer" in image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"]
     old.unlink()
     quiet(monkeypatch, conflicts=[{"name": "c"}])
     assert "conflit" in image_rename.plan(settings, info, "Jeu Nouveau", {"machines": []})["refusal"]

@@ -43,9 +43,10 @@ les mêmes tâches). Tests : `backend/.venv/bin/python -m pytest` (dans
 Le dialogue avec l'agent du lanceur est décrit par `backend/contract/agent-api.yaml` (OpenAPI 3.1, copie du contrat du lanceur : `make contract` la recopie ; `backend/tests/test_contract.py` vérifie que le manager le respecte).
 
 **Mode** (Réglages, section « Mode ») : *autonome* — le manager ne fait que construire
-(Images, Dossiers) : aucun client, pas d'écoute des clients, pas de sauvegardes
-ni d'installation ; les routes qui touchent un client répondent 409. *connecté* —
-sauvegardes entre clients, installation, lancement d'essai. Sans choix enregistré,
+(Images, Dossiers) : aucun client, pas d'écoute des clients. C'est la base. *connecté* —
+active en plus les sauvegardes entre clients, la page Configuration (machines et plateformes),
+l'installation et le lancement d'essai ; en autonome, l'interface ne construit ni ne charge rien
+de tout cela et les routes correspondantes répondent 409. Sans choix enregistré,
 le mode est connecté dès qu'un client est associé ou qu'un lanceur local est
 configuré, autonome sinon (`PUT /api/config/mode {"mode"}`).
 
@@ -397,8 +398,9 @@ Variables `WSQUASHFS_MGR_*` (ou fichier `backend/.env`) :
 | `STATE_DIR` | `~/.local/state/wsquashfs-manager` | état de la file de tâches |
 | `REBUILD_MODE` | `auto` | `stream` (sans montage ni extraction, squashfs-tools 4.7+), `extract` (repli) ou `auto` |
 | `TASK_CONCURRENCY` | `1` | reconstructions simultanées |
-| `OLD_RETENTION_DAYS` | — (manuelle) | suppression automatique des `.old` plus vieux que N jours (au démarrage, puis chaque jour) |
+| `OLD_RETENTION_DAYS` | — (manuelle) | suppression automatique des `.old` plus vieux que N jours (au démarrage, puis chaque jour). L'annulation d'une retouche en place (`.sb-old`) s'efface toujours après 7 jours au plus |
 | `HOST`, `PORT`, `PASSWORD` | `127.0.0.1`, `8765`, — | accès (voir ci-dessous) |
+| `TRUSTED_PROXIES` | — | adresse(s) du proxy placé devant l'interface (ex. `172.18.0.5` ou `172.18.0.0/16`) : la limite d'essais du mot de passe compte alors chaque navigateur, et non le proxy pour tout le monde |
 | `MACHINE_PORT` | `8790` | HTTPS où les clients envoient leurs sauvegardes (`0` : désactivé) ; certificat auto-signé dans `STATE_DIR/tls/` |
 | `MACHINE_HOST` | `0.0.0.0` | adresse d'écoute de ce port (les clients doivent l'atteindre) |
 | `MACHINE_URL` | — | adresse du manager vue par les clients, ex. `https://192.168.1.10:8790` ; réglée aussi dans Réglages |
@@ -500,6 +502,12 @@ L'`.old` n'est supprimé que sur « Supprimer l'ancienne version » (ou après `
 « Restaurer l'ancienne version » le remet en place. Une image qui a déjà un `.old`
 n'est pas reconstruite.
 
+Une petite modification (illustration, autorun, quelques fichiers ou liens, 64 Mio au plus) ne
+passe pas par là : elle est faite **en place**, en quelques secondes, sans `.old`. Seuls les
+96 octets d'en-tête d'origine sont gardés dans `<jeu>.wsquashfs.sb-old`, pour « Annuler la
+dernière modification » (menu ⋯ de la fiche) pendant 7 jours, jusqu'à la modification suivante.
+Le fichier s'efface ensuite tout seul.
+
 Les reconstructions passent par une file persistante (`STATE_DIR/tasks.json`) :
 une tâche par image à la fois, priorité basse (`nice`/`ionice`), progression,
 annulation ; une tâche interrompue par un redémarrage est remise en attente.
@@ -528,7 +536,7 @@ mode ajout écrit le fichier à la suite et ne réécrit que les tables
 est modifiée en place, sans `.old` : refusé pendant une partie, et quand
 `.wsquashfs/` existe déjà sans illustration (reconstruire alors). Une image
 qui a déjà son illustration n'est pas touchée.
-Pour remplacer l'illustration déjà intégrée, il faut une reconstruction : l'ancienne image est gardée en `.old`, et la tâche peut être programmée « cette nuit ». Le remplacement passe **toujours par un aperçu avec choix manuel** : `POST /api/mass/cover` avec `replace: true` n'accepte une image déjà illustrée que si `choices` donne le candidat choisi pour elle ; sans choix, elle est refusée dans `skipped` (« choisir l'illustration dans l'aperçu avant de remplacer »). Une image sans illustration s'ajoute comme avant, sans choix requis. L'interface n'envoie rien sans cet aperçu : la fiche (badge de l'illustration, menu « … ») ouvre un dialogue par image, la sélection un dialogue en lot (`js/art-choice.js`) ; le choix automatique est présélectionné.
+Une illustration déjà intégrée est remplacée par une retouche en place (annulable 7 jours) ; si l'image ne s'y prête pas, elle est reconstruite et l'original gardé en `.old`. La tâche peut être programmée « cette nuit ». Le remplacement passe **toujours par un aperçu avec choix manuel** : `POST /api/mass/cover` avec `replace: true` n'accepte une image déjà illustrée que si `choices` donne le candidat choisi pour elle ; sans choix, elle est refusée dans `skipped` (« choisir l'illustration dans l'aperçu avant de remplacer »). Une image sans illustration s'ajoute comme avant, sans choix requis. L'interface n'envoie rien sans cet aperçu : la fiche (badge de l'illustration, menu « … ») ouvre un dialogue par image, la sélection un dialogue en lot (`js/art-choice.js`) ; le choix automatique est présélectionné.
 
 **Aperçu** (`GET /api/image/art/candidates?id=<image>`) : aucune modification. Réponse :
 `current` (`present`, `sha1`, `url` de l'illustration intégrée), `sgdb_configured`, `game` (`{id, name}` SteamGridDB ou `null`), `candidates` (au plus 24 icônes SteamGridDB, puis l'icône de l'exécutable `icon` et la jaquette d'EmulationStation `es` si elles existent ; chacune a `key`, `source`, `label`, `author`, `score`, `width`, `height`, `thumb`, `full` et `same_as_current`), `preferred` (la clé que le choix automatique prendrait : auteur préféré, sinon l'icône la plus ronde au-dessus du seuil) et, si SteamGridDB a échoué, `sgdb_error`. Les icônes sont triées : auteurs préférés d'abord (ordre des Réglages), puis note décroissante. `same_as_current` compare les octets au sha1 de l'illustration intégrée ; pour SteamGridDB, seulement si le plein format est déjà en cache. La liste SteamGridDB d'une image est gardée 5 minutes en mémoire (**Actualiser** la vide).
@@ -585,8 +593,14 @@ commentaires, ordre des lignes et encodage (UTF-8, sinon latin-1) conservés.
 Par défaut l'API n'écoute que sur `127.0.0.1`. Pour l'ouvrir au réseau, poser
 **à la fois** `WSQUASHFS_MGR_HOST=0.0.0.0` et `WSQUASHFS_MGR_PASSWORD=…` (le
 lancement est refusé sans mot de passe) : l'application lit et réécrit les
-images. L'interface demande le mot de passe et envoie ensuite un jeton dérivé
-dans l'en-tête `x-wsfs-token`.
+images. L'interface demande le mot de passe et envoie ensuite un jeton
+dans l'en-tête `x-wsfs-token`. Ce jeton dépend du mot de passe et d'un secret aléatoire
+gardé dans `STATE_DIR/session.key` : il ne permet pas de deviner le mot de passe hors de
+`/login`, où 5 échecs bloquent l'adresse 15 minutes. Changer le mot de passe ou effacer
+`session.key` (puis redémarrer) déconnecte tous les navigateurs.
+
+Derrière un proxy, poser `WSQUASHFS_MGR_TRUSTED_PROXIES` avec son adresse : sinon tous les
+navigateurs partagent la même limite d'essais.
 
 Sur un réseau domestique de confiance, on peut renoncer au mot de passe en
 posant `WSQUASHFS_MGR_ALLOW_NO_PASSWORD=1` : tout client du réseau peut
@@ -608,6 +622,7 @@ Les images sont désignées par leur identifiant `<système>/<nom>` en paramètr
 | GET | `/api/image/autorun?id=` · `/api/autorun/keys` | autorun, aide des clés |
 | POST | `/api/image/autorun/preview?id=` · `/api/image/autorun?id=` | vérifier, reconstruire |
 | POST | `/api/image/old/validate?id=` · `/api/image/old/restore?id=` | `.old` |
+| POST | `/api/image/undo?id=` | annule la dernière retouche en place |
 | POST | `/api/image/saves/reset?id=` | sauvegardes → `<jeu>.avant-<date>` |
 | POST | `/api/game_host/maintenance` | lanceur sur le client d'essai : corps `{"action", "id"?}` ; `list`, `umount`, `clean`, `saves` (sans jeu) ; `save` (jeu requis) ; `sync` (jeu facultatif) ; `sync-status` (sans jeu) |
 | POST | `/api/mass/autorun[/preview]` · `/api/mass/files[/preview]` | masse : autorun, fichiers/registre |
@@ -633,6 +648,7 @@ backend/app/
 ├── task_submit.py       # soumission de tâches, blocages (jeu lancé, .old, tâche en cours), mode autonome, .old et sauvegardes
 ├── auth.py              # jeton du mot de passe ; routes qui touchent un client (mode autonome)
 ├── background.py        # synchro automatique des clients, purge des .old (tâches de fond)
+├── body_limit.py        # taille maximale du corps des requêtes (413)
 ├── machines.py          # application des clients (machine_app) et écoute HTTPS selon le mode
 ├── config.py            # réglages (WSQUASHFS_MGR_*)
 ├── models.py

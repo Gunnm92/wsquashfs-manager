@@ -374,13 +374,16 @@ nouvelles tables (inodes et dossiers d'origine recopiés, plus les seuls inodes
 et listes des dossiers touchés jusqu'à la racine ; fragments, ids et xattrs
 recopiés, index décalés ; table d'export supprimée), et un nouveau superbloc
 bascule l'image (`fsync` avant et après). Le superbloc d'origine est gardé dans
-`<jeu>.wsquashfs.sb-old` : « valider » le supprime, « revenir à l'ancienne » le
-remet et retronque le fichier. Quelques secondes pour 100 Go, sans copie
+`<jeu>.wsquashfs.sb-old`. Ce n'est pas une ancienne version de l'image mais de quoi
+annuler la dernière retouche (« Annuler la dernière modification » : superbloc
+remis, fichier retronqué), refusé si l'image a été remplacée depuis. Il ne bloque
+rien : la modification suivante le remplace, et il est effacé après 7 jours.
+Quelques secondes pour 100 Go, sans copie
 `.old`. Le prix : l'espace des anciennes tables et des données remplacées reste
-perdu (compteur dans `<jeu>.wsquashfs.sqedit`) jusqu'à une reconstruction
+perdu jusqu'à une reconstruction
 complète. Refus (reconstruction complète alors, raison au journal) :
 arborescence entière à ajouter, plus de 64 Mio, fichier à liens physiques
-multiples, type d'inode ou compression inconnus, sauvegarde déjà présente.
+multiples, type d'inode ou compression inconnus, `.old` déjà présent.
 
 ### 3.2 Édition d'autorun
 

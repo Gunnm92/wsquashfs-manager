@@ -17,7 +17,7 @@ from ..services import art_choice, scan, sgdb
 from ..services.artwork import embedded_cover, es_artwork, forget_embedded_misses
 from ..services.durable import restore
 from ..services.errors import ManagerError
-from ..services.rebuild import restore_backup
+from ..services.rebuild import undo_edit
 from ..services.sgdb import forget_sgdb_misses
 
 router = APIRouter()
@@ -54,7 +54,7 @@ def recovery_restore(settings: SettingsDep, queue: QueueDep, body: RecoveryResto
         raise HTTPException(status_code=409, detail="jeu en cours")
     if body.old.endswith(".sb-old"):
         try:
-            restore_backup(image)       # édition en place défaite : superbloc remis
+            undo_edit(image)            # édition en place défaite : superbloc remis
         except ManagerError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
     else:

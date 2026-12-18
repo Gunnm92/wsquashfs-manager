@@ -10,8 +10,11 @@ import { connected } from "./mode.js";
 import { loadSaves, osIcon, paintSavesView, sv } from "./saves.js";
 import { openSettings, paintSettingsClients, settingsBusy, settingsChanges } from "./settings.js";
 
+// Vues activées par le mode connecté seulement (leur onglet porte data-connected)
+export const CONNECTED_VIEWS = new Set(["config", "saves"]);
+
 export function showView(name) {
-  if (name === "saves" && !connected()) name = "images";     // autonome : pas d'onglet Sauvegardes
+  if (CONNECTED_VIEWS.has(name) && !connected()) name = "images";
   // Quitter la page Réglages avec des modifications non enregistrées : on demande d'abord
   if (document.body.dataset.view === "settings" && name !== "settings" && !settingsBusy
       && settingsChanges().length && !confirm("Quitter les réglages sans enregistrer les modifications ?")) {
