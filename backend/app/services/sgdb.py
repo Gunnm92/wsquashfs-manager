@@ -42,12 +42,12 @@ TIMEOUT = 20                      # s
 ESSAIS = 4                        # 429 : réessai avec attente 2**essai s
 MISS_TTL = 7 * 86400              # s : absence revalidée après ce délai
 GRACE = 300                       # s : délai sans appel après une erreur réseau ou une clé refusée
-RONDE_MAX = 20                    # icônes PNG dont la rondeur est mesurée, au plus
-# Formats portrait des jaquettes (600×900 en premier) ; le mime des icônes est filtré côté serveur
-ICON_PARAMS = {"mimes": "image/png", "types": "static", "nsfw": "false", "humor": "false",
-               "epilepsy": "false"}
-COVER_PARAMS = {"dimensions": "600x900,660x930,342x482", "types": "static", "nsfw": "false",
-                "humor": "false", "epilepsy": "false"}
+RONDE_MAX = 20                    # icônes dont la rondeur est mesurée, au plus
+# Images fixes, tous publics. Les icônes sont surtout des `.ico` : pas de filtre de format, elles sont
+# converties en PNG (_recuperer, fichier_grille). Même demande que « Images du jeu… » (services/artset.py).
+ICON_PARAMS = {"types": "static", "nsfw": "false", "humor": "false", "epilepsy": "false"}
+# Formats portrait des jaquettes (600×900 en premier)
+COVER_PARAMS = {"dimensions": "600x900,660x930,342x482", **ICON_PARAMS}
 _EXT = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
 _MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
 _SUFFIX = {".png": ".png", ".jpg": ".jpg", ".jpeg": ".jpg", ".webp": ".webp"}
@@ -138,13 +138,13 @@ def _ext_url(url: str) -> str | None:
 
 def choisir_icone(items: list[dict], authors: list[str], seuil: float,
                   telecharger: Callable[[str], tuple[bytes, str]]) -> tuple[dict, str] | None:
-    """Icône retenue et sa raison, ou None. Auteur préféré d'abord ; sinon la PNG la plus
+    """Icône retenue et sa raison, ou None. Auteur préféré d'abord ; sinon la plus
     ronde, si elle atteint `seuil` (la vignette est téléchargée pour la mesurer)."""
     trie = _trier(items)
     if (par_auteur := _choisir_auteur(trie, authors)) is not None:
         return par_auteur, "auteur préféré"
     meilleure: tuple[float, dict] | None = None
-    for item in trie[:RONDE_MAX]:           # icônes PNG (filtrées par l'API)
+    for item in trie[:RONDE_MAX]:
         try:
             img = Image.open(io.BytesIO(telecharger(item.get("thumb") or item["url"])[0]))
             rondeur = score_rond(img)
@@ -613,7 +613,7 @@ def fichier_cache(settings: Settings, dossier: str, nom: str, url: str) -> _art.
         if media and path.is_file():
             return _art.Artwork(path, media, "sgdb")
     data, _announced = _telecharger(url)
-    fmt = (".ico", ICO_MEDIA) if data.startswith(b"\0\0\1\0") else format_image(data)
+    fmt = (".ico", ICO_MEDIA) if data.startswith(ICO_MAGIC) else format_image(data)
     if fmt is None:
         raise SgdbError("format d'image non géré")
     base.mkdir(parents=True, exist_ok=True)
@@ -623,6 +623,7 @@ def fichier_cache(settings: Settings, dossier: str, nom: str, url: str) -> _art.
 
 
 ICO_MEDIA = "image/vnd.microsoft.icon"
+ICO_MAGIC = b"\0\0\1\0"
 CANDIDATS_DIR = "candidates-icons"     # icônes proposées ; ids distincts de ceux des grilles
 
 
@@ -635,13 +636,26 @@ def grille_en_cache(settings: Settings, grid_id: int, size: str) -> _art.Artwork
     return None
 
 
+def _ico_en_png(data: bytes) -> bytes:
+    """Icône Windows en PNG, à sa plus grande taille. Lève SgdbError si elle est illisible."""
+    out = io.BytesIO()
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            img.convert("RGBA").save(out, "PNG")
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise SgdbError("format d'image non géré") from exc
+    return out.getvalue()
+
+
 def fichier_grille(settings: Settings, grid_id: int, url: str, size: str) -> _art.Artwork:
     """Image d'une grille (`size` « thumb » ou « full »), téléchargée depuis `url` (adresse
-    tirée de la liste des candidats de l'image, jamais de la requête) puis mise en cache.
-    Lève SgdbError."""
+    tirée de la liste des candidats de l'image, jamais de la requête) puis mise en cache ; icône
+    Windows convertie en PNG, car ce fichier est intégré tel quel à l'image du jeu. Lève SgdbError."""
     if (cached := grille_en_cache(settings, grid_id, size)) is not None:
         return cached
     data, _announced = _telecharger(url)
+    if data.startswith(ICO_MAGIC):
+        data = _ico_en_png(data)
     fmt = format_image(data)
     if fmt is None:
         raise SgdbError("format d'image non géré")

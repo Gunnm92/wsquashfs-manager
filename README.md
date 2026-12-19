@@ -590,6 +590,8 @@ steamgriddb.com, à coller dans **Réglages**. Sans clé, rien n'est demandé au
 - **Seuil de rondeur** (0 à 1, défaut 0,85) : une icône dont la rondeur n'atteint
   pas le seuil n'est pas retenue (la rondeur mesure la part du disque opaque et
   des coins transparents, après réduction à 64×64).
+- **Formats** : les icônes de SteamGridDB sont surtout des `.ico` ; elles sont proposées comme
+  les PNG, les mêmes que dans **Images du jeu…**, et converties en PNG avant d'être intégrées.
 - **Cache** : `<dossier d'état>/art/sgdb` (`STATE_DIR`). L'illustration retenue
   y reste ; une absence est revalidée après 7 jours ; après une erreur réseau ou
   une clé refusée, aucune demande pendant 5 minutes. **Actualiser** la

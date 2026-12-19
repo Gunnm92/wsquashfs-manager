@@ -16,7 +16,7 @@ from app import deps, library_index
 from app.config import Settings
 from app.main import app
 from app.models import ImageInfo
-from app.services import art_choice, artset, gameinfo, sgdb
+from app.services import art_choice, artset, artwork, gameinfo, sgdb
 
 
 def image_de(fmt: str, taille=(60, 90), couleur=(10, 20, 30), mode="RGB") -> bytes:
@@ -103,6 +103,20 @@ def test_candidats_par_type(cfg, faux, info):
     assert [c["key"] for c in artset.apercu(cfg, info, "hero")["candidates"]] == ["sgdb:3"]
     assert artset.apercu(cfg, info, "icon")["auto"] == "steam"            # rien sur SteamGridDB
     assert faux.params[1]["dimensions"].startswith("600x900")
+
+
+def test_memes_icones_que_le_choix_de_l_icone_integree(cfg, faux, info, monkeypatch):
+    """Les deux fenêtres posent la même question à SteamGridDB : mêmes icônes, dans le même ordre."""
+    monkeypatch.setattr(artwork, "embedded_cover", lambda settings, image: None)
+    monkeypatch.setattr(artwork, "exe_icon", lambda settings, image, cmd, dir_: None)
+    monkeypatch.setattr(art_choice, "_cmd_dir", lambda settings, image: (None, None))
+    faux.ajouter("icons", 1, image_de("PNG"), score=1)
+    faux.ajouter("icons", 2, image_de("PNG"), score=5)
+    steam = [c["key"] for c in artset.apercu(cfg, info, "icon")["candidates"] if c["source"] == "sgdb"]
+    demande = faux.params[-1]
+    integree = [c["key"] for c in art_choice.apercu(cfg, art_choice.Cible(info.id, info.path))["candidates"] if c["source"] == "sgdb"]
+    assert steam == integree == ["sgdb:2", "sgdb:1"]
+    assert faux.params[-1] == demande and "mimes" not in demande
 
 
 def test_auteur_prefere_d_abord(cfg, faux, info):

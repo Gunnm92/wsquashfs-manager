@@ -47,13 +47,13 @@ class Genre:
     params: dict[str, str]
 
 
-_SANS = {"types": "static", "nsfw": "false", "humor": "false", "epilepsy": "false"}
+_SANS = sgdb.ICON_PARAMS              # images fixes, tous publics
 GENRES = {
     "cover": Genre("grids", sgdb.COVER_PARAMS),
     "banner": Genre("grids", {"dimensions": "920x430,460x215", **_SANS}),
     "hero": Genre("heroes", _SANS),
     "logo": Genre("logos", _SANS),
-    "icon": Genre("icons", _SANS),
+    "icon": Genre("icons", sgdb.ICON_PARAMS),
 }
 _CLE = re.compile(r"sgdb:\d{1,15}|steam")
 

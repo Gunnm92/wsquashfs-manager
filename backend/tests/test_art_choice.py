@@ -5,6 +5,7 @@ absent ici : outils remplacés par monkeypatch)."""
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app import deps, library_index, main
 from app.config import Settings
@@ -290,6 +292,26 @@ def test_candidat_sgdb_thumb_mis_en_cache(cfg, api, image):
     assert art.path.read_bytes() == PNG1
     art_choice.candidat_fichier(cfg, _cible(image), "sgdb:1", "thumb")
     assert api.downloads == ["https://cdn.test/thumb1.png"]   # une seule fois
+
+
+def test_icone_windows_convertie_en_png(cfg, api, image):
+    """Les `.ico` de SteamGridDB (les plus nombreuses) sont proposées ; le fichier rendu, celui qui est intégré
+    à l'image, est un PNG."""
+    api.add_grid(1, 9, "Bob", PNG1)
+    ico = io.BytesIO()
+    Image.open(io.BytesIO(PNG1)).save(ico, "ICO", sizes=[(16, 16), (64, 64)])
+    api.cdn["https://cdn.test/grid1.png"] = (ico.getvalue(), "image/x-icon")
+    art = art_choice.candidat_fichier(cfg, _cible(image), "sgdb:1", "full")
+    assert art.media_type == "image/png" and art.path.name == "1-full.png"
+    with Image.open(art.path) as img:
+        assert img.format == "PNG" and img.size == (64, 64) and img.mode == "RGBA"   # la plus grande, transparence gardée
+        assert img.getpixel((32, 32)) == (200, 40, 40, 255) and img.getpixel((0, 0))[3] == 0
+    art_choice.candidat_fichier(cfg, _cible(image), "sgdb:1", "full")
+    assert api.downloads.count("https://cdn.test/grid1.png") == 1
+    api.cdn["https://cdn.test/grid1.png"] = (b"\0\0\1\0abime", "image/x-icon")
+    art.path.unlink()
+    with pytest.raises(art_choice.CandidatError, match="format"):
+        art_choice.candidat_fichier(cfg, _cible(image), "sgdb:1", "full")
 
 
 def test_candidat_format_inconnu_refuse(cfg, api, image):
