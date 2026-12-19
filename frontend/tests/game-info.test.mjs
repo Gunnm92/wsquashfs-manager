@@ -50,10 +50,17 @@ test("gamelist.xml d'un autre jeu, Steam coupé ou en panne : dit clairement", a
 test("autre fiche ouverte pendant la lecture : la réponse est ignorée", async () => {
   replies.set("/api/image/info", { ...EMPTY, id: "win/A", genres: ["Genre de A"] });
   state.current = { id: "win/A" };
-  const reading = loadGameInfo();
-  state.current = { id: "win/B" };
-  await reading;
+  const { fetch } = globalThis;
+  globalThis.fetch = (...args) => { state.current = { id: "win/B" }; return fetch(...args); };   // pendant la requête
+  try { await loadGameInfo(); } finally { globalThis.fetch = fetch; }
+  assert.equal(calls.length, 1);
   assert.ok(!body().includes("Genre de A"));
+});
+
+test("liste parcourue vite : seule la fiche où l'on s'arrête est lue", async () => {
+  const readings = ["win/C", "win/D", "win/E"].map((id) => { state.current = { id }; return loadGameInfo(); });
+  await Promise.all(readings);
+  assert.deepEqual(calls.map(([, path]) => path), ["/api/image/info?id=win%2FE"]);
 });
 
 test("résumé saisi puis jeu choisi", async () => {

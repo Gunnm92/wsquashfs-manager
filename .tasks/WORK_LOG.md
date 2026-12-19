@@ -23,7 +23,7 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ## TASK-033 et TASK-034 — 2026-12-19
 **What:** Onglet « Le jeu » (résumé en français, informations) ; version installée sur chaque client comparée à celle du manager.
 **Decisions:** `gamelist.xml` ignoré quand il décrit un autre jeu ; Steam consulté à l'ouverture de l'onglet seulement ; version absente : comparaison par la taille.
-**Outcome:** Image du manager à publier ; versions lisibles après publication du lanceur 19, taille seule d'ici là.
+**Outcome:** « Le jeu » est le premier onglet, ouvert par défaut ; clients à passer au lanceur 19 pour lire les versions, taille seule d'ici là.
 
 ---
 

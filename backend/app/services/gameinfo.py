@@ -5,7 +5,7 @@ Sources, sans jamais rien écrire dans les images ni dans la ludothèque :
 - `gamelist.xml` du dossier du système (EmulationStation, rempli par RomM), seulement si son titre va
   avec le nom du fichier : les outils qui le remplissent confondent les épisodes (« Tekken 8 » → Tekken 7) ;
 - l'API publique du magasin Steam, en français, sans clé. Seul le nom du jeu (ou son numéro) y est envoyé,
-  à l'ouverture de l'onglet « Le jeu » ; réglage `game_info_online` pour couper.
+  à l'ouverture de la fiche, sur l'onglet « Le jeu » ; réglage `game_info_online` pour couper.
 
 Le jeu Steam est, dans l'ordre : celui choisi par l'utilisateur, celui du numéro lu dans l'image, celui
 dont le titre est identique. Un titre approchant n'est jamais pris seul : il est proposé (`chercher`).

@@ -12,7 +12,9 @@ const link = (text, action) => { const b = el("button", { type: "button", classN
 const SOURCES = { gamelist: "gamelist.xml", steam: "Steam", manual: "écrit par toi" };
 const FOREIGN = { en: "en anglais", autre: "dans une autre langue" };
 
-// Lecture à l'ouverture de l'onglet ; une réponse arrivée après le passage à une autre fiche est ignorée
+const PAUSE = 250;          // ms avant de lire une fiche : parcourir vite la liste n'interroge pas Steam à chaque jeu
+
+// Lecture à l'ouverture de l'onglet, le premier de la fiche ; une réponse arrivée après le passage à une autre fiche est ignorée
 export async function loadGameInfo() {
   const id = state.current?.id;
   if (!id) return;
@@ -20,6 +22,8 @@ export async function loadGameInfo() {
   else {
     game.data = null;
     $("g-body").replaceChildren(el("p", { className: "dnote" }, el("span", { className: "spinner" }), "Recherche des informations du jeu…"));
+    await new Promise((done) => setTimeout(done, PAUSE));
+    if (state.current?.id !== id) return;
   }
   await update(id, () => api(url(id), { timeout: 90000 }));
 }

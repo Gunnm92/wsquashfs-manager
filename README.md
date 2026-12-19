@@ -592,8 +592,8 @@ n'est écrit dans les images ni dans la ludothèque : tout est gardé dans
   le nom du fichier (« Tekken 8 » décrit comme « Tekken 7 »). Sur Steam, le jeu est celui du
   numéro lu dans l'image, sinon celui dont le titre est identique ; un titre approchant n'est
   jamais pris seul. **Ce n'est pas le bon jeu ?** permet de le choisir.
-- **Réseau** : Steam n'est consulté qu'à l'ouverture de l'onglet, et ne reçoit que le nom du
-  jeu (ou son numéro). Réponse gardée 30 jours, jeu introuvable 7 jours (**Actualiser** le
+- **Réseau** : Steam n'est consulté qu'à l'ouverture d'une fiche, sur l'onglet « Le jeu »
+  (le premier), et ne reçoit que le nom du jeu (ou son numéro). Réponse gardée 30 jours, jeu introuvable 7 jours (**Actualiser** le
   recherche de nouveau), aucune demande pendant 5 minutes après une erreur. Réglages ›
   **Fiche du jeu** coupe Steam.
 

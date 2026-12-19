@@ -51,7 +51,7 @@ export async function openDetail(id) {
   sheet().open();
   markCurrent();
   renderDetailHeader();
-  showTab("apercu");
+  showTab("game");
   await loadAutorun();
 }
 
