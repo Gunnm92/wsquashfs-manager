@@ -37,7 +37,7 @@ const MODE_HINTS = {
   connecte: "Active en plus : sauvegardes entre clients, configuration des machines, installation et lancement d'essai.",
 };
 
-const CHANGE_LABELS = { mode: "mode", dirs: "bibliothèque", night: "plage de nuit", sgdb: "illustrations",
+const CHANGE_LABELS = { mode: "mode", dirs: "bibliothèque", night: "plage de nuit", sgdb: "illustrations", gameinfo: "fiche du jeu",
   machine: "adresse du manager", autopush: "synchro automatique", trial: "durée d'essai" };
 
 let settingsSystems = [];       // /api/config/systems, relu à chaque ouverture
@@ -257,6 +257,7 @@ function settingsValues() {
     night: [$("st-night-start").value, $("st-night-end").value].join(),
     sgdb: JSON.stringify([sgdbAuthors($("st-sgdb-authors").value), Number($("st-sgdb-threshold").value)]),
     sgdbKey: $("st-sgdb-key").value.trim(),
+    gameinfo: segValue($("st-gameinfo")),
     machine: $("st-machine-url").value.trim(),
     autopush: segValue($("st-autopush")),
     trial: segValue($("st-trial-dur")),
@@ -271,6 +272,7 @@ export function settingsChanges() {
   if (now.dirs !== b.dirs) out.push("dirs");
   if (now.night !== b.night) out.push("night");
   if (now.sgdb !== b.sgdb || now.sgdbKey) out.push("sgdb");
+  if (now.gameinfo !== b.gameinfo) out.push("gameinfo");
   if (online && now.machine !== b.machine) out.push("machine");
   if (online && now.autopush !== b.autopush) out.push("autopush");
   if (now.trial !== b.trial) out.push("trial");
@@ -451,6 +453,7 @@ function renderSettings(cfg, systems, systemsError = "") {
   $("st-sgdb-authors").value = (cfg.sgdb_authors || []).join("\n");
   $("st-sgdb-threshold").value = cfg.sgdb_round_threshold ?? 0.85;
   paintThreshold();
+  setSeg($("st-gameinfo"), cfg.game_info_online === false ? "off" : "on");
 
   const trial = Number(storage.get("wsfs-trial-duration"));
   setSeg($("st-trial-dur"), TRIAL_DURS.some(([s]) => s === trial) ? trial : 60);
@@ -529,6 +532,9 @@ async function saveSettings() {
       state.config = await api("/api/config/sgdb", { method: "PUT",
         body: { ...(v.sgdbKey ? { api_key: v.sgdbKey } : {}), authors: sgdbAuthors($("st-sgdb-authors").value), threshold: Number($("st-sgdb-threshold").value) } });
     }
+    if (changes.includes("gameinfo")) {
+      state.config = await api("/api/config/game_info", { method: "PUT", body: { online: v.gameinfo === "on" } });
+    }
   } catch (error) {
     fail(error.message);
     settingsBusy = false;
@@ -588,6 +594,8 @@ export function init() {
   bindSeg($("st-mode-seg"), onModeChoice);
   bindSeg($("st-autopush"), () => paintSettingsBar());
   bindSeg($("st-trial-dur"), () => paintSettingsBar());
+  buildSeg($("st-gameinfo"), [["on", "Oui"], ["off", "Non"]]);
+  bindSeg($("st-gameinfo"), () => paintSettingsBar());
   $("st-dirs").addEventListener("input", paintLibrary);
   $("st-sys-all").onclick = () => setAllSystems(true);
   $("st-sys-none").onclick = () => setAllSystems(false);

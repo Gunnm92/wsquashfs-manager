@@ -86,7 +86,7 @@ export const calls = [];            // requêtes envoyées : [méthode, chemin]
 export const replies = new Map();   // réponse par chemin (sans les paramètres)
 
 Object.assign(globalThis, {
-  document, innerWidth: 1400, innerHeight: 900, scrollTo() {}, confirm: () => true, alert() {},
+  document, Node, innerWidth: 1400, innerHeight: 900, scrollTo() {}, confirm: () => true, alert() {},
   Option: class extends Node { constructor(text, value) { super("option"); this.textContent = text; this.value = value; } },
   localStorage: { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)), removeItem: (k) => stored.delete(k) },
   matchMedia: () => ({ matches: true, addEventListener() {} }),       // animations coupées

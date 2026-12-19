@@ -1,4 +1,4 @@
-// detail/detail.js — Fiche d'une image : ouverture, en-tête, onglets (aperçu, sauvegardes, lancement, fichiers, journal).
+// detail/detail.js — Fiche d'une image : ouverture, en-tête, onglets (aperçu, le jeu, lancement, sauvegardes, fichiers, journal).
 
 import { paintSaves, paintSyncButtons } from "../actions.js";
 import { api } from "../api.js";
@@ -7,6 +7,7 @@ import { detailPanel, markCurrent as markCurrentRow } from "../collection.js";
 import { $, cap, el, icon, setUnavailable, size, state, storage, toast, when } from "../core.js";
 import { loadAutorun, paintAutoSave, saveFolder, syncForm } from "./autorun.js";
 import { loadFiles, renderHistory } from "./files.js";
+import { loadGameInfo } from "./game-info.js";
 import { loadUpdateDefaults } from "./version.js";
 import { placeInd } from "../header.js";
 import { machineIcon, renderInstBox } from "../install.js";
@@ -267,6 +268,7 @@ export function showTab(name) {
   placeInd($("d-tabs"));
   if (entering && EDIT_TABS.has(name)) enterEdit(name);
   markDirty();
+  if (name === "game") loadGameInfo();
   if (name === "files") loadFiles();
   if (name === "journal") renderHistory();
   if (name === "saves") paintSaves();

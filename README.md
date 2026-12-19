@@ -340,6 +340,13 @@ Une image `.wsquashfs` de la bibliothèque s'envoie sur les clients associés
 et s'en désinstalle. Rien n'est créé sur le client au-delà de l'image : le
 raccourci de lancement reste à ajouter à la main.
 
+- **À jour ou non** : la fiche montre, pour chaque client, la version installée
+  (`GAME_VERSION`, agent 19) et dit si elle est celle du manager ; dans la liste, un point
+  orange marque le logo d'un client qui n'a pas la même. Sans version des deux côtés, la
+  taille de l'image est comparée : « image différente » peut venir d'une illustration ou
+  d'un autorun changé au manager. Un client hors ligne garde son dernier état connu, avec sa
+  date (`<dossier d'état>/install-seen.json`). Un jeu hors du dossier d'installation du
+  client n'est pas comparé.
 - **Routes** : `GET /api/install/status` (par client : joignable, dossier des
   jeux, espace libre, jeux, envois partiels) ; `POST /api/install {ids, machines}`
   (une tâche par image) ; `POST /api/uninstall {names, machines}` (une tâche par
@@ -570,6 +577,26 @@ steamgriddb.com, à coller dans **Réglages**. Sans clé, rien n'est demandé au
   intégrée. Pour un remplacement, l'aperçu propose les **icônes** SteamGridDB (puis
   l'icône de l'exécutable et la jaquette ES) : c'est l'utilisateur qui choisit.
 
+### Le jeu : résumé et informations
+
+L'onglet **Le jeu** de la fiche donne un résumé, les genres, la date de sortie, le studio,
+la note, les façons de jouer, la manette, les langues et la configuration requise. Rien
+n'est écrit dans les images ni dans la ludothèque : tout est gardé dans
+`<dossier d'état>/gameinfo`.
+
+- **Sources** : `gamelist.xml` du dossier du système (EmulationStation, RomM…) et le magasin
+  Steam (API publique, sans clé). Résumé affiché, dans l'ordre : celui écrit à la main, puis
+  le premier en français (`gamelist.xml`, Steam), puis le premier trouvé, signalé
+  « en anglais ».
+- **Bon jeu** : `gamelist.xml` est ignoré, et la fiche le dit, quand son titre ne va pas avec
+  le nom du fichier (« Tekken 8 » décrit comme « Tekken 7 »). Sur Steam, le jeu est celui du
+  numéro lu dans l'image, sinon celui dont le titre est identique ; un titre approchant n'est
+  jamais pris seul. **Ce n'est pas le bon jeu ?** permet de le choisir.
+- **Réseau** : Steam n'est consulté qu'à l'ouverture de l'onglet, et ne reçoit que le nom du
+  jeu (ou son numéro). Réponse gardée 30 jours, jeu introuvable 7 jours (**Actualiser** le
+  recherche de nouveau), aucune demande pendant 5 minutes après une erreur. Réglages ›
+  **Fiche du jeu** coupe Steam.
+
 ### Fichiers et registre
 
 « Fichiers / registre… » ajoute, remplace ou supprime des fichiers et pose des
@@ -629,6 +656,10 @@ Les images sont désignées par leur identifiant `<système>/<nom>` en paramètr
 | POST | `/api/mass/verify` · `/api/mass/cover` · `/api/mass/old/validate` · `/api/mass/saves/reset` | masse : intégrité, illustration (`choices` pour le remplacement, voir Illustration), `.old`, sauvegardes |
 | GET | `/api/image/art/candidates?id=&q=&game_id=` · `/api/image/art/candidate?id=&key=&size=` | aperçu du remplacement de l'illustration : candidats et leurs images ; `q` cherche sous un autre nom, `game_id` choisit le jeu |
 | DELETE | `/api/image/art/alias?id=` | revenir au nom de l'image pour la recherche SteamGridDB |
+| GET | `/api/image/info?id=` | onglet « Le jeu » : résumé, identité, joueurs, langues, configuration requise |
+| PUT | `/api/image/info/summary?id=` | résumé écrit à la main (`text` vide : retour au résumé trouvé) |
+| GET | `/api/image/info/games?id=&q=` | jeux de Steam pour ce nom, à choisir |
+| PUT/DELETE | `/api/image/info/game?id=` | jeu Steam retenu (`app_id` null : aucun) ; retour au choix automatique |
 | GET | `/api/folders` · `/api/folders/analyze?id=&exe=` | dossiers à empaqueter, analyse |
 | GET | `/api/folders/art/candidates?id=&q=&game_id=` · `/api/folders/art/candidate?id=&key=&size=` · DELETE `/api/folders/art/alias?id=` | illustration d'un dossier avant empaquetage (même aperçu et mêmes sources que pour une image) |
 | POST | `/api/folders/cover` | écrit le candidat `{id, key}` dans `<dossier>/.wsquashfs/cover` (intégré à l'empaquetage ; refusé pendant l'empaquetage ou une fois l'image créée) |
@@ -636,6 +667,7 @@ Les images sont désignées par leur identifiant `<système>/<nom>` en paramètr
 | GET/POST | `/api/tasks[?image=]` · `/api/tasks/{id}` · `/api/tasks/{id}/cancel` | file |
 | GET/POST/PATCH/DELETE | `/api/saves/machines` · `/api/saves/status[?id=]` · `/api/saves/pull` · `/api/saves/push` · `/api/saves/delete` | sauvegardes entre clients (voir ci-dessus) |
 | PUT | `/api/config/sgdb` · POST `/api/config/sgdb/test` | clé et réglages SteamGridDB (la clé n'est jamais renvoyée) ; essai de la clé |
+| PUT | `/api/config/game_info` | `{online}` : compléter l'onglet « Le jeu » avec Steam |
 | GET/POST | `/api/install/status` · `/api/install` · `/api/uninstall` · `/api/install/machines/{id}/dir` | installer ou désinstaller un jeu sur les clients (voir ci-dessus) |
 
 ## Structure

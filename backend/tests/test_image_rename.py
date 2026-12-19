@@ -15,6 +15,7 @@ from app import library_index
 from app.services import (
     archive_watch,
     clients,
+    gameinfo,
     image_delete,
     image_rename,
     install,
@@ -786,8 +787,10 @@ def rsetup(settings, tmp_path, monkeypatch, host=None, replies=(None,), version:
 
 def test_run_rename_order(settings, tmp_path, monkeypatch):
     info, calls, host = rsetup(settings, tmp_path, monkeypatch)
+    gameinfo.saisir_resume(settings, info.id, "Mon résumé")
     task = rtask(info, installed=("m1",), offline=("m3",))
     result = image_rename.run_rename(settings, task, None)
+    assert gameinfo._user(settings) == {task.params["result"]["id"]: {"summary": "Mon résumé"}}    # suit le jeu
     assert calls == ["files", "context", "refresh"]          # clients après le disque et la bibliothèque
     assert host.calls == [(GAME, "Jeu Nouveau", False)]
     assert (tmp_path / "roms" / "win" / "Jeu Nouveau.wsquashfs").is_file()

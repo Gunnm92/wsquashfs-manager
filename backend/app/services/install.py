@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -348,19 +349,86 @@ def _hidden_systems(settings: Settings, names: set[str]) -> list[str]:
     return hidden
 
 
+# Dernier état connu des jeux de chaque client : un client hors ligne (le Steam Deck l'est presque
+# toujours) garde ses versions à l'écran, avec la date de la dernière lecture.
+SEEN_FILE = "install-seen.json"
+SEEN_EVERY = 3600                   # s : même état relu, la date n'est réécrite qu'après ce délai
+_seen_lock = threading.Lock()
+
+
+def _load_seen(settings: Settings) -> dict[str, dict]:
+    try:
+        data = json.loads((settings.state_dir / SEEN_FILE).read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(v, dict) and isinstance(v.get("games"), dict)} \
+        if isinstance(data, dict) else {}
+
+
+def _snapshot(entry: dict, before: dict | None) -> dict:
+    """État à garder d'un client lu : {at, system, reads_versions, games:{nom: {size, version}}}. Une version
+    que l'agent n'a pas encore relue (il vient de redémarrer) garde sa valeur si la taille est la même."""
+    games: dict[str, dict] = {}
+    old = (before or {}).get("games") or {}
+    for name in [*entry["games"], *entry["folders"]]:
+        game: dict[str, Any] = {"size": entry["sizes"].get(name)}
+        found = old.get(name)
+        known: dict[str, Any] = found if isinstance(found, dict) else {}
+        if name in entry["versions"]:
+            game["version"] = entry["versions"][name]
+        elif "version" in known and known.get("size") == game["size"]:
+            game["version"] = known["version"]
+        games[name] = game
+    return {"at": int(time.time()), "system": entry["system"], "reads_versions": entry["reads_versions"],
+            "games": games}
+
+
+def _remember(settings: Settings, machines: list[dict]) -> None:
+    """Garde l'état des clients lus et pose `known` (dernier état connu, ou None) sur les autres."""
+    with _seen_lock:
+        seen = _load_seen(settings)
+        kept = {m["id"]: seen[m["id"]] for m in machines if m["id"] in seen}     # client dissocié : oublié
+        changed = kept.keys() != seen.keys()
+        for m in machines:
+            if not m["ok"]:
+                m["known"] = kept.get(m["id"])
+                continue
+            before = kept.get(m["id"])
+            new = _snapshot(m, before)
+            if (before is None or {**before, "at": 0} != {**new, "at": 0}
+                    or new["at"] - int(before.get("at") or 0) >= SEEN_EVERY):
+                kept[m["id"]] = new
+                changed = True
+        if changed:
+            try:
+                write_atomic(settings.state_dir / SEEN_FILE, json.dumps(kept, ensure_ascii=False) + "\n")
+            except OSError:
+                pass                # un état non gardé n'empêche pas de montrer les clients joignables
+
+
+def _versions(games: dict) -> dict[str, str]:
+    """GAME_VERSION de chaque jeu déjà lu par l'agent (« » : non renseignée)."""
+    return {str(g.get("name")): g["version"]
+            for key in ("games", "folders") for g in games.get(key) or []
+            if isinstance(g.get("version"), str)}
+
+
 def status(settings: Settings, refresh: bool = False) -> dict:
     """Jeux installés par machine : {machines:[{id, name, ok, message, dir, set, free,
     games:[noms], parts:[{name, size}], folders:[noms des dossiers *.pc, agent 14],
     sizes:{nom d'image: octets}, hidden:[systèmes cachés dans les réglages], system, others:[{system, name}], rate}]} ; `system` : système du dossier d'installation (None avant
     l'agent 15) ; `others` : jeux des autres systèmes du client, relus avec `refresh` ; `rate` : dernier débit mesuré vers elle
-    (octets/s, 0 si aucun envoi encore). Un client injoignable est signalé seul."""
+    (octets/s, 0 si aucun envoi encore) ; `versions` : {nom: GAME_VERSION} des jeux déjà lus par l'agent (« » : non
+    renseignée), `reads_versions` : l'agent sait les lire (19). Un client injoignable est signalé seul, avec
+    `known`, son dernier état connu : {at, system, reads_versions, games:{nom: {size, version}}}."""
     rows = machine_rows(settings)
     rates = measured_rates(settings)
 
     def fetch(row: dict) -> dict:
         entry = {"id": row["id"], "name": row["name"], "ok": False, "message": "", "dir": "",
                  "set": False, "free": 0, "games": [], "parts": [], "folders": [], "system": None,
-                 "others": [], "sizes": {}, "hidden": [], "rate": rates.get(row["id"], 0)}
+                 "others": [], "sizes": {}, "hidden": [], "rate": rates.get(row["id"], 0),
+                 "versions": {}, "reads_versions": False, "known": None}
         try:
             games = open_machine(settings, row["id"], timeout=15).games_list(timeout=15, refresh=refresh)
         except ManagerError as exc:
@@ -376,12 +444,14 @@ def status(settings: Settings, refresh: bool = False) -> dict:
             system=games.get("system"),
             others=[{"system": str(o.get("system") or ""), "name": str(o.get("name"))}
                     for o in games.get("others") or []],
-            sizes={str(g.get("name")): int(g.get("size") or 0) for g in games.get("games") or []})
+            sizes={str(g.get("name")): int(g.get("size") or 0) for g in games.get("games") or []},
+            versions=_versions(games), reads_versions=bool(games.get("versions")))
         entry["hidden"] = _hidden_systems(settings, {entry["system"], *(o["system"] for o in entry["others"])})
         return entry
 
     with ThreadPoolExecutor(max_workers=max(1, min(8, len(rows)))) as pool:
         machines = list(pool.map(fetch, rows))
+    _remember(settings, machines)
     return {"machines": machines}
 
 

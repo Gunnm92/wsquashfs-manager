@@ -71,6 +71,11 @@ modifiées sont relues.
   `sync` avec ce jeu, § 2.6).
 - **Historique** des opérations sur cette image.
 
+Onglet **Le jeu** : résumé (en français si possible), genres, sortie, studio, note, joueurs,
+manette, langues, configuration requise. Sources : texte saisi, `gamelist.xml`, magasin Steam
+(réglage pour couper). Jamais d'information prise à un jeu au titre seulement approchant :
+l'utilisateur choisit. Rien n'est écrit dans l'image.
+
 ### 2.3 Création
 
 Depuis un dossier (prefix Wine `*.wine`, jeu seul) : détection des
@@ -335,7 +340,7 @@ ajouter à la main sur la machine.
 
 | Méthode | Chemin | Corps / réponse |
 |---|---|---|
-| GET | `/api/install/status` | `{machines:[{id,name,ok,message,dir,set,free,games:[noms],parts:[{name,size}]}]}` |
+| GET | `/api/install/status` | `{machines:[{id,name,ok,message,dir,set,free,games:[noms],parts:[{name,size}],versions:{nom:GAME_VERSION},reads_versions,known}]}` (`known` : dernier état connu d'un client hors ligne) |
 | POST | `/api/install` | `{ids:[…], machines:[…]}` → `{tasks:[id…]}` ; 422 : liste vide ou en double, image non `.wsquashfs` ; 404 : image ou machine inconnue ; 409 : tâche active sur une image |
 | POST | `/api/uninstall` | `{names:["Jeu.wsquashfs"…], machines:[…]}` → `{tasks:[id…]}` ; 422 : nom invalide ou en double |
 | POST | `/api/install/machines/{id}/dir` | `{dir: str \| ""}` → `{dir, set}` ; 400 relayé de l'agent ; 502 machine injoignable ; 404 machine inconnue |

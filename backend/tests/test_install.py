@@ -106,6 +106,15 @@ class GamesAgent(BaseHTTPRequestHandler):
                 **({"folders": [{"name": n, "mtime": 1700000000} for n in st["folders"]]} if st["folders"] else {}),
                 **({"system": st["system"], "others": st["others"]} if st["others"] else {})}
 
+    def _with_versions(self, listing: dict) -> dict:
+        """Agent 19 : `versions: true`, et `version` sur chaque jeu déjà lu."""
+        if self.st["versions"] is None:
+            return listing
+        for entry in [*listing["games"], *listing.get("folders", [])]:
+            if entry["name"] in self.st["versions"]:
+                entry["version"] = self.st["versions"][entry["name"]]
+        return {**listing, "versions": True}
+
     def do_GET(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
@@ -120,7 +129,7 @@ class GamesAgent(BaseHTTPRequestHandler):
         if url.path == "/v1/games/list":
             st = self.st
             st["refresh"].append(query.get("refresh", [""])[0])
-            return self._send(200, self._listing())
+            return self._send(200, self._with_versions(self._listing()))
         if url.path == "/v1/games/part":
             part = self.st["parts"].get(name, b"")
             installed = self.st["games"].get(name)
@@ -228,11 +237,11 @@ def games_agents(tmp_path):
     servers = []
 
     def make(host: str, *, games=None, parts=None, capacity=4 * GIB, home="/home/arcade",
-             cut_at_put=None, bad_commits=0, old=False, mounted=(), slow=0, folders=(), others=()):
+             cut_at_put=None, bad_commits=0, old=False, mounted=(), slow=0, folders=(), others=(), versions=None):
         cert, key = make_cert(tmp_path / host)
         st = {"host": host, "token": TOKEN, "home": home, "dir": home + "/jeux", "dir_set": False,
               "capacity": capacity, "games": dict(games or {}), "parts": dict(parts or {}), "folders": list(folders),
-              "system": "win", "others": list(others), "refresh": [],
+              "system": "win", "others": list(others), "refresh": [], "versions": versions,
               "mounted": set(mounted), "old": old, "puts": 0, "log": [], "cut_at_put": cut_at_put,
               "bad_commits": bad_commits, "rejected": 0, "committed": [], "slow": slow,
               "secret": SECRET, "pair_open": True, "old_pair": False, "pairs": [], "bound": None}
@@ -477,7 +486,8 @@ def test_status_lists_games_parts_and_unreachable_machines(games_agents, tmp_pat
     assert steambox["st"]["refresh"] == ["1", ""]
     by_name = {m["name"]: m for m in data["machines"]}
     up = by_name["steambox"]
-    assert set(up) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "sizes", "hidden", "rate"}
+    assert set(up) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "sizes", "hidden", "rate",
+                       "versions", "reads_versions", "known"}
     assert up["folders"] == ["Jeu.pc"]                  # dossiers de jeu (agent 14) ; absent avant : []
     assert up["system"] == "win" and up["others"] == [{"system": "segaalls", "name": "Kasiori.wsquashfs"}]
     assert up["sizes"] == {NAME: 3} and up["hidden"] == []
@@ -487,6 +497,65 @@ def test_status_lists_games_parts_and_unreachable_machines(games_agents, tmp_pat
     assert up["free"] == 4 * GIB - 3 - 3
     assert by_name["eteinte"]["ok"] is False and "injoignable" in by_name["eteinte"]["message"]
     assert by_name["eteinte"]["games"] == [] and by_name["eteinte"]["parts"] == [] and by_name["eteinte"]["folders"] == []
+
+
+def _url(settings, host: str, url: str) -> None:
+    machines = saves_machines(settings)
+    for machine in machines:
+        if machine["name"] == host:
+            machine["url"] = url
+    save_saves_machines(settings, machines)
+
+
+def test_status_gives_the_version_of_each_game(games_agents, tmp_path):
+    """Agent 19 : version lue, « » non renseignée, absente tant qu'elle n'est pas lue ; agent 18 : rien."""
+    new = games_agents("neuf", games={NAME: b"jeu", "Sans.wsquashfs": b"x", "Attente.wsquashfs": b"y"},
+                       folders=["Dossier.pc"], versions={NAME: "1.4.0", "Sans.wsquashfs": "", "Dossier.pc": "2"})
+    old = games_agents("ancien", games={NAME: b"jeu"})
+    settings = make_settings(tmp_path)
+    associate(settings, new)
+    associate(settings, old)
+    by_name = {m["name"]: m for m in install.status(settings)["machines"]}
+    assert by_name["neuf"]["reads_versions"] is True
+    assert by_name["neuf"]["versions"] == {NAME: "1.4.0", "Sans.wsquashfs": "", "Dossier.pc": "2"}
+    assert by_name["ancien"]["reads_versions"] is False and by_name["ancien"]["versions"] == {}
+
+
+def test_offline_machine_keeps_its_last_known_games(games_agents, tmp_path, monkeypatch):
+    deck = games_agents("deck", games={NAME: b"jeu"}, folders=["Dossier.pc"], versions={NAME: "1.3"})
+    settings = make_settings(tmp_path)
+    associate(settings, deck)
+    monkeypatch.setattr(install.time, "time", lambda: 1_700_000_000.0)
+    assert install.status(settings)["machines"][0]["known"] is None         # joignable : l'état est celui lu
+    # L'agent redémarre : version pas encore relue, taille inchangée → la version connue reste
+    deck["st"]["versions"] = {}
+    install.status(settings)
+    _url(settings, "deck", "https://127.0.0.1:1")
+    monkeypatch.setattr(install.time, "time", lambda: 1_700_090_000.0)
+    machine = install.status(settings)["machines"][0]
+    assert machine["ok"] is False and machine["games"] == []
+    assert machine["known"] == {"at": 1_700_000_000, "system": None, "reads_versions": True,
+                                "games": {NAME: {"size": 3, "version": "1.3"}, "Dossier.pc": {"size": None}}}
+    # Image remplacée sur le client, pas encore relue : l'ancienne version n'est plus affirmée
+    _url(settings, "deck", deck["url"])
+    deck["st"]["games"][NAME] = b"autre jeu"
+    install.status(settings)
+    _url(settings, "deck", "https://127.0.0.1:1")
+    assert install.status(settings)["machines"][0]["known"]["games"][NAME] == {"size": 9}
+
+
+def test_last_known_games_survive_a_damaged_file_and_forget_removed_machines(games_agents, tmp_path):
+    deck = games_agents("deck", games={NAME: b"jeu"})
+    settings = make_settings(tmp_path)
+    associate(settings, deck)
+    path = settings.state_dir / install.SEEN_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{abîmé")
+    assert install.status(settings)["machines"][0]["ok"] is True
+    assert len(json.loads(path.read_text())) == 1
+    save_saves_machines(settings, [])
+    install.status(settings)
+    assert json.loads(path.read_text()) == {}
 
 
 def test_hidden_systems_are_the_ones_switched_off(tmp_path):
@@ -637,7 +706,8 @@ def test_api_status_shape(games_agents, api):
     data = client.get("/api/install/status").json()
     assert set(data) == {"machines"}
     machine = data["machines"][0]
-    assert set(machine) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "sizes", "hidden", "rate"}
+    assert set(machine) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "sizes", "hidden", "rate",
+                       "versions", "reads_versions", "known"}
     assert machine["games"] == [NAME] and machine["ok"] is True
     assert machine["system"] is None and machine["others"] == []      # agent d'avant la 15
 

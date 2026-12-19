@@ -28,3 +28,15 @@ def _taille_des_sauvegardes_oubliee():
     scan.forget_saves()
     yield
     scan.forget_saves()
+
+
+@pytest.fixture(autouse=True)
+def _steam_hors_de_portee(monkeypatch):
+    """Aucun test n'appelle le magasin Steam : le transport par défaut refuse tout, et rien ne reste
+    d'un test à l'autre (pause après une erreur, gamelist.xml en mémoire)."""
+    import httpx
+
+    from app.services import gameinfo
+    monkeypatch.setattr(gameinfo, "TRANSPORT", httpx.MockTransport(lambda request: httpx.Response(503)))
+    monkeypatch.setattr(gameinfo, "_down_until", 0.0)
+    gameinfo._lists.clear()

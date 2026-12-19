@@ -1,5 +1,35 @@
 # Done
 
+## TASK-034: Onglet « Le jeu » : résumé en français et informations
+**Priority:** P2
+**Updated:** 2026-12-19 01:45
+
+Résumé du jeu (en français si possible), identité, joueurs et manette, langues, configuration requise, dans un onglet de la fiche. Sources : texte saisi, `gamelist.xml`, API publique de Steam.
+
+### Plan
+
+- `services/gameinfo.py`, `routes/game_info.py` : résumé (saisi, puis français, puis anglais signalé) et informations depuis `gamelist.xml` et Steam ; cache et saisies dans `STATE_DIR/gameinfo`, rien d'écrit dans les images.
+- `gamelist.xml` ignoré et signalé quand il décrit un autre jeu que le nom du fichier (Ride 6, Tekken 8) ; Steam cherché par l'appid de l'image, puis le nom du fichier.
+- Onglet « Le jeu » (`detail/game-info.js`), choix du jeu Steam, résumé modifiable, réglage « Compléter avec Steam ».
+- Saisies et choix suivent un renommage.
+- Vérifié avec le vrai Steam, captures ordinateur et mobile.
+
+---
+## TASK-033: Version installée sur chaque client comparée à celle du manager
+**Priority:** P2
+**Updated:** 2026-12-19 01:45
+
+Dire dans la fiche et la liste si le jeu installé sur un client est à jour par rapport au manager (`GAME_VERSION`, sinon taille de l'image). Demande l'agent 19 du lanceur pour la version ; avec un agent plus ancien, taille seule.
+
+### Plan
+
+- `services/install.py` : `status()` renvoie les versions lues par l'agent 19 ; dernier état connu gardé dans `STATE_DIR/install-seen.json` pour les clients hors ligne.
+- `install-version.js` : verdict (version, sinon taille) ; « Installé sur » donne une ligne par client, point orange dans la liste.
+- Agent 18 ou plus ancien : taille seule. Jeux hors du dossier d'installation : pas de verdict.
+- Vérifié avec un vrai agent 19 (à jour, en retard, image différente, `.pc`, hors ligne).
+- Reste : publier le lanceur 19. Mise à jour d'un client en un clic non faite (désinstaller puis réinstaller).
+
+---
 ## TASK-032: Audit : premiers tests automatiques de l'interface (JavaScript)
 **Priority:** P2
 **Updated:** 2026-12-18 22:09

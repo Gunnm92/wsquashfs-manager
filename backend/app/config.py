@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     sgdb_api_key: str = ""
     sgdb_authors: list[str] = []
     sgdb_round_threshold: float = 0.85
+    # Onglet « Le jeu » (services/gameinfo.py) : compléter gamelist.xml avec le magasin Steam
+    game_info_online: bool = True
 
     # Rétention des .old (None = suppression manuelle uniquement)
     old_retention_days: int | None = None
@@ -340,6 +342,12 @@ def save_sgdb(settings: Settings, api_key: str | None, authors: list[str], thres
         settings.sgdb_api_key = api_key
 
 
+def save_game_info(settings: Settings, online: bool) -> None:
+    """Onglet « Le jeu » : consulter ou non le magasin Steam (le nom du jeu lui est envoyé)."""
+    _save_runtime(settings, game_info_online=online)
+    settings.game_info_online = online
+
+
 AUTO_PUSH_MAX = 86400               # un passage au moins par jour, au plus
 
 
@@ -420,6 +428,8 @@ def get_settings() -> Settings:
     threshold = runtime.get("sgdb_round_threshold")
     if isinstance(threshold, int | float) and not isinstance(threshold, bool) and 0 <= threshold <= 1:
         settings.sgdb_round_threshold = float(threshold)
+    if isinstance(runtime.get("game_info_online"), bool):
+        settings.game_info_online = runtime["game_info_online"]
     if runtime.get("mode") in MODES:
         settings.mode = runtime["mode"]
     else:

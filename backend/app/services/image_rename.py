@@ -528,7 +528,7 @@ def run_rename(settings: Settings, task, job) -> str:
     suite), renommage sur les clients (injoignable, jeu en cours, lanceur ancien : à leur retour).
     Résultat dans params.result, avec le nouvel identifiant de l'image."""
     from .. import library_index
-    from . import install, scan
+    from . import gameinfo, install, scan
 
     p = task.params
     new_name = str(p.get("new_name") or "")
@@ -577,6 +577,10 @@ def run_rename(settings: Settings, task, job) -> str:
             job.log(f"{copy['name']} : copie installée sous un autre nom : non renommée")
     target = _target(info, new_name)
     new_id = scan.folder_id(target, info.system) if folder else scan.image_id(target, info.system)
+    try:
+        gameinfo.renommer(settings, info.id, new_id)      # résumé saisi et jeu choisi (onglet « Le jeu »)
+    except OSError:
+        log.exception("résumé de %s non repris sous son nouveau nom", name)
     p["result"] = {"id": new_id, "files": [{"from": src.name, "to": dst.name} for src, dst in pairs],
                    "moved": from_key != to_key, "results": rows}
     summary = f"{name} renommé en {new_name} ({len(pairs)} fichier(s))"

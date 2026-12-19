@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { $, el, icon, setUnavailable, state } from "./core.js";
 import { paintClients } from "./header.js";
 import { paintInstDialog } from "./install-dialog.js";
+import { isOutdated, versionVerdict } from "./install-version.js";
 import { renderLibrary } from "./library.js";
 import { connected } from "./mode.js";
 import { OS_ICONS, sv } from "./saves.js";
@@ -54,7 +55,25 @@ export const onClient = (m, i) => inInstallDir(m, i)
 
 // Ligne qu'un client peut avoir : une image .wsquashfs, ou un dossier de jeu (même partage, copie à la main)
 const placeable = (i) => isWsq(i) || i.kind === "folder";
-const placedTip = (i, ids) => `${i.kind === "folder" ? "Présent sur" : "Installée sur"} : ${ids.map(machineNameOf).join(", ")}`;
+const placedTip = (i, ids) => [`${i.kind === "folder" ? "Présent sur" : "Installée sur"} : ${ids.map(machineNameOf).join(", ")}`,
+  ...ids.filter((id) => outdatedOn(id, i)).map((id) => `${machineNameOf(id)} : ${verdictOn(machineOf(id), i).label}`)].join("\n");
+
+// Version du jeu sur un client face à celle du manager ; null hors de son dossier d'installation (jamais lue là)
+function verdictOn(m, i) {
+  if (!inInstallDir(m, i)) return null;
+  const name = imageFile(i);
+  return versionVerdict(i, { version: m.versions?.[name], size: m.sizes?.[name], reads: Boolean(m.reads_versions) });
+}
+const outdatedOn = (id, i) => isOutdated(verdictOn(machineOf(id), i));
+
+// Client hors ligne : ses jeux à la dernière lecture, sous la même forme qu'un client joignable
+function lastKnown(m) {
+  if (m.ok || !m.known) return null;
+  const games = Object.entries(m.known.games);
+  return { ...m, games: games.map(([name]) => name), folders: [], others: [], system: m.known.system, reads_versions: m.known.reads_versions,
+    sizes: Object.fromEntries(games.map(([name, g]) => [name, g.size])),
+    versions: Object.fromEntries(games.filter(([, g]) => typeof g.version === "string").map(([name, g]) => [name, g.version])) };
+}
 
 export const selectedImages = () => [...state.selected].map((id) => state.byId.get(id)).filter(Boolean);
 // Identifiants de la bibliothèque dans la sélection (sans les dossiers de travail `.wine`) : actions sur les images
@@ -129,29 +148,45 @@ export function instPins(i) {
   const ids = placeable(i) ? presentOn(i) : [];
   if (!ids.length) return null;
   return el("span", { className: "inst-pins", title: placedTip(i, ids) },
-    ...ids.map((id) => icon(machineIcon(id), "sm")));
+    ...ids.map((id) => el("span", { className: outdatedOn(id, i) ? "inst-pin outdated" : "inst-pin" }, icon(machineIcon(id), "sm"))));
 }
 
 // Colonne Clients de la liste : les logos seuls (nom de chaque client en infobulle) ; vide si installée nulle part
 export function instCell(i) {
   const ids = placeable(i) ? presentOn(i) : [];
   return el("span", { className: "c-inst", title: ids.length ? placedTip(i, ids) : "" },
-    ...ids.map((id) => el("span", { className: "inst-logo", role: "img", ariaLabel: machineNameOf(id) }, icon(machineIcon(id), "sm"))));
+    ...ids.map((id) => el("span", { className: outdatedOn(id, i) ? "inst-logo outdated" : "inst-logo", role: "img",
+      ariaLabel: outdatedOn(id, i) ? `${machineNameOf(id)}, ${verdictOn(machineOf(id), i).label}` : machineNameOf(id) }, icon(machineIcon(id), "sm"))));
 }
 
-// Fiche : état d'une image .wsquashfs sur les clients, et boutons
+// Fiche, une ligne par client : nom, version, verdict ; `at` : date du dernier état connu d'un client hors ligne
+function instRow(m, i, at = 0) {
+  const verdict = verdictOn(m, i);
+  const version = m.versions?.[imageFile(i)] || "";
+  const day = at ? new Date(at * 1000).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : "";
+  return el("span", { className: "inst-row", title: verdict?.tip || "Hors du dossier d'installation du client : version non lue" },
+    el("span", { className: isOutdated(verdict) ? "inst-logo outdated" : "inst-logo", ariaHidden: "true" }, icon(machineIcon(m.id), "sm")),
+    el("span", { className: "inst-name", textContent: m.name }),
+    version ? el("span", { className: "inst-ver", textContent: version.replace(/^v/i, "") }) : "",
+    el("span", { className: `inst-verdict ${verdict?.tone || "muted"}`, textContent: verdict?.label || "version non comparée" }),
+    day ? el("span", { className: "inst-seen", textContent: `hors ligne, vu le ${day}` }) : "");
+}
+
+// Fiche : état d'une image ou d'un dossier de jeu sur les clients, et boutons (image seulement)
 export function renderInstBox() {
   const i = state.current, box = $("d-inst");
-  box.hidden = !i || !isWsq(i);
+  box.hidden = !i || !placeable(i);
   if (box.hidden) return;
+  $("d-inst-acts").hidden = !isWsq(i);
   const ids = presentOn(i);
-  const down = inst.machines.filter((m) => !m.ok).length;
+  const away = inst.machines.map((m) => [lastKnown(m), m]).filter(([k]) => k && inInstallDir(k, i));
+  const down = inst.machines.filter((m) => !m.ok).length - away.length;
   // Une tuile par client qui l'a ; dessous, ce qui n'a pas pu être vérifié
   const note = !inst.loaded ? (inst.error ? "État des clients indisponible" : "Lecture des clients…")
-    : !ids.length ? "nulle part" : "";
+    : !ids.length && !away.length ? "nulle part" : "";
   const downNote = inst.loaded && down ? `${down} client${down > 1 ? "s" : ""} injoignable${down > 1 ? "s" : ""}, non vérifié${down > 1 ? "s" : ""}` : "";
   $("d-inst-where").replaceChildren(
-    ...(inst.loaded ? ids.map((id) => el("span", { className: "inst-logo", role: "img", title: machineNameOf(id), ariaLabel: machineNameOf(id) }, icon(machineIcon(id), "sm"))) : []),
+    ...(inst.loaded ? [...ids.map((id) => instRow(machineOf(id), i)), ...away.map(([known, m]) => instRow(known, i, m.known.at))] : []),
     note ? el("span", { className: "muted", textContent: note }) : "",
     downNote ? el("span", { className: "inst-down", textContent: downNote }) : "");
   setUnavailable($("d-inst-uninstall"), removableFrom(i).length ? "" : ids.length ? "Hors du dossier d'installation du client" : "Pas installée sur un client joignable");
@@ -162,7 +197,8 @@ export function renderInstBox() {
 // dialogue d'installation ouvert ; la vue n'est repeinte que si un client a changé. Les autres systèmes
 // des clients ne sont relus qu'au retour sur l'onglet (refresh).
 const CLIENTS_POLL_MS = 20000;
-const machinesSig = (machines) => JSON.stringify(machines.map((m) => [m.id, m.name, m.ok, m.free, m.games.length, m.parts.length, (m.folders || []).length, m.system, m.others, m.hidden]));
+const machinesSig = (machines) => JSON.stringify(machines.map((m) => [m.id, m.name, m.ok, m.free, m.games.length, m.parts.length, (m.folders || []).length, m.system, m.others, m.hidden,
+  m.versions, m.sizes, m.known?.at]));
 
 async function pollClients(refresh = false) {
   if (!connected() || document.hidden || inst.loading || instDialog.current) return;

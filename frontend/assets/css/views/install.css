@@ -2,6 +2,11 @@
 .inst-pins { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--accent2-300); }
 .inst-pins .ico { width: 13px; height: 13px; }
 .gart .inst-pins { position: absolute; top: 10px; left: 10px; padding: 4px 7px; border-radius: var(--radius-pill); background: var(--bg-a75); }
+/* Client dont le jeu n'est pas celui du manager : point orange sur son logo */
+.inst-pin { position: relative; display: inline-grid; }
+.inst-logo.outdated { position: relative; }
+:is(.inst-pin, .inst-logo).outdated::after { content: ""; position: absolute; top: -2px; right: -2px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--warn); box-shadow: 0 0 0 2px var(--bg); }
 .in-targets { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 12px; }
 .in-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 10px 12px;
   border-radius: var(--radius-sm); background: var(--s3); font-size: 13.5px; }

@@ -207,6 +207,7 @@
 
     <nav class="dtabs" id="d-tabs" role="tablist" aria-label="Sections de la fiche">
       <button type="button" role="tab" data-tab="apercu" class="on" title="Aperçu" aria-label="Aperçu"><svg class="ico"><use href="#i-eye"/></svg></button>
+      <button type="button" role="tab" data-tab="game" title="Le jeu" aria-label="Le jeu"><svg class="ico"><use href="#i-book"/></svg></button>
       <button type="button" role="tab" data-tab="autorun" title="Lancement" aria-label="Lancement"><svg class="ico"><use href="#i-terminal"/></svg><i class="tdot" id="tab-dirty" title="non enregistré" hidden></i></button>
       <button type="button" role="tab" data-tab="saves" title="Sauvegardes" aria-label="Sauvegardes"><svg class="ico"><use href="#i-save"/></svg></button>
       <button type="button" role="tab" data-tab="files" title="Fichiers" aria-label="Fichiers"><svg class="ico"><use href="#i-folder"/></svg><span class="count" id="tab-files-count"></span></button>
@@ -217,6 +218,11 @@
     <section data-pane="apercu" class="dpane">
       <div class="dcards" id="d-apercu"></div>
       <p class="dnote" id="d-apercu-note" hidden></p>
+    </section>
+
+    <!-- -------------------------------------------------- le jeu (résumé, informations) -->
+    <section data-pane="game" class="dpane" hidden>
+      <div id="g-body"></div>
     </section>
 
     <!-- -------------------------------------------------- sauvegardes -->
@@ -342,7 +348,7 @@
     <div class="irow" id="d-inst" data-connected hidden>
       <span class="k" title="Installé sur" role="img" aria-label="Installé sur"><svg class="ico"><use href="#i-monitor"/></svg></span>
       <span class="v"><span class="inst-where" id="d-inst-where"></span>
-        <span class="fact-acts"><button type="button" class="linklike" id="d-inst-install">Installer sur…</button><button type="button" class="linklike" id="d-inst-uninstall">Désinstaller de…</button></span></span>
+        <span class="fact-acts" id="d-inst-acts"><button type="button" class="linklike" id="d-inst-install">Installer sur…</button><button type="button" class="linklike" id="d-inst-uninstall">Désinstaller de…</button></span></span>
     </div>
   </aside>
   <!-- Panneau d'un dossier : autorun.cmd lu, modifié et enregistré dans le dossier avant compression -->
@@ -512,6 +518,7 @@
     <a href="#st-library" data-st="library"><svg class="ico"><use href="#i-book"/></svg>Bibliothèque</a>
     <a href="#st-tasks" data-st="tasks"><svg class="ico"><use href="#i-moon"/></svg>Tâches</a>
     <a href="#st-artwork" data-st="artwork"><svg class="ico"><use href="#i-image"/></svg>Illustrations</a>
+    <a href="#st-gameinfo-sec" data-st="gameinfo"><svg class="ico"><use href="#i-info"/></svg>Fiche du jeu</a>
     <a href="#st-trial" data-st="trial" data-cfg-conn><span data-aico="flask"></span>Lancement d'essai</a>
     <a href="#st-diag" data-st="diag" data-cfg-conn><span data-aico="shield"></span>Diagnostic<span class="st-dot" id="st-toc-warn" hidden></span></a>
     <a href="#st-server" data-st="server"><svg class="ico"><use href="#i-monitor"/></svg>Serveur</a>
@@ -635,6 +642,16 @@
             <input type="range" id="st-sgdb-threshold" min="0" max="1" step="0.05" aria-label="Seuil de rondeur des icônes">
             <output id="st-sgdb-threshold-out" class="st-range-out"></output>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="st-sec" id="st-gameinfo-sec" data-st="gameinfo">
+      <div class="st-head"><h2>Fiche du jeu</h2><p>Résumé et informations de l'onglet « Le jeu ».</p></div>
+      <div class="st-card">
+        <div class="st-row">
+          <div class="st-txt"><b>Compléter avec Steam</b><span>Résumé en français, langues et configuration requise. Le nom du jeu est envoyé à Steam à l'ouverture de l'onglet, rien d'autre. Non : gamelist.xml seulement.</span></div>
+          <div class="seg st-seg" id="st-gameinfo" role="radiogroup" aria-label="Compléter avec Steam"><span class="ind" aria-hidden="true"></span></div>
         </div>
       </div>
     </section>
@@ -779,6 +796,27 @@
   <div class="dlg-foot"><span class="spacer"></span>
     <button class="btn secondary" data-close>Annuler</button>
     <button class="btn primary" id="ir-run" disabled><svg class="ico sm"><use href="#i-pen"/></svg>Renommer</button></div>
+</dialog>
+
+<dialog id="dlg-game-summary" class="small">
+  <div class="dlg-head"><h2>Résumé du jeu</h2>
+    <button class="iconbtn" data-close title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  <label class="field">Résumé<textarea id="gs-text" rows="10" maxlength="10000"></textarea></label>
+  <p class="dlg-intro sd-note">Gardé par le manager : ni l'image ni gamelist.xml ne sont modifiés.</p>
+  <div class="dlg-foot"><button class="btn secondary" id="gs-reset" hidden>Revenir au résumé trouvé</button><span class="spacer"></span>
+    <button class="btn secondary" data-close>Annuler</button>
+    <button class="btn primary" id="gs-save">Enregistrer</button></div>
+</dialog>
+
+<dialog id="dlg-game-choice" class="small">
+  <div class="dlg-head"><h2>Choisir le jeu sur Steam</h2>
+    <button class="iconbtn" data-close title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  <form id="gc-form" class="g-search"><input id="gc-q" type="search" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Nom du jeu">
+    <button class="btn secondary" type="submit">Chercher</button></form>
+  <div id="gc-list"></div>
+  <div class="dlg-foot"><button class="btn secondary" id="gc-none">Aucun de ces jeux</button>
+    <button class="btn secondary" id="gc-auto" hidden>Choix automatique</button><span class="spacer"></span>
+    <button class="btn secondary" data-close>Annuler</button></div>
 </dialog>
 
 <dialog id="dlg-archive-delete" class="small">

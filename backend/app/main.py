@@ -23,6 +23,7 @@ from .routes import (
     clients,
     folders,
     game_host,
+    game_info,
     images,
     install,
     library,
@@ -125,6 +126,7 @@ app.include_router(settings_routes.router)
 app.include_router(game_host.router)
 app.include_router(library.router)
 app.include_router(images.router)
+app.include_router(game_info.router)
 app.include_router(mass.router)
 app.include_router(folders.router)
 app.include_router(tasks.router)

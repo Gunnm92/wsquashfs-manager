@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from .. import library_index
 from ..deps import ImageDep, QueueDep, SettingsDep
 from ..models import ImageInfo
-from ..services import art_choice, scan, sgdb
+from ..services import art_choice, gameinfo, scan, sgdb
 from ..services.artwork import embedded_cover, es_artwork, forget_embedded_misses
 from ..services.durable import restore
 from ..services.errors import ManagerError
@@ -65,10 +65,11 @@ def recovery_restore(settings: SettingsDep, queue: QueueDep, body: RecoveryResto
 
 @router.post("/api/image/art/forget")
 def image_art_forget(settings: SettingsDep):
-    """Actualiser : les absences (SteamGridDB, illustration intégrée) sont revalidées au
-    prochain affichage."""
+    """Actualiser : les absences (SteamGridDB, illustration intégrée, jeu introuvable sur Steam)
+    sont revalidées au prochain affichage."""
     forget_sgdb_misses(settings)
     forget_embedded_misses(settings)
+    gameinfo.oublier_absences(settings)
     art_choice.oublier()
     return {"ok": True}
 

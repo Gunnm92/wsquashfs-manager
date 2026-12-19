@@ -16,6 +16,7 @@ from ..config import (
     in_night,
     save_auto_push_interval,
     save_game_host,
+    save_game_info,
     save_machine_url,
     save_mode,
     save_night,
@@ -65,6 +66,7 @@ def get_config(settings: SettingsDep):
         "sgdb_configured": bool(settings.sgdb_api_key),
         "sgdb_authors": settings.sgdb_authors,
         "sgdb_round_threshold": settings.sgdb_round_threshold,
+        "game_info_online": settings.game_info_online,         # onglet « Le jeu » : complété avec Steam
     }
 
 
@@ -150,6 +152,17 @@ def set_sgdb(settings: SettingsDep, body: SgdbConfig):
         save_sgdb(settings, body.api_key, body.authors, body.threshold)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return get_config(settings)
+
+
+class GameInfoConfig(BaseModel):
+    online: bool
+
+
+@router.put("/api/config/game_info")
+def set_game_info(settings: SettingsDep, body: GameInfoConfig):
+    """Compléter l'onglet « Le jeu » avec le magasin Steam, ou s'en tenir à gamelist.xml."""
+    save_game_info(settings, body.online)
     return get_config(settings)
 
 
