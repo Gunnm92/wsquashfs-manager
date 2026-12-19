@@ -20,6 +20,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-037 — 2026-12-19
+**What:** Choix de l'icône du jeu : les mêmes icônes SteamGridDB que « Images du jeu… » ; les `.ico` n'étaient pas demandées (Songs of Silence : 9 au lieu de 1).
+**Decisions:** `.ico` converties en PNG avant d'être intégrées ; le choix automatique les voit aussi ; icônes déjà intégrées inchangées.
+**Outcome:** Image du manager à publier.
+
+---
+
 ## TASK-035 — 2026-12-19
 **What:** Choix des cinq images d'un jeu (affiche, bannière, fond, logo, icône), SteamGridDB puis images officielles de Steam.
 **Decisions:** Rien n'est écrit dans l'image `.wsquashfs` ; les choix suivent le jeu quand il est renommé.

@@ -1,5 +1,19 @@
 # Done
 
+## TASK-037: Choix de l'icône : mêmes icônes SteamGridDB que pour Steam (.ico compris)
+**Priority:** P2
+**Updated:** 2026-12-19 13:35
+
+Songs of Silence : 3 icônes proposées pour l'icône du jeu, 10 dans « Images du jeu… ». Le choix de l'icône intégrée ne demande à SteamGridDB que les PNG (`ICON_PARAMS`), les images pour Steam reçoivent aussi les `.ico` (8 sur 9 pour ce jeu).
+
+### Plan
+
+- Une seule demande à SteamGridDB pour les deux fenêtres (`sgdb.ICON_PARAMS`, sans filtre de format) : mêmes icônes, même ordre.
+- `.ico` converties en PNG à leur plus grande taille dans `fichier_grille` : c'est ce fichier qui est intégré à l'image.
+- Le choix automatique voit aussi les `.ico` : plus d'icônes rondes trouvées ; les icônes déjà intégrées ne changent pas.
+- Vérifié avec le vrai SteamGridDB : Songs of Silence, 9 icônes des deux côtés au lieu de 1.
+
+---
 ## TASK-035: Choisir les images d'un jeu (affiche, bannière, fond, logo, icône)
 **Priority:** P2
 **Updated:** 2026-12-19 11:24
