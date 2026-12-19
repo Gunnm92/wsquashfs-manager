@@ -379,6 +379,10 @@ retenu) ; **Désinstaller de…** retire aussi le raccourci, sauf case décoché
 
 - **Images** : affiche, bannière, fond, logo et icône du manager (voir « Les cinq images
   d'un jeu »). Une image introuvable n'empêche pas l'ajout.
+- **Collection** : le jeu est rangé dans la collection « WSquash » de la bibliothèque Steam,
+  créée au premier ajout ; une collection de ce nom déjà faite sert telle quelle. Le lanceur s'en
+  charge, Steam fermé. Si elle n'a pas pu suivre, le jeu est ajouté quand même et la raison
+  s'affiche dans **Ajouter à Steam…**.
 - **Déjà dans Steam** (Steam ROM Manager compris) : le jeu est reconnu à son raccourci
   (lanceur + fichier), jamais ajouté deux fois ni modifié. **Mettre à jour les images** les
   remplace pour ce jeu ; son nom, son numéro et ses réglages Steam restent.

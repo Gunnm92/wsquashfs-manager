@@ -93,7 +93,7 @@ export function openSteam(items) {
   run.onclick = () => send("add", steamTargets(items).filter((t) => picked.has(t.m.id)).map((t) => ({ m: t.m, games: t.todo })));
 
   dlg.append(dialogHead("Ajouter à Steam", dlg), games, status, list,
-    el("p", { className: "dlg-intro sd-note", textContent: "Le jeu part avec son affiche, sa bannière, son fond, son logo et son icône. Un jeu déjà dans Steam n'est pas modifié." }),
+    el("p", { className: "dlg-intro sd-note", textContent: "Le jeu part avec son affiche, sa bannière, son fond, son logo et son icône, dans la collection « WSquash ». Un jeu déjà dans Steam n'est pas modifié." }),
     el("div", { className: "dlg-foot" }, el("span", { className: "spacer" }), cancel, run));
   paint();
   dlg.showModal();
