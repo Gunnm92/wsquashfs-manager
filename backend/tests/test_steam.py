@@ -212,6 +212,9 @@ def test_request_validation(rig):
     assert post("/api/steam", json=add_body(a, title="a\nb")).status_code == 422
     assert post("/api/steam", json=add_body(a, title="x" * 201)).status_code == 422
     assert post("/api/steam", json=add_body(a, a)).status_code == 422
+    # Plus de 50 jeux cochés : accepté (404 : ces jeux-là n'existent pas)
+    many = [{"id": f"win/Jeu {n}", "title": ""} for n in range(400)]
+    assert post("/api/steam", json={**add_body(a), "games": many}).status_code == 404
     assert post("/api/steam", json=add_body("inconnu")).status_code == 404
     assert post("/api/steam", json={"op": "add", "games": [{"id": "arcade/Absent"}], "machines": [a]}).status_code == 404
     assert post("/api/install", json={"ids": [ID], "machines": [a], "steam_title": "a\nb"}).status_code == 422

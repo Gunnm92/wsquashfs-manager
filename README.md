@@ -373,7 +373,7 @@ et s'en désinstalle. Le jeu peut être ajouté au Steam du client en même temp
 ## Ajouter un jeu au Steam d'un client
 
 Remplace Steam ROM Manager pour les jeux du lanceur (agent 20). **Ajouter à Steam…** (menu
-« … » de la fiche, ou sélection) montre l'affiche et le nom de chaque jeu, modifiable, et les
+« … » de la fiche, ou bouton **Steam** de la barre de sélection pour plusieurs jeux) montre l'affiche et le nom de chaque jeu, modifiable, et les
 clients où il est installé. **Installer sur…** a la case « Ajouter aussi à Steam » (choix
 retenu) ; **Désinstaller de…** retire aussi le raccourci, sauf case décochée.
 

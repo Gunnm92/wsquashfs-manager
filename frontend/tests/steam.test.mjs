@@ -104,6 +104,15 @@ test("sélection : chaque client ne reçoit que les jeux qu'il a", () => {
   assert.deepEqual(steamTargets([GAME, OTHER]).map((t) => [t.m.id, t.todo.length]), [["salon", 1], ["bureau", 2]]);
 });
 
+test("fenêtre de plusieurs jeux : ceux installés nulle part sont masqués et ne partent pas", async () => {
+  const third = { ...GAME, id: "win/Nulle part", name: "Nulle part", path: "/roms/win/Nulle part.wsquashfs" };
+  const dlg = open([client("salon", { games: [FILE, "Autre.wsquashfs"] })], [GAME, OTHER, third]);
+  assert.deepEqual(dlg.querySelectorAll(".st-game").map((r) => r.hidden), [false, false, true]);
+  assert.equal(dlg.querySelector("h2").textContent, "Ajouter 2 jeux à Steam");
+  await posting(() => button(dlg, "Ajouter à Steam").onclick());
+  assert.deepEqual(bodies.map((b) => b.games.map((g) => g.id)), [[GAME.id, OTHER.id]]);
+});
+
 test("installation : la case est retenue, le nom n'est demandé que pour un seul jeu", async () => {
   const { init, openInstall } = await import("../assets/js/install-dialog.js");
   init();

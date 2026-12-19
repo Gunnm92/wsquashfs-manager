@@ -28,13 +28,14 @@ export function openSteam(items) {
   const titles = new Map(items.map((i) => [i.id, steamTitle(i.name)]));
   let picked = null, busy = false;
   const dlg = newDialog("small steam-dlg");
-  const games = el("div", { className: "st-games" }, ...items.map((i) => {
+  const rows = new Map(items.map((i) => {
     const input = el("input", { type: "text", value: titles.get(i.id), maxLength: 200, "aria-label": `Nom de ${i.name} dans Steam` });
     input.oninput = () => { titles.set(i.id, input.value); paint(); };
-    return el("div", { className: "st-game" }, thumb(i, "st-cover", "poster"),
+    return [i, el("div", { className: "st-game" }, thumb(i, "st-cover", "poster"),
       el("div", { className: "st-name" }, input,
-        el("button", { type: "button", className: "linklike", textContent: "Choisir les images…", onclick: () => { dlg.close(); openArtset(i); } })));
+        el("button", { type: "button", className: "linklike", textContent: "Choisir les images…", onclick: () => { dlg.close(); openArtset(i); } })))];
   }));
+  const games = el("div", { className: "st-games" }, ...rows.values());
   const status = el("div"), list = el("div", { className: "in-targets" });
   const run = el("button", { type: "button", className: "btn primary" }, icon("plus", "sm"), "Ajouter à Steam");
   const cancel = el("button", { type: "button", className: "btn secondary", textContent: "Annuler", onclick: () => dlg.close() });
@@ -58,6 +59,10 @@ export function openSteam(items) {
 
   function paint() {
     const targets = steamTargets(items);
+    // Seuls les jeux installés quelque part sont montrés : les autres ne peuvent pas aller dans Steam
+    const shown = targets.length ? items.filter((i) => targets.some((t) => t.here.includes(i))) : items;
+    for (const [i, row] of rows) row.hidden = !shown.includes(i);
+    dlg.querySelector("h2").textContent = shown.length === 1 ? "Ajouter à Steam" : `Ajouter ${shown.length} jeux à Steam`;
     const ready = targets.filter((t) => t.todo.length);
     // Cochés d'office : les clients qui répondent et dont le lanceur est à jour
     picked = new Set([...(picked ?? ready.filter((t) => t.m.ok && t.m.steam).map((t) => t.m.id))].filter((id) => ready.some((t) => t.m.id === id)));
@@ -68,11 +73,11 @@ export function openSteam(items) {
       const id = `st-${m.id.replace(/\W/g, "_")}`;
       const box = el("input", { type: "checkbox", id, checked: picked.has(m.id), disabled: !todo.length || busy });
       box.onchange = () => { box.checked ? picked.add(m.id) : picked.delete(m.id); paint(); };
-      const many = here.length > 1 || items.length > 1;
+      const many = shown.length > 1;
       const chips = [
         known.length ? badge(many ? `${known.length} déjà dans Steam` : "déjà dans Steam", "ok") : null,
         waiting.length ? badge(many ? `${waiting.length} en attente` : steamState(m, imageFile(waiting[0])).label, "info") : null,
-        items.length > here.length ? badge(`${items.length - here.length} pas installé${items.length - here.length > 1 ? "s" : ""}`, "") : null,
+        shown.length > here.length ? badge(`${shown.length - here.length} pas installé${shown.length - here.length > 1 ? "s" : ""}`, "") : null,
       ].filter(Boolean);
       const note = m.steam?.error || (todo.length ? later(m) : "");
       const update = known.length && m.ok && m.steam ? el("button", { type: "button", className: "linklike", disabled: busy,
@@ -82,12 +87,12 @@ export function openSteam(items) {
         el("div", { className: "in-body" }, el("div", { className: "in-head" }, el("label", { htmlFor: id, className: "in-name", textContent: m.name }), ...chips),
           note ? el("div", { className: "in-meta", textContent: note }) : "", update || ""));
     }));
-    const empty = items.some((i) => !titles.get(i.id).trim());
+    const empty = shown.some((i) => !titles.get(i.id).trim());
     setUnavailable(run, busy ? "Envoi en cours" : empty ? "Un jeu n'a pas de nom" : !picked.size ? "Aucun client à qui ajouter ce jeu" : "");
   }
   run.onclick = () => send("add", steamTargets(items).filter((t) => picked.has(t.m.id)).map((t) => ({ m: t.m, games: t.todo })));
 
-  dlg.append(dialogHead(items.length === 1 ? "Ajouter à Steam" : `Ajouter ${items.length} jeux à Steam`, dlg), games, status, list,
+  dlg.append(dialogHead("Ajouter à Steam", dlg), games, status, list,
     el("p", { className: "dlg-intro sd-note", textContent: "Le jeu part avec son affiche, sa bannière, son fond, son logo et son icône. Un jeu déjà dans Steam n'est pas modifié." }),
     el("div", { className: "dlg-foot" }, el("span", { className: "spacer" }), cancel, run));
   paint();

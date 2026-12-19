@@ -33,7 +33,7 @@ class SteamGame(BaseModel):
 
 class SteamRequest(BaseModel):
     op: Literal["add", "art", "remove"]
-    games: list[SteamGame] = Field(min_length=1, max_length=50)
+    games: list[SteamGame] = Field(min_length=1, max_length=2000)     # toute la ludothèque d'un coup
     machines: list[str] = Field(min_length=1, max_length=20)
 
 
