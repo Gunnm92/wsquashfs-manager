@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from ..config import Settings
 from ..deps import QueueDep, SettingsDep
 from ..services import analyze as analyze_mod
-from ..services import art_choice, gamedb, scan, sgdb
+from ..services import art_choice, artset, gamedb, scan, sgdb
 from ..services.analyze import FolderAnalysis, analyze_folder, report
 from ..services.artwork import ecrire_cover_dossier, folder_cover
 from ..services.autorun import KEY_NAME_RE, Autorun, decode_autorun
@@ -107,11 +107,12 @@ def _analysis(folder: dict, refresh: bool) -> FolderAnalysis:
 def folder_art(queue: QueueDep, settings: SettingsDep, id: str, kind: Literal["cover", "icon"] = "icon"):
     """Illustration d'un dossier à empaqueter, comme pour une image :
     - `icon` (vue liste) : `<dossier>/.wsquashfs/cover`, l'illustration qui sera intégrée ;
-    - `cover` (jaquettes) : l'affiche SteamGridDB en cache (nom et jeu mémorisés du dossier),
+    - `cover` (jaquettes) : l'affiche choisie, sinon celle de SteamGridDB en cache (nom et jeu mémorisés du dossier),
       sinon cette même illustration.
     Sans cache HTTP durable : le fichier peut être ajouté à tout moment (revalidé à chaque affichage)."""
     folder = _find_folder(settings, queue, id)
-    art = sgdb.sgdb_artwork(settings, Path(folder["path"]), "cover", folder["id"]) if kind == "cover" else None
+    art = (artset.choisi(settings, folder["id"], "cover")
+           or sgdb.sgdb_artwork(settings, Path(folder["path"]), "cover", folder["id"])) if kind == "cover" else None
     art = art or folder_cover(Path(folder["path"]))
     if art is None:
         raise HTTPException(status_code=404, detail="aucune illustration")

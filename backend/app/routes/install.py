@@ -4,7 +4,7 @@ de la file, résultat par machine dans task.params.result)."""
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .. import deps, library_index
 from ..deps import QueueDep, SettingsDep
@@ -12,7 +12,9 @@ from ..services import install as install_svc
 from ..services.agent import AgentRejected, AgentUnreachable
 from ..services.errors import ManagerError
 from ..services.install import valid_name
+from ..services.steam import TITRE_MAX
 from ..services.tasks import TaskConflict
+from .steam import titre_valide
 
 router = APIRouter()
 
@@ -20,11 +22,16 @@ router = APIRouter()
 class InstallIds(BaseModel):
     ids: list[str] = Field(min_length=1, max_length=50)           # identifiants <système>/<nom>
     machines: list[str] = Field(min_length=1, max_length=20)
+    steam: bool = False                                           # ajouter ensuite à Steam, avec les images
+    steam_title: str = Field("", max_length=TITRE_MAX)      # nom affiché (une seule image) ; « » : nom du jeu
+
+    _titre = field_validator("steam_title")(titre_valide)
 
 
 class UninstallNames(BaseModel):
     names: list[str] = Field(min_length=1, max_length=50)         # « Jeu.wsquashfs »
     machines: list[str] = Field(min_length=1, max_length=20)
+    steam: bool = False                                           # retirer aussi le raccourci Steam et ses images
 
 
 class InstallDir(BaseModel):
@@ -58,7 +65,9 @@ def install_submit(settings: SettingsDep, queue: QueueDep, body: InstallIds):
     where = f"{len(targets)} client(s)"
     tasks = []
     for info in infos:
-        params = {"op": "install", "machines": body.machines}
+        params: dict = {"op": "install", "machines": body.machines}
+        if body.steam:
+            params["steam"] = body.steam_title if len(infos) == 1 else ""
         try:
             task = queue.submit("install", info.id, info.path, params, f"installer {info.path.name} sur {where}")
         except TaskConflict as exc:
@@ -81,7 +90,7 @@ def uninstall_submit(settings: SettingsDep, queue: QueueDep, body: UninstallName
     where = f"{len(targets)} client(s)"
     tasks = []
     for name in body.names:
-        params = {"op": "uninstall", "name": name, "machines": body.machines}
+        params = {"op": "uninstall", "name": name, "machines": body.machines, **({"steam": True} if body.steam else {})}
         tasks.append(queue.submit("install", None, None, params, f"désinstaller {name} de {where}").id)
     return {"tasks": tasks}
 

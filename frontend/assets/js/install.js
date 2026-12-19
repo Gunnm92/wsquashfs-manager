@@ -4,11 +4,13 @@ import { api } from "./api.js";
 import { $, el, icon, setUnavailable, state } from "./core.js";
 import { paintClients } from "./header.js";
 import { paintInstDialog } from "./install-dialog.js";
+import { restartReason, steamState } from "./install-steam.js";
 import { isOutdated, versionVerdict } from "./install-version.js";
 import { renderLibrary } from "./library.js";
 import { connected } from "./mode.js";
 import { OS_ICONS, sv } from "./saves.js";
 import { paintSettingsClients } from "./settings.js";
+import { restartSteam } from "./steam-dialog.js";
 
 // Une image .wsquashfs est copiée dans le dossier des jeux d'un client associé (les clients de
 // l'onglet Sauvegardes) : une tâche « install » par image, puis l'état des clients est relu à la fin.
@@ -67,7 +69,7 @@ function verdictOn(m, i) {
 const outdatedOn = (id, i) => isOutdated(verdictOn(machineOf(id), i));
 
 // Client hors ligne : ses jeux à la dernière lecture, sous la même forme qu'un client joignable
-function lastKnown(m) {
+export function lastKnown(m) {
   if (m.ok || !m.known) return null;
   const games = Object.entries(m.known.games);
   return { ...m, games: games.map(([name]) => name), folders: [], others: [], system: m.known.system, reads_versions: m.known.reads_versions,
@@ -169,7 +171,20 @@ function instRow(m, i, at = 0) {
     el("span", { className: "inst-name", textContent: m.name }),
     version ? el("span", { className: "inst-ver", textContent: version.replace(/^v/i, "") }) : "",
     el("span", { className: `inst-verdict ${verdict?.tone || "muted"}`, textContent: verdict?.label || "version non comparée" }),
-    day ? el("span", { className: "inst-seen", textContent: `hors ligne, vu le ${day}` }) : "");
+    day ? el("span", { className: "inst-seen", textContent: `hors ligne, vu le ${day}` }) : "",
+    ...(verdict ? steamNodes(m, i) : []));
+}
+
+// « dans Steam », ou ce qui attend la fermeture de Steam, avec le bouton qui la provoque
+function steamNodes(m, i) {
+  const s = steamState(m, imageFile(i));
+  if (!s.label) return [];
+  const restart = s.key === "pending" ? el("button", { type: "button", className: "linklike", textContent: "Redémarrer Steam" }) : "";
+  if (restart) {
+    restart.onclick = () => restartSteam(m, restart);
+    setUnavailable(restart, restartReason(m));
+  }
+  return [el("span", { className: `inst-steam ${s.tone}`, title: m.steam?.error || "" }, icon("gamepad", "xs"), s.label), restart];
 }
 
 // Fiche : état d'une image ou d'un dossier de jeu sur les clients, et boutons (image seulement)
@@ -198,7 +213,7 @@ export function renderInstBox() {
 // des clients ne sont relus qu'au retour sur l'onglet (refresh).
 const CLIENTS_POLL_MS = 20000;
 const machinesSig = (machines) => JSON.stringify(machines.map((m) => [m.id, m.name, m.ok, m.free, m.games.length, m.parts.length, (m.folders || []).length, m.system, m.others, m.hidden,
-  m.versions, m.sizes, m.known?.at]));
+  m.versions, m.sizes, m.known?.at, m.steam, m.steam_waiting]));
 
 async function pollClients(refresh = false) {
   if (!connected() || document.hidden || inst.loading || instDialog.current) return;

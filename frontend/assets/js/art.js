@@ -21,9 +21,9 @@ export function paintInitials(node, name) {
 }
 
 // Version de l'illustration d'une image : change avec son mtime et avec l'exécutable de
-// CMD (adresse différente, donc jamais l'ancienne servie par le cache HTTP). Un dossier n'a
+// CMD, ou avec l'affiche choisie (adresse différente, donc jamais l'ancienne servie par le cache HTTP). Un dossier n'a
 // pas de version : sa route n'est pas mise en cache durablement (Actualiser la redemande).
-const artVersion = (item) => `${item.mtime ?? ""}|${item.dir || ""}|${item.cmd || ""}`;
+const artVersion = (item) => `${item.mtime ?? ""}|${item.dir || ""}|${item.cmd || ""}|${item.art || ""}`;
 
 // source : « image » / « poster » (/api/image/art) ou « folder » / « folder-poster » (/api/folders/art,
 // dossier à empaqueter)

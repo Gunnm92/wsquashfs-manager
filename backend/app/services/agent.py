@@ -75,6 +75,7 @@ def agent_cert_path(settings: Settings) -> Path:
 PAIR_CODE_RE = re.compile(r"^wsq://([A-Za-z0-9_-]+)@(\[[\w:.%-]+\]|[^\s/:@#\[\]]+):(\d+)#([0-9A-Fa-f]{64})$")
 DISCARD_VERSION = 16            # premier agent qui sait supprimer sans archive de sécurité (discard=1)
 RENAME_VERSION = 18             # premier agent qui renomme une image installée et le contexte du jeu
+STEAM_VERSION = 20              # premier agent qui ajoute un jeu installé au Steam du client
 PAIR_VERSION = 7                # premier agent qui échange le secret du code contre un jeton durable
 PAIR_EXPIRED = ("code d'association expiré ou déjà utilisé : relancer « wsquashfs-launcher --pair » "
                 "sur le client, puis coller le nouveau code")
@@ -544,6 +545,32 @@ class AgentHost:
         sous la nouvelle clé ») ; 500 : copie illisible."""
         return self._games("POST", "/v1/games/rename", timeout=timeout, typed_conflict=True,
                            json={"from": src, "to": dst, "folder": folder}).json()
+
+    # ---------------------------------------------------------- Steam (agent v20)
+    # Routes /v1/steam* (services/steam.py) : raccourcis et images des jeux installés. Un agent plus
+    # ancien répond 404 sans détail : OLD_AGENT_MESSAGE.
+
+    def steam(self, timeout: float = 30) -> dict:
+        """{present, running, playing, restarting, relaunch, managed_by, error,
+        shortcuts:[{name, title, appid, pending, art}]}."""
+        return self._games("GET", "/v1/steam", timeout=timeout).json()
+
+    def steam_add(self, name: str, title: str) -> dict:
+        """Ajoute le jeu installé à Steam → {appid, state: done | pending}."""
+        return self._games("POST", "/v1/steam/shortcut", timeout=30, json={"name": name, "title": title}).json()
+
+    def steam_art(self, name: str, kind: str, data: bytes) -> dict:
+        """Pose une image (PNG ou JPEG) d'un jeu présent dans Steam → {state}."""
+        return self._games("PUT", "/v1/steam/art", timeout=120, params={"name": name, "kind": kind}, content=data,
+                           headers={"Content-Type": "application/octet-stream"}).json()
+
+    def steam_remove(self, name: str) -> dict:
+        """Retire le raccourci et ses images → {removed, state}."""
+        return self._games("DELETE", "/v1/steam/shortcut", timeout=30, params={"name": name}).json()
+
+    def steam_restart(self) -> dict:
+        """Ferme Steam, fait les demandes en attente, le laisse revenir → {closed, relaunch, managed_by}."""
+        return self._games("POST", "/v1/steam/restart", timeout=90).json()
 
     # ---------------------------------------------------------- réglages communs
     # Routes /v1/config* (services/machine_config.py) : fichiers ~/.config/wsquashfs/ du client.

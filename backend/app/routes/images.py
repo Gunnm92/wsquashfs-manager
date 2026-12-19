@@ -15,7 +15,7 @@ from ..config import WORK_DIR_NAME, Settings
 from ..deps import ImageDep, QueueDep, SettingsDep
 from ..models import ImageInfo
 from ..services import analyze as analyze_mod
-from ..services import scan
+from ..services import artset, scan
 from ..services import trial as trial_svc
 from ..services.analyze import analyze_image, report
 from ..services.autorun import KEY_HELP, Autorun, decode_autorun, merge_override, override_path
@@ -31,8 +31,8 @@ router = APIRouter()
 
 
 @router.get("/api/image")
-def image_detail(info: ImageDep, queue: QueueDep):
-    return library_index.with_task_state(queue, info)
+def image_detail(info: ImageDep, settings: SettingsDep, queue: QueueDep):
+    return library_index.with_task_state(queue, info, artset.versions(settings))
 
 
 @router.get("/api/image/files")

@@ -21,7 +21,7 @@ import httpx
 import pytest
 
 from app.services import agent as agent_mod
-from app.services import clients, machine_api, saves_store
+from app.services import artset, clients, machine_api, saves_store
 from app.services.agent import AgentHost
 from tests import contract_check as cc
 from tests.test_agent import make_cert
@@ -39,7 +39,7 @@ def test_contract_is_complete_and_well_formed():
     assert doc["jsonSchemaDialect"] == "https://json-schema.org/draft/2020-12/schema"
     assert doc["info"]["version"].isdigit()
     listed = cc.routes()
-    assert len(listed) == 28
+    assert len(listed) == 33
     for method, path, op in listed:
         label = f"{method} {path}"
         assert isinstance(op["x-since-agent"], int) and 1 <= op["x-since-agent"] <= int(doc["info"]["version"]), label
@@ -78,6 +78,9 @@ def test_manager_minimum_versions_follow_the_contract():
         assert since(method, path) == 6, f"{method} {path}"
     assert since("POST", "/v1/update") == 11 and since("POST", "/v1/events") == 11
     assert agent_mod.RENAME_VERSION == since("POST", "/v1/games/rename") == 18
+    for method, path in (("GET", "/v1/steam"), ("POST", "/v1/steam/shortcut"), ("DELETE", "/v1/steam/shortcut"),
+                         ("PUT", "/v1/steam/art"), ("POST", "/v1/steam/restart")):
+        assert agent_mod.STEAM_VERSION == since(method, path) == 20, f"{method} {path}"
 
 
 def test_the_contract_version_is_the_highest_version_the_manager_knows():
@@ -214,6 +217,14 @@ CANNED: dict[tuple[str, str], tuple[int, object, dict]] = {
     ("POST", "/v1/games/commit"): (200, {"name": "Jeu.wsquashfs", "size": 3}, {}),
     ("DELETE", "/v1/games/file"): (200, {"removed": True}, {}),
     ("POST", "/v1/games/rename"): (200, {"renamed": True, "moved": False, "from_key": "a", "to_key": "b"}, {}),
+    ("GET", "/v1/steam"): (200, {"present": True, "running": True, "playing": False, "restarting": False,
+                                 "relaunch": True, "managed_by": "", "error": "", "shortcuts": [
+                                     {"name": "Jeu.wsquashfs", "title": "Jeu", "appid": 2461697675, "pending": "",
+                                      "art": ["cover", "icon"]}]}, {}),
+    ("POST", "/v1/steam/shortcut"): (200, {"appid": 2461697675, "state": "pending"}, {}),
+    ("DELETE", "/v1/steam/shortcut"): (200, {"removed": True, "state": "done"}, {}),
+    ("PUT", "/v1/steam/art"): (200, {"state": "done"}, {}),
+    ("POST", "/v1/steam/restart"): (200, {"closed": True, "relaunch": True, "managed_by": ""}, {}),
     ("GET", "/v1/config"): (200, {"gpu": {"nvidia": False, "amd": True},
                                   "defaults": {"path": "/h/.config/wsquashfs/defaults.autorun",
                                                "text": "FSR4=1\n", "sha": FP},
@@ -301,6 +312,12 @@ def test_agent_host_requests_follow_the_contract(pinned_host, tmp_path):
     host.games_commit("Jeu.wsquashfs", 3, FP)
     host.games_delete("Jeu.wsquashfs")
     host.games_rename("Jeu", "Autre", False)
+    host.steam()
+    host.steam_add("Jeu.pc", "Jeu & compagnie")
+    for kind in artset.GENRES:
+        host.steam_art("Jeu.wsquashfs", kind, b"\x89PNG")
+    host.steam_remove("Jeu.wsquashfs")
+    host.steam_restart()
     assert host.config()["gpu"]["amd"] is True
     host.config_defaults_put("FSR4=1\n", FP)
     host.config_optiscaler_put("", None)

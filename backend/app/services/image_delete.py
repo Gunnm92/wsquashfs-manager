@@ -165,7 +165,7 @@ def catch_up(settings: Settings, machine_id: str) -> None:
     cours par exemple). Appelé avant le rattrapage des archives : une copie encore installée
     retiendrait l'effacement de ses sauvegardes archivées."""
     from .. import library_index
-    from . import image_rename, install, scan
+    from . import image_rename, install, scan, steam
 
     waiting = pending_for(settings, machine_id)
     if not waiting:
@@ -186,6 +186,7 @@ def catch_up(settings: Settings, machine_id: str) -> None:
             continue
         result = install.uninstall(settings, name + install.EXT, [machine_id])   # le nom du fichier installé
         if all(r.get("ok") for r in result.get("results", [])):
+            steam.retirer_desinstalles(settings, name + install.EXT, result.get("results", []))
             drop_pending(settings, name, machine_id)
 
 
@@ -199,10 +200,10 @@ def run_delete(settings: Settings, task, job) -> str:
     """Tâche « delete » : params {game (clé de réserve), name (nom chez les clients), machines (clients
     où le jeu est installé), offline (clients hors ligne)}. Refus revérifié, puis fichiers supprimés
     (un échec arrête tout : ni désinstallation ni archive), bibliothèque relue, désinstallation des
-    clients concernés (injoignable entre-temps : reportée), archivage des sauvegardes (un refus
+    clients concernés (injoignable entre-temps : reportée) et retrait de leur Steam, archivage des sauvegardes (un refus
     d'archivage n'est pas un échec : l'archivage automatique reprend). Résultat dans params.result."""
     from .. import library_index
-    from . import install, saves_sync
+    from . import install, saves_sync, steam
     from .errors import ManagerError
 
     p = task.params
@@ -235,6 +236,8 @@ def run_delete(settings: Settings, task, job) -> str:
                 add_pending(settings, name, [str(row.get("machine_id"))])
                 row = {**row, "ok": True, "message": f"{row.get('message')} : désinstallation à son retour"}
             results.append(row)
+        # Sans le jeu, son raccourci ne mène plus à rien
+        results += steam.retirer_desinstalles(settings, name + install.EXT, done.get("results", []), job)
     if offline:
         add_pending(settings, name, offline)
     from .saves_store import reserve_dir

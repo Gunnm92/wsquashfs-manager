@@ -31,6 +31,7 @@ from .services.operations import (
 )
 from .services.runners import run_relink, run_runner
 from .services.saves_actions import run_saves
+from .services.steam import run_steam
 from .services.task_lanes import lanes_of
 from .services.tasks import TaskQueue
 from .services.trial import run_trial
@@ -61,6 +62,7 @@ queue = TaskQueue(
         "relink": lambda task, job: run_relink(settings, task, job),
         "saves": lambda task, job: _saves_task(task, job),
         "install": lambda task, job: connected_task(run_install, settings)(task, job),
+        "steam": lambda task, job: connected_task(run_steam, settings)(task, job),
         "delete": lambda task, job: connected_task(run_delete, settings)(task, job),
         "rename": lambda task, job: run_rename(settings, task, job),
     },

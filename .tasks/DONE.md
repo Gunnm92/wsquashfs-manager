@@ -1,5 +1,19 @@
 # Done
 
+## TASK-035: Choisir les images d'un jeu (affiche, bannière, fond, logo, icône)
+**Priority:** P2
+**Updated:** 2026-12-19 11:24
+
+L'affiche est prise automatiquement sur SteamGridDB et ne peut pas être changée. Permettre de choisir les 5 images d'un jeu (SteamGridDB, puis images officielles de Steam) ; l'affiche choisie sert aux tuiles, les 5 serviront à l'ajout dans Steam.
+
+### Plan
+
+- Badge de la jaquette → « Images du jeu… » : affiche, bannière, fond, logo, icône, au choix parmi SteamGridDB puis les images officielles de Steam (`services/artset.py`, `routes/artset.py`, `art-set.js`).
+- L'affiche choisie remplace celle des tuiles ; rien n'est écrit dans l'image `.wsquashfs`.
+- Choix et nom de recherche suivent le jeu quand il est renommé.
+- Tests : `test_artset.py`, `art-set.test.mjs` ; vérifié à l'écran, ordinateur et mobile.
+
+---
 ## TASK-034: Onglet « Le jeu » : résumé en français et informations
 **Priority:** P2
 **Updated:** 2026-12-19 01:45

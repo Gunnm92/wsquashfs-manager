@@ -14,7 +14,8 @@ import { whenOf } from "./when.js";
 
 export const TASK_KINDS = { autorun: ["hammer", "Reconstruction"], update: ["upload", "Montée de version"], files: ["file", "Fichiers et registre"],
   verify: ["shield", "Vérification"], cover: ["image", "Illustration"], pack: ["package", "Compression"], runner: ["clip", "Runner intégré"], trial: ["flask", "Lancement d'essai"],
-  saves: ["save", "Sauvegardes entre clients"], install: ["drive", "Installation sur les clients"] };
+  saves: ["save", "Sauvegardes entre clients"], install: ["drive", "Installation sur les clients"],
+  steam: ["gamepad", "Steam des clients"] };
 
 export const TASK_STATES = { pending: ["clock", "en attente", "t-neutral"], running: ["refresh", "en cours", "t-accent"], done: ["check", "terminée", "t-ok"],
   failed: ["alert", "échec", "t-err"], cancelled: ["x", "annulée", "t-neutral"] };
@@ -59,7 +60,7 @@ function taskNode(t, opened = new Set()) {
   more.append(actions);
   const result = t.kind === "trial" ? t.params?.result : null;
   if (result) more.append(trialReport(t, result));
-  if (t.kind === "install" && t.params?.result) more.append(installResultNode(t.params.result));
+  if (["install", "steam"].includes(t.kind) && t.params?.result) more.append(installResultNode(t.params.result));
   if ((t.log || []).length) more.append(el("pre", { className: "log", textContent: t.log.join("\n") }));
   node.append(more);
   node.onclick = (event) => { if (!event.target.closest(".more")) node.classList.toggle("open"); };
@@ -151,7 +152,7 @@ export async function refreshTasks() {
   $("tasks-summary").textContent = active.length ? `${active.length} active(s)` : state.tasks.length ? "aucune active" : "";
   // Une tâche vient de se terminer : l'image a changé
   const nowActive = new Set(active.map((t) => t.id));
-  const doneNow = new Set(state.tasks.filter((t) => t.kind === "install" && !nowActive.has(t.id)).map((t) => t.id));
+  const doneNow = new Set(state.tasks.filter((t) => ["install", "steam"].includes(t.kind) && !nowActive.has(t.id)).map((t) => t.id));
   const installEnded = installDone && [...doneNow].some((id) => !installDone.has(id));
   installDone = doneNow;
   if (installEnded) loadInstall();

@@ -77,3 +77,22 @@ dialog.art-zoom { width: min(1000px, calc(100vw - 32px)); padding: 12px; }
   .art-mini-wrap, .art-mini, .art-prop { width: 48px; }
   .art-prop { width: 56px; }
 }
+
+/* « Images du jeu… » (art-set.js) : un onglet par type, cadres à ses proportions */
+.art-tabs { display: flex; gap: 4px; margin-top: 10px; overflow-x: auto; box-shadow: inset 0 -1px 0 var(--divider); }
+.art-tab { position: relative; flex: none; padding: 10px 14px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.art-tab:hover { color: var(--text); }
+.art-tab.on { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.art-tab.picked::after { content: ""; position: absolute; top: 8px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.art-set .art-hint { margin: 10px 0; font-size: 12.5px; }
+.art-set .art-gal { max-height: 46vh; }
+.art-gal[data-kind="cover"] .frame { aspect-ratio: 2 / 3; }
+.art-gal:is([data-kind="banner"], [data-kind="hero"], [data-kind="logo"]) { grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
+.art-gal[data-kind="banner"] .frame { aspect-ratio: 92 / 43; }
+.art-gal[data-kind="hero"] .frame { aspect-ratio: 96 / 31; }
+.art-gal[data-kind="logo"] .frame { aspect-ratio: 2 / 1; padding: 12px; }
+.art-gal[data-kind="icon"] { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.art-gal[data-kind="icon"] .frame { aspect-ratio: 1; padding: 12px; }
+.art-gal:is([data-kind="logo"], [data-kind="icon"]) .frame img.bg { display: none; }
+.art-other { margin-top: 12px; font-size: 13px; }
+.art-other summary { cursor: pointer; color: var(--accent-400); font-weight: 600; }

@@ -52,6 +52,7 @@ class Node {
   setAttribute(name, value) { name.startsWith("data-") ? this.dataset[camel(name.slice(5))] = String(value) : name === "class" ? this.className = String(value) : this.attributes[name] = String(value); }
   getAttribute(name) { return (name.startsWith("data-") ? this.dataset[camel(name.slice(5))] : name === "class" ? this.className : this.attributes[name]) ?? null; }
   removeAttribute(name) { delete this.attributes[name]; }
+  toggleAttribute(name, on = !(name in this.attributes)) { on ? this.setAttribute(name, "") : this.removeAttribute(name); return on; }
   addEventListener(type, run) { (this.listeners[type] ??= []).push(run); }
   removeEventListener() {}
   *walk() { for (const c of this.children) { yield c; yield* c.walk(); } }
@@ -101,5 +102,8 @@ Object.assign(globalThis, {
   },
 });
 globalThis.window = globalThis;
+// Les minuteries longues (actualisation des tâches…) ne doivent pas garder le test en vie
+const { setTimeout: timer } = globalThis;
+globalThis.setTimeout = (run, ms, ...args) => { const t = timer(run, ms, ...args); if (ms >= 1000) t.unref(); return t; };
 
 export const tick = () => new Promise((resolve) => setTimeout(resolve, 5));

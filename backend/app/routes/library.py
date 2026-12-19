@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from .. import library_index
 from ..deps import ImageDep, QueueDep, SettingsDep
 from ..models import ImageInfo
-from ..services import art_choice, gameinfo, scan, sgdb
+from ..services import art_choice, artset, gameinfo, scan, sgdb
 from ..services.artwork import embedded_cover, es_artwork, forget_embedded_misses
 from ..services.durable import restore
 from ..services.errors import ManagerError
@@ -29,7 +29,8 @@ def library(settings: SettingsDep, queue: QueueDep, refresh: bool = False, saves
     images relu ; `saves` : taille des sauvegardes recalculée (Actualiser), sans relire les images."""
     if saves:
         scan.forget_saves()
-    return [library_index.with_task_state(queue, info) for info in library_index.refresh_library(settings, force=refresh)]
+    arts = artset.versions(settings)
+    return [library_index.with_task_state(queue, info, arts) for info in library_index.refresh_library(settings, force=refresh)]
 
 
 @router.get("/api/recovery")
@@ -71,6 +72,7 @@ def image_art_forget(settings: SettingsDep):
     forget_embedded_misses(settings)
     gameinfo.oublier_absences(settings)
     art_choice.oublier()
+    artset.oublier()
     return {"ok": True}
 
 
@@ -78,14 +80,15 @@ def image_art_forget(settings: SettingsDep):
 def image_art(info: ImageDep, settings: SettingsDep, kind: Literal["cover", "icon"] = "icon"):
     """Illustration d'une image selon la vue :
     - `icon` (vue liste) : l'illustration intégrée à l'image (`.wsquashfs/cover`, l'icône) ;
-    - `cover` (tuiles de la bibliothèque) : l'affiche SteamGridDB en cache dans l'appdata
+    - `cover` (tuiles de la bibliothèque) : l'affiche choisie, sinon celle de SteamGridDB en cache dans l'appdata
       (téléchargée au premier affichage, absence mémorisée), sinon la jaquette
       d'EmulationStation, sinon l'illustration intégrée.
     Un dossier de jeu (`*.pc`) n'a pas de cache HTTP durable : son fichier peut changer à tout moment.
     404 si rien n'est trouvé."""
     art = None
     if kind == "cover":
-        art = (sgdb.sgdb_artwork(settings, info.path, "cover", info.id)
+        art = (artset.choisi(settings, info.id, "cover")
+               or sgdb.sgdb_artwork(settings, info.path, "cover", info.id)
                or es_artwork(info.path))
     if art is None:
         art = embedded_cover(settings, info.path)

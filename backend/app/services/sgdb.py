@@ -506,6 +506,19 @@ def grilles_candidates(settings: Settings, titre: str, game_id: int | None = Non
     return jeu, jeux, _ordonner(items, authors)[:CANDIDATS_MAX], retenue[0] if retenue else None
 
 
+def images_candidates(settings: Settings, titre: str, game_id: int | None, route: str, params: dict[str, str]
+                      ) -> tuple[dict | None, list[dict], list[dict]]:
+    """(jeu, jeux trouvés, images triées) d'un type d'image (`route` : grids, heroes, logos, icons), pour
+    le choix des images du jeu (services/artset.py). Lève SgdbError."""
+    with _client(settings.sgdb_api_key) as client:
+        jeux = _jeux(client, titre)
+        jeu = _choisir_jeu(jeux, game_id)
+        if jeu is None:
+            return None, jeux, []
+        items = _get(client, f"/{route}/game/{int(jeu['id'])}", params) or []
+    return jeu, jeux, _ordonner(items, list(settings.sgdb_authors))[:CANDIDATS_MAX]
+
+
 # ------------------------------------------------------------------ noms alternatifs
 
 ALIAS_NOM_MAX = 200               # caractères d'un nom de recherche saisi
@@ -559,6 +572,16 @@ def memoriser_alias(settings: Settings, cle: str, query: str, jeu: dict) -> None
         _ecrire(_dossier(settings) / "aliases.json", json.dumps(data, indent=1))
 
 
+def renommer_alias(settings: Settings, ancien: str, nouveau: str) -> None:
+    """Le nom de recherche mémorisé suit l'image renommée."""
+    with _alias_garde:
+        data = _aliases(settings)
+        if ancien == nouveau or ancien not in data:
+            return
+        data[nouveau] = data.pop(ancien)
+        _ecrire(_dossier(settings) / "aliases.json", json.dumps(data, indent=1))
+
+
 def oublier_alias(settings: Settings, cle: str) -> None:
     """Revient au nom par défaut de `cle` (rien à faire s'il n'y a pas de nom mémorisé)."""
     with _alias_garde:
@@ -581,6 +604,25 @@ def format_image(data: bytes) -> tuple[str, str] | None:
     return None
 
 
+def fichier_cache(settings: Settings, dossier: str, nom: str, url: str) -> _art.Artwork:
+    """Image téléchargée depuis `url` (adresse d'une liste de candidats, jamais d'une requête), gardée
+    sous `<art/sgdb>/<dossier>/<nom>.<ext>`. Icône Windows comprise. Lève SgdbError."""
+    base = _dossier(settings) / dossier
+    for path in base.glob(f"{nom}.*"):
+        media = {**MEDIA_PAR_EXTENSION, ".ico": ICO_MEDIA}.get(path.suffix)
+        if media and path.is_file():
+            return _art.Artwork(path, media, "sgdb")
+    data, _announced = _telecharger(url)
+    fmt = (".ico", ICO_MEDIA) if data.startswith(b"\0\0\1\0") else format_image(data)
+    if fmt is None:
+        raise SgdbError("format d'image non géré")
+    base.mkdir(parents=True, exist_ok=True)
+    out = base / f"{nom}{fmt[0]}"
+    _ecrire(out, data)
+    return _art.Artwork(out, fmt[1], "sgdb")
+
+
+ICO_MEDIA = "image/vnd.microsoft.icon"
 CANDIDATS_DIR = "candidates-icons"     # icônes proposées ; ids distincts de ceux des grilles
 
 

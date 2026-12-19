@@ -194,7 +194,7 @@ def _meme_que(settings: Settings, entree: dict, sha: str | None) -> bool:
     return art is not None and art.path.is_file() and _sha1(art.path) == sha
 
 
-def _requete(settings: Settings, cible: Cible, q: str | None, game_id: int | None) -> tuple[str, int | None]:
+def requete(settings: Settings, cible: Cible, q: str | None = None, game_id: int | None = None) -> tuple[str, int | None]:
     """(nom, id du jeu forcé) de la recherche. `q` : nom saisi (None : celui mémorisé ou le
     titre) ; `game_id` : jeu choisi (None : celui mémorisé, sinon le premier trouvé)."""
     titre, memorise = sgdb.requete_de(settings, cible.cle, cible.defaut())
@@ -213,7 +213,7 @@ def apercu(settings: Settings, cible: Cible, q: str | None = None,
     if q is not None and not q.strip():
         sgdb.oublier_alias(settings, cible.cle)
         q, game_id = None, None
-    titre, gid = _requete(settings, cible, q, game_id)
+    titre, gid = requete(settings, cible, q, game_id)
     if settings.sgdb_api_key:
         sgdb_entrees, jeu, jeux, preferee, erreur = _entrees_sgdb(settings, cible, titre, gid)
     else:
@@ -254,7 +254,7 @@ def candidat_fichier(settings: Settings, cible: Cible, key: str, size: str) -> _
     if not cle_valide(key):
         raise CandidatError("clé de candidat invalide", 404)
     if key.startswith("sgdb:"):
-        titre, gid = _requete(settings, cible, None, None)
+        titre, gid = requete(settings, cible)
         entrees, _jeu, _jeux, _pref, erreur = _entrees_sgdb(settings, cible, titre, gid)
         entree = next((e for e in entrees if e["key"] == key), None)
         if entree is None:

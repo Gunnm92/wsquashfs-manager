@@ -126,6 +126,8 @@ class GamesAgent(BaseHTTPRequestHandler):
         if self._old(url.path):
             return
         name = query.get("name", [""])[0]
+        if url.path == "/v1/steam":
+            return self._send(200, self._steam_state()) if self.st["steam"] else self._send(404, text="404 page not found\n")
         if url.path == "/v1/games/list":
             st = self.st
             st["refresh"].append(query.get("refresh", [""])[0])
@@ -137,6 +139,48 @@ class GamesAgent(BaseHTTPRequestHandler):
                                     "size": len(installed) if installed is not None else 0})
         self._send(404, {"detail": "route inconnue"})
 
+    # --- Steam (agent 20) : st["steam"] = {shortcuts: {nom: {title, pending, art}}, running, present…} ou None
+
+    def _steam_state(self) -> dict:
+        steam = self.st["steam"]
+        rows = [{"name": n, "title": s["title"], "appid": 2147483649, "pending": s["pending"], "art": sorted(s["art"])}
+                for n, s in sorted(steam["shortcuts"].items()) if n in self.st["games"]]
+        return {"present": steam["present"], "running": steam["running"], "playing": False, "restarting": False,
+                "relaunch": True, "managed_by": "", "error": "" if steam["present"] else "Steam absent de cette machine",
+                "shortcuts": rows}
+
+    def _steam_route(self, method: str, url, body: bytes) -> bool:
+        """Écritures /v1/steam/* ; faux : ce n'est pas une route Steam."""
+        if not url.path.startswith("/v1/steam"):
+            return False
+        steam, name = self.st["steam"], parse_qs(url.query).get("name", [""])[0]
+        if not steam:
+            self._send(404, text="404 page not found\n")
+            return True
+        state = "pending" if steam["running"] else "done"
+        shortcuts = steam["shortcuts"]
+        steam["log"].append((method, url.path, name))
+        if url.path == "/v1/steam/restart":
+            steam["running"] = False
+            self._send(200, {"closed": True, "relaunch": True, "managed_by": ""})
+        elif method == "POST":
+            data = json.loads(body)
+            if data["name"] not in self.st["games"]:
+                self._send(404, {"detail": "jeu non installé : " + data["name"]})
+                return True
+            old = shortcuts.get(data["name"], {"art": {}})
+            shortcuts[data["name"]] = {"title": data["title"], "pending": "add" if steam["running"] else "", "art": old["art"]}
+            self._send(200, {"appid": 2147483649, "state": state})
+        elif method == "PUT":
+            if name not in shortcuts:
+                self._send(404, {"detail": "jeu absent de Steam"})
+                return True
+            shortcuts[name]["art"][parse_qs(url.query)["kind"][0]] = body
+            self._send(200, {"state": state})
+        else:
+            self._send(200, {"removed": shortcuts.pop(name, None) is not None, "state": state})
+        return True
+
     def do_PUT(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
@@ -144,6 +188,8 @@ class GamesAgent(BaseHTTPRequestHandler):
         body = self.rfile.read(length)                  # toujours lu : la connexion reste propre
         cc.record(cc.check_request("PUT", self.path, self.headers))     # le corps (octets) n'est pas du JSON
         if not self._auth() or self._old(url.path):
+            return
+        if self._steam_route("PUT", url, body):
             return
         st = self.st
         if url.path != "/v1/games/file":
@@ -185,6 +231,8 @@ class GamesAgent(BaseHTTPRequestHandler):
             return self._send(code, payload, text="404 page not found\n" if payload is None else None)
         if not self._auth() or self._old(url.path):
             return
+        if self._steam_route("POST", url, raw):
+            return
         st = self.st
         if url.path == "/v1/games/dir":
             wanted = body.get("dir", "")
@@ -218,6 +266,8 @@ class GamesAgent(BaseHTTPRequestHandler):
         cc.record(cc.check_request("DELETE", self.path, self.headers))
         if not self._auth() or self._old(url.path):
             return
+        if self._steam_route("DELETE", url, b""):
+            return
         st = self.st
         if url.path != "/v1/games/file":
             return self._send(404, {"detail": "route inconnue"})
@@ -237,13 +287,14 @@ def games_agents(tmp_path):
     servers = []
 
     def make(host: str, *, games=None, parts=None, capacity=4 * GIB, home="/home/arcade",
-             cut_at_put=None, bad_commits=0, old=False, mounted=(), slow=0, folders=(), others=(), versions=None):
+             cut_at_put=None, bad_commits=0, old=False, mounted=(), slow=0, folders=(), others=(), versions=None, steam=None):
         cert, key = make_cert(tmp_path / host)
         st = {"host": host, "token": TOKEN, "home": home, "dir": home + "/jeux", "dir_set": False,
               "capacity": capacity, "games": dict(games or {}), "parts": dict(parts or {}), "folders": list(folders),
               "system": "win", "others": list(others), "refresh": [], "versions": versions,
               "mounted": set(mounted), "old": old, "puts": 0, "log": [], "cut_at_put": cut_at_put,
               "bad_commits": bad_commits, "rejected": 0, "committed": [], "slow": slow,
+              "steam": None if steam is None else {"present": True, "running": False, "shortcuts": {}, "log": [], **steam},
               "secret": SECRET, "pair_open": True, "old_pair": False, "pairs": [], "bound": None}
         handler = type("H", (GamesAgent,), {"st": st})
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -487,7 +538,7 @@ def test_status_lists_games_parts_and_unreachable_machines(games_agents, tmp_pat
     by_name = {m["name"]: m for m in data["machines"]}
     up = by_name["steambox"]
     assert set(up) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "sizes", "hidden", "rate",
-                       "versions", "reads_versions", "known"}
+                       "versions", "reads_versions", "known", "steam", "steam_waiting"}
     assert up["folders"] == ["Jeu.pc"]                  # dossiers de jeu (agent 14) ; absent avant : []
     assert up["system"] == "win" and up["others"] == [{"system": "segaalls", "name": "Kasiori.wsquashfs"}]
     assert up["sizes"] == {NAME: 3} and up["hidden"] == []
@@ -535,7 +586,7 @@ def test_offline_machine_keeps_its_last_known_games(games_agents, tmp_path, monk
     machine = install.status(settings)["machines"][0]
     assert machine["ok"] is False and machine["games"] == []
     assert machine["known"] == {"at": 1_700_000_000, "system": None, "reads_versions": True,
-                                "games": {NAME: {"size": 3, "version": "1.3"}, "Dossier.pc": {"size": None}}}
+                                "games": {NAME: {"size": 3, "version": "1.3"}, "Dossier.pc": {"size": None}}, "steam": []}
     # Image remplacée sur le client, pas encore relue : l'ancienne version n'est plus affirmée
     _url(settings, "deck", deck["url"])
     deck["st"]["games"][NAME] = b"autre jeu"
@@ -707,7 +758,7 @@ def test_api_status_shape(games_agents, api):
     assert set(data) == {"machines"}
     machine = data["machines"][0]
     assert set(machine) == {"id", "name", "ok", "message", "dir", "set", "free", "games", "parts", "folders", "system", "others", "sizes", "hidden", "rate",
-                       "versions", "reads_versions", "known"}
+                       "versions", "reads_versions", "known", "steam", "steam_waiting"}
     assert machine["games"] == [NAME] and machine["ok"] is True
     assert machine["system"] is None and machine["others"] == []      # agent d'avant la 15
 

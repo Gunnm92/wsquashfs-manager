@@ -1,18 +1,24 @@
 // install-dialog.js — Dialogues d'installation et de désinstallation.
 
 import { api } from "./api.js";
-import { $, badge, el, icon, size, state, toast, withBusy, withTip } from "./core.js";
+import { $, badge, el, icon, size, state, storage, toast, withBusy, withTip } from "./core.js";
 import { notice } from "./detail/autorun.js";
 import { canInstallOn, etaText, imageFile, inInstallDir, inst, instDialog, instPlan, isWsq, loadInstall, machineIcon, machineOf, removableFrom, selectedImages } from "./install.js";
+import { steamState, steamTitle } from "./install-steam.js";
 import { PRESENT_STATES, gameOfItem, stateOf, sv } from "./saves.js";
 import { refreshTasks } from "./tasks.js";
 
 const DLG_INST = { install: "dlg-install", uninstall: "dlg-uninstall" };
+const STEAM_PREF = "wsfs-install-steam";        // case « Ajouter aussi à Steam », gardée d'une fois à l'autre
+// Jeu présent (ou attendu) dans le Steam du client
+const inSteam = (m, file) => ["in", "pending"].includes(steamState(m, file).key);
 
 export function openInstall(images) {
   const todo = images.filter(isWsq);
   if (!todo.length) { toast("Seules les images .wsquashfs s'installent", "alert", true); return; }
   instDialog.current = { mode: "install", images: todo, skipped: images.length - todo.length, picked: null, edit: null, busy: false };
+  $("in-steam").checked = storage.get(STEAM_PREF) === "1";
+  $("in-steam-title").value = steamTitle(todo[0].name);
   paintInstDialog();
   $(DLG_INST.install).showModal();
   loadInstall();                 // l'état affiché est relu à l'ouverture
@@ -22,6 +28,7 @@ function openUninstall(images) {
   const todo = images.filter(isWsq);
   if (!todo.length) { toast("Seules les images .wsquashfs se désinstallent", "alert", true); return; }
   instDialog.current = { mode: "uninstall", images: todo, skipped: images.length - todo.length, picked: null, edit: null, busy: false };
+  $("un-steam").checked = true;             // sans le jeu, son raccourci ne mène plus à rien
   $("un-saves").checked = false;            // jamais par défaut : choix explicite à chaque désinstallation
   paintInstDialog();
   $(DLG_INST.uninstall).showModal();
@@ -90,6 +97,8 @@ export function paintInstDialog() {
       : "Ces images ne sont installées sur aucun client joignable." }));
   }
   $(`${p}-targets`).replaceChildren(...rows);
+  if (install) $("in-steam-name").hidden = !$("in-steam").checked || n > 1;       // plusieurs jeux : chacun son nom
+  else $("un-steam-row").hidden = !candidates.some(({ m }) => d.picked.has(m.id) && files.some((f) => inSteam(m, f)));
   const run = $(`${p}-run`);
   run.disabled = d.busy || d.picked.size === 0;
   run.textContent = d.busy ? "Lancement…" : install ? "Installer" : "Désinstaller";
@@ -149,9 +158,13 @@ async function runInstallDialog(install) {
   paintInstDialog();
   try {
     const data = await withBusy($(install ? "in-run" : "un-run"), () => {
-      if (install) return api("/api/install", { method: "POST", body: { ids: d.images.map((i) => i.id), machines } });
+      if (install) {
+        const steam = $("in-steam").checked;
+        return api("/api/install", { method: "POST", body: { ids: d.images.map((i) => i.id), machines, steam,
+          steam_title: steam && d.images.length === 1 ? $("in-steam-title").value.trim() : "" } });
+      }
       const names = [...new Set(d.images.filter((i) => machines.some((id) => inInstallDir(machineOf(id), i))).map(imageFile))];
-      return api("/api/uninstall", { method: "POST", body: { names, machines } });
+      return api("/api/uninstall", { method: "POST", body: { names, machines, steam: !$("un-steam-row").hidden && $("un-steam").checked } });
     });
     $(DLG_INST[d.mode]).close();
     const count = `${data.tasks.length} tâche${data.tasks.length > 1 ? "s" : ""}`;
@@ -182,10 +195,11 @@ async function deleteSavesToo(images, machines) {
 
 // Jeu d'un client absent de la bibliothèque : le manager n'en a pas de copie, la confirmation le dit
 export async function uninstallMissing(i, button) {
-  if (!confirm(`Désinstaller « ${i.name} » de ${i.client.name} ?\n\nCe jeu n'est pas dans la bibliothèque du manager : il sera supprimé du client, sans copie. Les sauvegardes restent.`)) return;
+  const steam = inSteam(i.client, i.path);
+  if (!confirm(`Désinstaller « ${i.name} » de ${i.client.name} ?\n\nCe jeu n'est pas dans la bibliothèque du manager : il sera supprimé du client, sans copie${steam ? ", et retiré de Steam" : ""}. Les sauvegardes restent.`)) return;
   button.disabled = true;
   try {
-    const data = await api("/api/uninstall", { method: "POST", body: { names: [i.path], machines: [i.client.id] } });
+    const data = await api("/api/uninstall", { method: "POST", body: { names: [i.path], machines: [i.client.id], steam } });
     toast(`Désinstallation lancée (${data.tasks.length} tâche)`, "trash");
     refreshTasks();
   } catch (error) {
@@ -206,6 +220,7 @@ export function installResultNode(r) {
 
 export function init() {
   for (const id of Object.values(DLG_INST)) $(id).addEventListener("close", () => { instDialog.current = null; });
+  $("in-steam").onchange = () => { storage.set(STEAM_PREF, $("in-steam").checked ? "1" : "0"); paintInstDialog(); };
   $("in-run").onclick = () => runInstallDialog(true);
   $("un-run").onclick = () => runInstallDialog(false);
   $("in-refresh").onclick = () => loadInstall();

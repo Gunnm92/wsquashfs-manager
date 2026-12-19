@@ -78,7 +78,7 @@
 
     <h2>La fiche d'une image</h2>
     <ul data-f>
-      <li><b>En-tête</b> : illustration (son badge ouvre « Ajouter ou remplacer »), nom, état. La fermeture est le ✕.</li>
+      <li><b>En-tête</b> : illustration (son badge ouvre <b>Images du jeu…</b>, pour choisir affiche, bannière, fond, logo et icône, et <b>Icône intégrée à l'image…</b>), nom, état. La fermeture est le ✕.</li>
       <li><b>Boutons</b> : <b>Essai</b> (lance le jeu sur le client d'essai, l'observe, l'arrête : tient-il, fenêtre, erreurs, capture ; la flèche à côté règle la durée, 30 s, 60 s ou 2 min) ; <b>Vérifier</b> (intégrité de l'image) ; <b>…</b> (voir plus bas).</li>
       <li><b>Menu …</b> : Modifier l'autorun, <b>Renommer…</b>, Nouvelle version…, Ajouter ou remplacer l'illustration, Supprimer ou Restaurer l'ancienne version (si elle existe), Copier les sauvegardes (mode Connecté, avec un client d'essai), Réinitialiser les sauvegardes.</li>
       <li><b>Renommer…</b> (une image ou un dossier de jeu) : le nouveau nom est vérifié d'abord, avec l'aperçu des fichiers qui changent de nom. Les sauvegardes suivent le jeu, les clients où il est installé sont renommés aussi, un client hors ligne le sera à son retour, et un lanceur à mettre à jour garde l'ancien nom jusque-là.</li>
@@ -101,7 +101,8 @@
     <ul data-f>
       <li>Depuis la fiche (<b>Installé sur</b>) ou la barre de sélection, <b>Installer sur…</b> copie le fichier <code>.wsquashfs</code> dans le dossier des jeux du client choisi. Un envoi coupé reprend où il s'est arrêté.</li>
       <li><b>À jour ou non</b> : la fiche compare la version de chaque client (<code>GAME_VERSION</code>) à celle du manager ; dans la liste, un point orange marque le client qui n'a pas la même. Sans version, c'est la taille de l'image qui est comparée : « image différente » peut venir d'une simple illustration changée. Client hors ligne : dernier état connu, avec sa date. Pour mettre à jour : <b>Désinstaller de…</b>, puis <b>Installer sur…</b>.</li>
-      <li><b>Désinstaller de…</b> retire l'image du client : elle reste dans la bibliothèque du manager.</li>
+      <li><b>Désinstaller de…</b> retire l'image du client : elle reste dans la bibliothèque du manager. Son raccourci Steam part avec, sauf si <b>Retirer aussi de Steam</b> est décoché.</li>
+      <li><b>Ajouter à Steam…</b> (menu <b>⋯</b> de la fiche, manette de la barre de sélection, ou case à l'installation) crée le raccourci avec son affiche, sa bannière, son fond, son logo et son icône. Un jeu déjà ajouté, même par Steam ROM Manager, est reconnu et n'est pas modifié : <b>Mettre à jour les images</b> remplace les siennes. Si Steam est ouvert, l'ajout se fait à sa fermeture, ou tout de suite par <b>Redémarrer Steam</b> (ligne <i>Installé sur</i>). Client hors ligne ou lanceur à mettre à jour : fait plus tard, tout seul.</li>
       <li><b>Supprimer l'image…</b> (menu <b>⋯</b> de la fiche, ou la corbeille de la barre de sélection, mode Connecté) retire l'image de la bibliothèque <b>définitivement</b>, avec ses voisins (.old, .sb-old, surcharge .autorun, .keys). Le jeu est désinstallé des seuls clients où il est installé ; un client hors ligne le sera à son retour, ce n'est pas un échec. Les sauvegardes sont <b>archivées</b> aussitôt : elles reviennent si l'image revient. La fenêtre montre tout avant de valider ; un conflit de sauvegardes ou un client en avance garde l'image (synchroniser d'abord). Les dossiers de jeu (.pc) ont leur propre suppression.</li>
       <li>Un client sélectionné en haut de page montre les jeux de <b>tous les systèmes</b> de son dossier roms déclaré (<code>--setup roms</code>). Ceux qui ne sont pas dans la bibliothèque sont marqués <b>Absent du manager</b> ; les systèmes coupés dans Réglages › Bibliothèque restent cachés. L'installation et la désinstallation ne concernent que son dossier d'installation.</li>
       <li>Le client doit être associé et joignable (voir <a href="#g-pair">Associer un client</a>).</li>
@@ -183,7 +184,8 @@
     <details class="guide" id="g-art" data-f>
       <summary><svg class="ico"><use href="#i-image"/></svg><span>Mettre une illustration</span><svg class="ico chev"><use href="#i-chevd"/></svg></summary>
       <ol>
-        <li>Fiche du jeu → badge d'illustration (ou menu … → Ajouter l'illustration). Pour plusieurs images : les cocher, puis <b>Ajouter l'illustration</b> dans la barre de sélection.</li>
+        <li>Pour changer l'<b>affiche</b> des tuiles (et les images envoyées à Steam) : badge d'illustration → <b>Images du jeu…</b>. Rien n'est écrit dans l'image <code>.wsquashfs</code>. Les étapes suivantes concernent l'icône intégrée.</li>
+        <li>Fiche du jeu → badge d'illustration → <b>Icône intégrée à l'image…</b> (ou menu … → Ajouter l'illustration). Pour plusieurs images : les cocher, puis <b>Ajouter l'illustration</b> dans la barre de sélection.</li>
         <li>Choisir dans l'aperçu et la galerie SteamGridDB. Une clé API doit être enregistrée (Réglages → Illustrations).</li>
         <li><b>Ajouter</b> ne reconstruit pas les images : seules celles qui n'ont pas encore d'illustration sont touchées. Pour un <b>dossier de jeu</b>, l'illustration est écrite dans le dossier, sans reconstruction.</li>
         <li><b>Remplacer</b> change l'illustration en quelques secondes, sans ancienne version : menu <b>⋯</b>, <b>Annuler la dernière modification</b> pour revenir en arrière (7 jours). Si l'image ne s'y prête pas, elle est reconstruite et l'original gardé en <code>.old</code>.</li>
@@ -195,7 +197,7 @@
       <ol>
         <li>Mode Connecté, client associé et joignable (voir <a href="#g-pair">Associer un client</a>).</li>
         <li>Cocher l'image (ou ouvrir la fiche), puis <b>Installer sur…</b> ; cocher le ou les clients.</li>
-        <li>Le jeu est copié dans le dossier des jeux du client. Ajouter ensuite le jeu à Steam ou à son lanceur, à la main.</li>
+        <li>Le jeu est copié dans le dossier des jeux du client. Pour l'avoir aussi dans Steam, cocher <b>Ajouter aussi à Steam</b>.</li>
         <li>Pour retirer l'image d'un client : <b>Désinstaller de…</b>. Elle reste dans la bibliothèque du manager.</li>
       </ol>
     </details>

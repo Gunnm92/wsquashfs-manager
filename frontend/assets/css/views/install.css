@@ -10,7 +10,7 @@
 .in-targets { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 12px; }
 .in-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 10px 12px;
   border-radius: var(--radius-sm); background: var(--s3); font-size: 13.5px; }
-.in-row > input { margin-top: 5px; }
+.in-row > input { margin-top: 1px; }
 .in-row > .ico { margin-top: 4px; }
 .in-row.none { opacity: .6; }
 .in-row.short { box-shadow: inset 0 0 0 1.5px var(--err-a50); }
@@ -38,3 +38,15 @@
 .sync-list li.ok { color: var(--accent2-300); }
 .sync-list li.err { color: var(--err-200); }
 #dlg-uninstall > .toggle { margin: 4px 0 14px; }
+#dlg-install > .toggle { margin: 4px 0 10px; }
+#dlg-install > .field { margin: 0 0 12px; }
+
+/* Ajouter à Steam : affiche et nom de chaque jeu, puis les clients */
+.st-games { display: flex; flex-direction: column; gap: 10px; max-height: 42vh; overflow-y: auto; margin-top: 12px; }
+.st-game { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
+.st-cover { display: grid; place-items: center; width: 56px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 8px; background: var(--s3); font-weight: 800; color: #fff; }
+.st-cover img { width: 100%; height: 100%; object-fit: cover; }
+.st-name { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.st-name input { width: 100%; min-width: 0; }
+.in-row.none.has-act { opacity: 1; }
+#in-steam-title { font-family: inherit; font-size: 13.5px; }

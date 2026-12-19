@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 from .config import Settings
 from .models import ImageInfo, ImageState
-from .services import archive_watch, scan
+from .services import archive_watch, artset, scan
 from .services.tasks import TaskQueue
 
 log = logging.getLogger("wsquashfs-manager")
@@ -40,8 +40,11 @@ def refresh_library(settings: Settings, force: bool) -> list[ImageInfo]:
     return images
 
 
-def with_task_state(queue: TaskQueue, info: ImageInfo) -> ImageInfo:
-    """L'image affichée « modifiée » tant qu'une tâche est en attente ou en cours dessus."""
+def with_task_state(queue: TaskQueue, info: ImageInfo, arts: dict[str, str]) -> ImageInfo:
+    """L'image affichée « modifiée » tant qu'une tâche est en attente ou en cours dessus, avec la version
+    de son affiche choisie (`arts` : artset.versions)."""
+    if info.art != arts.get(info.id, ""):
+        info = info.model_copy(update={"art": arts.get(info.id, "")})
     if queue.active_for(info.id) and info.state != ImageState.IN_USE:
         info = info.model_copy(update={"state": ImageState.MODIFIED})
     return info
@@ -71,4 +74,4 @@ def require_image(info: ImageInfo, detail: str = DOSSIER_RECONSTRUCTION) -> Imag
 def fresh_image(settings: Settings, queue: TaskQueue, image_id: str) -> ImageInfo:
     """Image relue (après une reconstruction, un échange de .old…)."""
     refresh_library(settings, force=False)
-    return with_task_state(queue, find_image(settings, image_id))
+    return with_task_state(queue, find_image(settings, image_id), artset.versions(settings))

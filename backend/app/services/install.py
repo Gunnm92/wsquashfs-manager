@@ -366,7 +366,7 @@ def _load_seen(settings: Settings) -> dict[str, dict]:
 
 
 def _snapshot(entry: dict, before: dict | None) -> dict:
-    """État à garder d'un client lu : {at, system, reads_versions, games:{nom: {size, version}}}. Une version
+    """État à garder d'un client lu : {at, system, reads_versions, games:{nom: {size, version}}, steam:[noms]}. Une version
     que l'agent n'a pas encore relue (il vient de redémarrer) garde sa valeur si la taille est la même."""
     games: dict[str, dict] = {}
     old = (before or {}).get("games") or {}
@@ -380,7 +380,7 @@ def _snapshot(entry: dict, before: dict | None) -> dict:
             game["version"] = known["version"]
         games[name] = game
     return {"at": int(time.time()), "system": entry["system"], "reads_versions": entry["reads_versions"],
-            "games": games}
+            "games": games, "steam": sorted((entry["steam"] or {}).get("games") or {})}
 
 
 def _remember(settings: Settings, machines: list[dict]) -> None:
@@ -420,7 +420,11 @@ def status(settings: Settings, refresh: bool = False) -> dict:
     l'agent 15) ; `others` : jeux des autres systèmes du client, relus avec `refresh` ; `rate` : dernier débit mesuré vers elle
     (octets/s, 0 si aucun envoi encore) ; `versions` : {nom: GAME_VERSION} des jeux déjà lus par l'agent (« » : non
     renseignée), `reads_versions` : l'agent sait les lire (19). Un client injoignable est signalé seul, avec
-    `known`, son dernier état connu : {at, system, reads_versions, games:{nom: {size, version}}}."""
+    `known`, son dernier état connu : {at, system, reads_versions, games:{nom: {size, version}}, steam:[noms]}.
+    `steam` : Steam du client (services/steam.etat ; None : injoignable, ou lanceur à mettre à jour) ;
+    `steam_waiting` : {nom: add | art | remove}, demandes faites à son retour."""
+    from . import steam
+
     rows = machine_rows(settings)
     rates = measured_rates(settings)
 
@@ -428,9 +432,11 @@ def status(settings: Settings, refresh: bool = False) -> dict:
         entry = {"id": row["id"], "name": row["name"], "ok": False, "message": "", "dir": "",
                  "set": False, "free": 0, "games": [], "parts": [], "folders": [], "system": None,
                  "others": [], "sizes": {}, "hidden": [], "rate": rates.get(row["id"], 0),
-                 "versions": {}, "reads_versions": False, "known": None}
+                 "versions": {}, "reads_versions": False, "known": None, "steam": None,
+                 "steam_waiting": {f: e["op"] for f, e in steam.attentes(settings, row["id"]).items()}}
         try:
-            games = open_machine(settings, row["id"], timeout=15).games_list(timeout=15, refresh=refresh)
+            host = open_machine(settings, row["id"], timeout=15)
+            games = host.games_list(timeout=15, refresh=refresh)
         except ManagerError as exc:
             entry["message"] = str(exc)
             return entry
@@ -445,7 +451,7 @@ def status(settings: Settings, refresh: bool = False) -> dict:
             others=[{"system": str(o.get("system") or ""), "name": str(o.get("name"))}
                     for o in games.get("others") or []],
             sizes={str(g.get("name")): int(g.get("size") or 0) for g in games.get("games") or []},
-            versions=_versions(games), reads_versions=bool(games.get("versions")))
+            versions=_versions(games), reads_versions=bool(games.get("versions")), steam=steam.etat(host))
         entry["hidden"] = _hidden_systems(settings, {entry["system"], *(o["system"] for o in entry["others"])})
         return entry
 
@@ -465,8 +471,9 @@ def set_dir(settings: Settings, machine_id: str, directory: str) -> dict:
 
 def run_install(settings: Settings, task: Task, job: Job) -> str:
     """Gestionnaire de la tâche « install » (file de tâches).
-    params : {op: install, machines} avec l'image de la tâche (image_path) ;
-    {op: uninstall, name, machines}. Résultat dans params.result ; un échec partiel
+    params : {op: install, machines, steam?} avec l'image de la tâche (image_path) ;
+    {op: uninstall, name, machines, steam?}. `steam` : ajouter ensuite le jeu à Steam (nom affiché), ou
+    l'en retirer (vrai), sur les clients où l'opération a réussi. Résultat dans params.result ; un échec partiel
     fait échouer la tâche (le détail reste lisible)."""
     p = task.params
     op = p.get("op")
@@ -474,13 +481,24 @@ def run_install(settings: Settings, task: Task, job: Job) -> str:
     if op == "install":
         if not task.image_path:
             raise ManagerError("image absente de la tâche")
-        from . import image_delete
+        from . import image_delete, steam
         for machine_id in machines:        # réinstallé : une désinstallation reportée ne doit plus le retirer
             image_delete.drop_pending(settings, Path(task.image_path).stem, machine_id)
+            steam.oublier(settings, machine_id, Path(task.image_path).name, ("remove",))
         result = install(settings, Path(task.image_path), machines, job)
+        if p.get("steam") is not None:
+            from .. import library_index
+
+            done = [r["machine_id"] for r in result["results"] if r["ok"]]
+            info = library_index.find_image(settings, str(task.image))
+            result["results"] += steam.ajouter(settings, info, str(p["steam"]), done, job=job, souple=True)
         label = f"sur {len(machines)} client(s)"
     elif op == "uninstall":
+        from . import steam
+
         result = uninstall(settings, str(p.get("name") or ""), machines, job)
+        if p.get("steam"):
+            result["results"] += steam.retirer_desinstalles(settings, result["name"], result["results"], job)
         label = f"de {len(machines)} client(s)"
     else:
         raise ManagerError(f"opération d'installation inconnue : {op}")

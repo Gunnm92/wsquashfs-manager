@@ -19,6 +19,7 @@ from . import __version__, auth, background, deps, machines, task_submit
 from .body_limit import BodyLimit
 from .config import Settings
 from .routes import (
+    artset,
     assets,
     clients,
     folders,
@@ -29,6 +30,7 @@ from .routes import (
     library,
     mass,
     saves,
+    steam,
     tasks,
 )
 from .routes import config as config_routes
@@ -127,12 +129,14 @@ app.include_router(game_host.router)
 app.include_router(library.router)
 app.include_router(images.router)
 app.include_router(game_info.router)
+app.include_router(artset.router)
 app.include_router(mass.router)
 app.include_router(folders.router)
 app.include_router(tasks.router)
 app.include_router(saves.router)
 app.include_router(clients.router)
 app.include_router(install.router)
+app.include_router(steam.router)
 app.include_router(assets.router)
 app.include_router(config_routes.router)
 

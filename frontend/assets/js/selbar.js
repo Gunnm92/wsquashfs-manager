@@ -6,6 +6,7 @@ import { inst, isWsq, presentOn, removableFrom, selectedImages } from "./install
 import { coverFolders, deleteFolders, openPack, selectedFolders, toPack } from "./pack.js";
 import { openImageDelete } from "./image-delete.js";
 import { busy, saveGameOf } from "./saves.js";
+import { openSteam, steamTargets } from "./steam-dialog.js";
 import { syncGames, syncMoves } from "./saves-ops.js";
 
 // Jeux des sauvegardes des images sélectionnées (mode connecté, état lu)
@@ -43,6 +44,9 @@ export function paintSelectionActions() {
   const uninstall = !wsq.length ? "Aucune image .wsquashfs dans la sélection"
     : !wsq.some((i) => removableFrom(i).length) ? "Aucune image sélectionnée n'est dans le dossier d'installation d'un client joignable" : "";
   setUnavailable($("btn-inst-uninstall"), uninstall);
+  const games = images.filter((i) => isWsq(i) || i.kind === "folder");
+  setUnavailable($("btn-steam"), !games.length ? "Aucun jeu dans la sélection" : !inst.loaded ? "Lecture des clients…"
+    : steamTargets(games).length ? "" : "Aucun jeu sélectionné n'est installé sur un client");
   setUnavailable($("btn-image-delete"), wsq.length ? "" : "Aucune image .wsquashfs dans la sélection");
 }
 
@@ -51,5 +55,6 @@ export function init() {
   $("btn-pack").onclick = () => openPack(selectedFolders().filter(toPack));
   $("btn-folder-cover").onclick = () => coverFolders(selectedFolders());
   $("btn-folder-delete").onclick = () => deleteFolders(selectedFolders());
+  $("btn-steam").onclick = () => openSteam(selectedImages().filter((i) => isWsq(i) || i.kind === "folder"));
   $("btn-image-delete").onclick = () => openImageDelete(selectedImages().filter(isWsq));
 }

@@ -528,7 +528,7 @@ def run_rename(settings: Settings, task, job) -> str:
     suite), renommage sur les clients (injoignable, jeu en cours, lanceur ancien : à leur retour).
     Résultat dans params.result, avec le nouvel identifiant de l'image."""
     from .. import library_index
-    from . import gameinfo, install, scan
+    from . import artset, gameinfo, install, scan, sgdb, steam
 
     p = task.params
     new_name = str(p.get("new_name") or "")
@@ -579,8 +579,11 @@ def run_rename(settings: Settings, task, job) -> str:
     new_id = scan.folder_id(target, info.system) if folder else scan.image_id(target, info.system)
     try:
         gameinfo.renommer(settings, info.id, new_id)      # résumé saisi et jeu choisi (onglet « Le jeu »)
+        sgdb.renommer_alias(settings, info.id, new_id)    # nom de recherche des illustrations
+        artset.renommer(settings, info.id, new_id)        # images choisies
+        steam.renommer(settings, (info.path.name, info.id), (target.name, new_id))    # ajouts à Steam reportés
     except OSError:
-        log.exception("résumé de %s non repris sous son nouveau nom", name)
+        log.exception("résumé ou images de %s non repris sous son nouveau nom", name)
     p["result"] = {"id": new_id, "files": [{"from": src.name, "to": dst.name} for src, dst in pairs],
                    "moved": from_key != to_key, "results": rows}
     summary = f"{name} renommé en {new_name} ({len(pairs)} fichier(s))"

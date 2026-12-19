@@ -1,10 +1,12 @@
 // actions.js — Vérification, essai et sauvegardes de la fiche, info-bulle.
 
 import { openCover, openCoverLot } from "./art-choice.js";
+import { openArtset } from "./art-set.js";
 import { openImageDelete } from "./image-delete.js";
 import { openImageRename } from "./image-rename.js";
 import { openInstall } from "./install-dialog.js";
 import { isWsq, selectedIds } from "./install.js";
+import { openSteam } from "./steam-dialog.js";
 import { api } from "./api.js";
 import { $, KEEP_NOTE, el, helpLink, icon, setUnavailable, size, state, storage, toast, withBusy } from "./core.js";
 import { notice } from "./detail/autorun.js";
@@ -149,7 +151,10 @@ export function init() {
     }, { checked: s === trialPrefs.seconds })),
   ]);
   $("d-verify").onclick = () => withBusy($("d-verify"), () => verify([state.current.id]).catch((error) => alert(error.message)));
-  $("d-cover-menu").onclick = () => (isDossier() ? coverOf : openCover)(state.current);
+  $("d-cover-menu").onclick = () => openMenuNode($("d-cover-menu").parentElement, [
+    menuItem("Images du jeu…", "image", () => openArtset(state.current)),
+    menuItem(`Icône intégrée ${isDossier() ? "au dossier" : "à l'image"}…`, "file", () => (isDossier() ? coverOf : openCover)(state.current)),
+  ], $("d-cover-menu"));
   $("d-more").onclick = () => {
     const i = state.current;
     // Un dossier de jeu n'a ni nouvelle version, ni ancienne version (.old). L'illustration se change par le badge
@@ -173,6 +178,7 @@ export function init() {
     openMenuNode($("d-more").parentElement, [
       menuItem("Modifier l'autorun", "pen", () => { showTab("autorun"); if (state.tab === "autorun") setAutorunEdit(true); }),
       menuItem("Renommer…", "pen", () => openImageRename(i)),
+      ...(connected() ? [menuItem("Ajouter à Steam…", "gamepad", () => openSteam([i]))] : []),
       ...imageOnly,
       ...folderOnly,
       ...(connected() ? [setUnavailable(menuItem("Copier les sauvegardes", "save", () => copySaves()), trialReason() || (i.saves_present ? "" : NO_SAVES))] : []),

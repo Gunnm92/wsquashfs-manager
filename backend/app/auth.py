@@ -56,7 +56,7 @@ def same(a: str | bytes, b: str) -> bool:
 # Routes du mode connecté (sauvegardes, installation, essais, lanceur et réglages des clients) :
 # 409 en mode autonome. Les vignettes des sauvegardes restent servies.
 CONNECTED_PREFIXES = ("/api/saves/", "/api/install", "/api/uninstall", "/api/game_host/", "/api/launcher/",
-                      "/api/clients/",
+                      "/api/clients/", "/api/steam",
                       # page Configuration : réglages communs des machines et des plateformes
                       "/api/config/machines", "/api/config/folders", "/api/config/game_host")
 

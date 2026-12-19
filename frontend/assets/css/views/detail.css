@@ -303,6 +303,9 @@ aside.panel { padding: 20px; border-radius: 20px; box-shadow: inset 0 0 0 1px va
 #d-inst .inst-verdict.ok { color: var(--accent2-300); }
 #d-inst .inst-verdict.warn { color: var(--warn); }
 #d-inst .inst-verdict.muted, #d-inst .inst-seen { color: var(--faint); font-size: 12px; }
+#d-inst .inst-steam { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--faint); }
+#d-inst .inst-steam.ok { color: var(--accent2-300); }
+#d-inst .inst-steam.warn { color: var(--warn); }
 #d-inst .inst-down { font-size: 12px; color: var(--faint); }
 #d-inst .fact-acts { flex-basis: 100%; margin-top: 2px; }
 .saveband { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; padding: 10px 14px; border: 0; border-radius: 12px;

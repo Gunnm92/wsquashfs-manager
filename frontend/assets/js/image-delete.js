@@ -6,6 +6,7 @@ import { reportSkipped } from "./actions.js";
 import { api } from "./api.js";
 import { $, el, icon, size, state, toast } from "./core.js";
 import { closeDetail } from "./detail/detail.js";
+import { machineOf } from "./install.js";
 import { loadLibrary } from "./library.js";
 import { queued } from "./tasks.js";
 
@@ -18,6 +19,8 @@ function itemNode(item) {
   const total = item.files.reduce((n, f) => n + f.size, 0);
   const rows = [line("trash", `${item.files.length} fichier(s), ${size(total)}`, item.files.map((f) => f.name).join(", "))];
   if (item.installed.length) rows.push(line("monitor", "Désinstallé de", item.installed.map((m) => m.name).join(", ")));
+  const steam = item.installed.filter((m) => machineOf(m.id)?.steam?.games[`${item.name}.wsquashfs`]);
+  if (steam.length) rows.push(line("gamepad", "Retiré du Steam de", steam.map((m) => m.name).join(", ")));
   if (item.offline.length) rows.push(line("clock", "Hors ligne", `${item.offline.map((m) => m.name).join(", ")} : désinstallé à son retour s'il l'a`));
   rows.push(line("archive", "Sauvegardes", item.saves ? "archivées (restaurables si l'image revient)" : "aucune sur le manager"));
   return el("div", { className: "id-item" + (item.refusal ? " refused" : "") },

@@ -20,6 +20,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-035 — 2026-12-19
+**What:** Choix des cinq images d'un jeu (affiche, bannière, fond, logo, icône), SteamGridDB puis images officielles de Steam.
+**Decisions:** Rien n'est écrit dans l'image `.wsquashfs` ; les choix suivent le jeu quand il est renommé.
+**Outcome:** Image du manager à publier.
+
+---
+
 ## TASK-033 et TASK-034 — 2026-12-19
 **What:** Onglet « Le jeu » (résumé en français, informations) ; version installée sur chaque client comparée à celle du manager.
 **Decisions:** `gamelist.xml` ignoré quand il décrit un autre jeu ; Steam consulté à l'ouverture de l'onglet seulement ; version absente : comparaison par la taille.

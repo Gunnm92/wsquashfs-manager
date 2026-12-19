@@ -74,6 +74,7 @@ class ImageInfo(BaseModel):
     override: list[str] = Field(default_factory=list)   # clés de <jeu>.wsquashfs.autorun
     override_note: str | None = None   # plusieurs surcharges voisines possibles : aucune prise (règle des voisins)
     state: ImageState = ImageState.OK
+    art: str = ""                  # change avec l'affiche choisie (services/artset.py), "" : automatique
 
 
 class ScanCacheEntry(BaseModel):

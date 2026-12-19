@@ -71,7 +71,7 @@ def lanes_of(task: Task, settings: Settings) -> frozenset[str]:
     params = task.params or {}
     if task.kind == "saves":
         lanes |= _saves_lanes(params)
-    elif task.kind == "install":
+    elif task.kind in ("install", "steam"):
         lanes |= _machines(params.get("machines"))
     elif task.kind in ("delete", "rename"):   # désinstallation ou renommage : tous les clients, et le disque
         lanes |= {ALL_CLIENTS, DISK}

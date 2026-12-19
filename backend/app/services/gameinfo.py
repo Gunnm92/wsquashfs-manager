@@ -40,6 +40,9 @@ from .sgdb import nettoyer_titre
 
 API_URL = "https://store.steampowered.com"
 PAGE_URL = "https://store.steampowered.com/app/{}/"
+ASSETS_API = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1"
+ASSETS_URL = "https://shared.fastly.steamstatic.com/store_item_assets/"
+ICON_URL = "https://shared.fastly.steamstatic.com/community_assets/images/apps/{}/{}.jpg"
 TIMEOUT = 15                      # s
 APP_TTL = 30 * 86400              # s : fiche d'un jeu redemandée après ce délai
 MISS_TTL = 7 * 86400              # s : jeu introuvable, redemandé après ce délai
@@ -360,6 +363,58 @@ def _app(settings: Settings, app_id: int) -> dict | None:
     return app
 
 
+_IMAGES = {"cover": ("library_capsule_2x", "library_capsule"), "banner": ("header",),
+           "hero": ("library_hero_2x", "library_hero")}
+
+
+def _images(settings: Settings, app_id: int) -> dict[str, str]:
+    """Adresses des images officielles d'un jeu, par type (services/artset.py) ; cache."""
+    path = _dossier(settings) / f"assets-{int(app_id)}.json"
+    cache = _lire(path)
+    brutes = cache.get("images")
+    connues: dict[str, str] = brutes if isinstance(brutes, dict) else {}
+    if _frais(cache, APP_TTL if connues else MISS_TTL) or not settings.game_info_online:
+        return connues
+    demande = {"ids": [{"appid": int(app_id)}], "context": {"country_code": "FR", "language": "french"},
+               "data_request": {"include_assets": True}}
+    try:
+        brut = _get(ASSETS_API, {"input_json": json.dumps(demande)})
+    except SteamError:
+        if connues:
+            return connues
+        raise
+    items = (brut.get("response") or {}).get("store_items") if isinstance(brut, dict) else None
+    assets = items[0].get("assets") if items and isinstance(items[0], dict) else None
+    assets = assets if isinstance(assets, dict) else {}
+    modele = str(assets.get("asset_url_format") or "")
+    out = {}
+    for kind, noms in _IMAGES.items():
+        nom = next((assets[n] for n in noms if isinstance(assets.get(n), str) and assets[n]), None)
+        if nom and "${FILENAME}" in modele:
+            out[kind] = ASSETS_URL + modele.replace("${FILENAME}", nom)
+    if out.get("cover", "").split("?")[0].endswith(f"/{int(app_id)}/library_600x900_2x.jpg"):
+        out["logo"] = ASSETS_URL + modele.replace("${FILENAME}", "logo.png")        # anciens jeux : adresse fixe
+    icone = assets.get("community_icon")
+    if isinstance(icone, str) and re.fullmatch(r"[0-9a-f]{40}", icone):
+        out["icon"] = ICON_URL.format(int(app_id), icone)
+    _garder(path, {"date": time.time(), "images": out})
+    return out
+
+
+def images_officielles(settings: Settings, info: ImageInfo) -> dict[str, str]:
+    """Images de Steam du jeu reconnu pour cette image (même reconnaissance que l'onglet « Le jeu »),
+    {} si aucun. Lève SteamError."""
+    if not settings.game_info_online:
+        return {}
+    jeu = fiche(settings, info)
+    if jeu["steam"] is None:
+        if jeu["steam_error"]:
+            raise SteamError(jeu["steam_error"])
+        return {}
+    with _net_lock:
+        return _images(settings, jeu["steam"]["app_id"])
+
+
 def _recherche(texte: str) -> list[dict]:
     """Jeux du magasin pour un nom : [{app_id, name}]."""
     brut = _get("/api/storesearch/", {"term": texte})
@@ -415,9 +470,9 @@ def oublier_absences(settings: Settings) -> None:
     global _down_until
     _down_until = 0.0
     base = _dossier(settings)
-    for path in [*base.glob("find-*.json"), *base.glob("app-*.json")]:
+    for path in [*base.glob("find-*.json"), *base.glob("app-*.json"), *base.glob("assets-*.json")]:
         cache = _lire(path)
-        if not cache.get("app_id") and not cache.get("app"):
+        if not any(cache.get(k) for k in ("app_id", "app", "images")):
             path.unlink(missing_ok=True)
 
 

@@ -345,6 +345,26 @@ ajouter à la main sur la machine.
 | POST | `/api/uninstall` | `{names:["Jeu.wsquashfs"…], machines:[…]}` → `{tasks:[id…]}` ; 422 : nom invalide ou en double |
 | POST | `/api/install/machines/{id}/dir` | `{dir: str \| ""}` → `{dir, set}` ; 400 relayé de l'agent ; 502 machine injoignable ; 404 machine inconnue |
 
+### 2.9 Ajouter un jeu au Steam d'un client
+
+- **Agent** (contrat v20) : `GET /v1/steam`, `POST` et `DELETE /v1/steam/shortcut`,
+  `PUT /v1/steam/art`, `POST /v1/steam/restart` (schémas : `backend/contract/agent-api.yaml`).
+  Le manager n'envoie qu'un nom de jeu du dossier d'installation, un titre et des images.
+- **États** (`GET /api/install/status`, par client) : `steam` = `{present, running, playing,
+  restarting, relaunch, managed_by, error, games:{nom:{title, pending, art}}}`, `null` si le
+  lanceur est antérieur à l'agent 20 ; `steam_waiting` = demandes gardées par le manager.
+- **Tâches** : `kind: "steam"`, une par demande. Client hors ligne ou lanceur ancien : demande
+  gardée dans `steam_pending.json`, refaite à son retour ; jamais un échec.
+- **Jeu déjà dans Steam** : `add` ne le modifie pas. Seul `op: "art"` remplace ses images.
+- **Suivi** : renommage, désinstallation et suppression d'une image s'appliquent au raccourci.
+- **Routes** :
+
+| Méthode | Chemin | Corps / réponse |
+|---|---|---|
+| POST | `/api/steam` | `{op: "add" \| "art" \| "remove", games:[{id, title}], machines:[…]}` → tâche |
+| POST | `/api/steam/machines/{id}/restart` | → `{closed, relaunch}` ; 409 pendant un jeu |
+| POST | `/api/install` | en plus : `steam` (ajouter aussi à Steam), `steam_title` (un seul jeu) |
+
 ## 3. Opérations sur une image
 
 ### 3.1 Principe commun : reconstruire sans extraire

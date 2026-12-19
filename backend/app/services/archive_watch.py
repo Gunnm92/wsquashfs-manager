@@ -198,7 +198,7 @@ def client_seen(settings: Settings, machine_id: str) -> None:
 
 
 def _catch_up(settings: Settings, machine_id: str, overdue: list[str]) -> None:
-    from . import image_delete, image_rename, saves_sync
+    from . import image_delete, image_rename, saves_sync, steam
 
     try:
         image_rename.catch_up(settings, machine_id)    # images renommées : rejouer avant tout
@@ -208,6 +208,10 @@ def _catch_up(settings: Settings, machine_id: str, overdue: list[str]) -> None:
         image_delete.catch_up(settings, machine_id)    # images supprimées : désinstaller d'abord
     except Exception:
         log.exception("désinstallations en attente : rattrapage impossible sur le client %s", machine_id)
+    try:
+        steam.catch_up(settings, machine_id)           # ajouts à Steam : sur les noms et les jeux à jour
+    except Exception:
+        log.exception("Steam : rattrapage impossible sur le client %s", machine_id)
 
     for entry in saves_archive.archived_games(settings):
         if machine_id not in entry["pending"]:

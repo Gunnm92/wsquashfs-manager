@@ -170,6 +170,7 @@
       <span class="sep"></span>
       <button class="iconbtn bare lg" id="btn-inst-install" data-connected title="Installer sur…" aria-label="Copier les images sélectionnées (.wsquashfs) dans le dossier des jeux des clients associés"><span data-aico="install"></span></button>
       <button class="iconbtn bare lg" id="btn-inst-uninstall" data-connected title="Désinstaller de…" aria-label="Retirer les images sélectionnées (.wsquashfs) des clients associés ; elles restent dans la bibliothèque"><span data-aico="eject"></span></button>
+      <button class="iconbtn bare lg" id="btn-steam" data-connected title="Ajouter à Steam…" aria-label="Ajouter les jeux sélectionnés au Steam des clients où ils sont installés, avec leurs images"><svg class="ico"><use href="#i-gamepad"/></svg></button>
       <button class="iconbtn bare lg" id="btn-image-delete" data-connected title="Supprimer les images…" aria-label="Supprimer les images sélectionnées (.wsquashfs) : fichiers effacés, jeu désinstallé des clients, sauvegardes archivées"><svg class="ico"><use href="#i-trash"/></svg></button>
       <span class="sep" data-folder-actions hidden></span>
       <button class="btn soft" id="btn-pack" data-folder-actions hidden title="Analyse chaque dossier sélectionné et propose un autorun justifié, puis le compresse en image .wsquashfs"><svg class="ico sm"><use href="#i-package"/></svg>Compresser…</button>
@@ -183,7 +184,7 @@
     <header class="detail-head">
       <div class="dd cover-wrap">
         <div class="cover" id="d-cover" role="img" aria-label="Illustration de l'image"></div>
-        <button class="cover-badge" id="d-cover-menu" type="button" title="Illustration" aria-label="Illustration : ajouter ou remplacer"><svg class="ico xs"><use href="#i-image"/></svg></button>
+        <button class="cover-badge" id="d-cover-menu" type="button" title="Changer les images" aria-label="Changer les images du jeu" aria-haspopup="menu" aria-expanded="false"><svg class="ico xs"><use href="#i-image"/></svg></button>
       </div>
       <div class="t">
         <h2 id="d-title"></h2>
@@ -721,7 +722,9 @@
   <p class="dlg-intro" id="in-images"></p>
   <div id="in-status"></div>
   <div class="in-targets" id="in-targets"></div>
-  <p class="dlg-intro sd-note">Le jeu est copié dans ce dossier ; ajoute-le ensuite toi-même à Steam ou à ton lanceur. Un envoi coupé reprend où il s'est arrêté.</p>
+  <label class="toggle" title="Raccourci et images ajoutés au Steam du client une fois le jeu copié ; Steam ouvert : à sa fermeture"><input type="checkbox" class="switch" id="in-steam"><span>Ajouter aussi à Steam, avec ses images</span></label>
+  <label class="field" id="in-steam-name" hidden>Nom dans Steam<input id="in-steam-title" maxlength="200" autocomplete="off"></label>
+  <p class="dlg-intro sd-note">Le jeu est copié dans ce dossier. Un envoi coupé reprend où il s'est arrêté.</p>
   <div class="dlg-foot">
     <button class="btn bare sm" id="in-refresh" title="Relit l'état des clients"><svg class="ico sm"><use href="#i-refresh"/></svg>Actualiser</button>
     <span class="spacer"></span>
@@ -735,6 +738,7 @@
   <div id="un-status"></div>
   <div class="in-targets" id="un-targets"></div>
   <p class="dlg-intro sd-note">L'image est supprimée du client (pas d'archive : elle reste dans la bibliothèque). Le jeu ne doit pas être lancé.</p>
+  <label class="toggle" id="un-steam-row" title="Raccourci et images retirés du Steam de ces clients ; Steam ouvert : à sa fermeture" hidden><input type="checkbox" class="switch" id="un-steam" checked><span>Retirer aussi de Steam</span></label>
   <label class="toggle" title="Archivées sur le client puis effacées ; la copie du manager et celles des autres clients restent"><input type="checkbox" class="switch" id="un-saves"><span>Supprimer aussi les sauvegardes de ce jeu sur ces clients</span></label>
   <div class="dlg-foot">
     <button class="btn bare sm" id="un-refresh" title="Relit l'état des clients"><svg class="ico sm"><use href="#i-refresh"/></svg>Actualiser</button>

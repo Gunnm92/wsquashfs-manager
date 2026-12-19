@@ -50,7 +50,7 @@ function fillFrame(frame, url) {
     (error) => frame.replaceChildren(el("span", { className: "art-none", textContent: "illustration indisponible", title: error.message })));
 }
 
-function lazyFrame(url, className = "frame") {
+export function lazyFrame(url, className = "frame") {
   const frame = el("span", { className });
   frameUrls.set(frame, url);
   lazy.observe(frame);
@@ -59,19 +59,19 @@ function lazyFrame(url, className = "frame") {
 
 const attrs = (node, values) => { for (const [k, v] of Object.entries(values)) node.setAttribute(k, v); return node; };
 
-const SOURCE_LABEL = { es: "Jaquette EmulationStation", icon: "Icône de l'exécutable" };
+const SOURCE_LABEL = { es: "Jaquette EmulationStation", icon: "Icône de l'exécutable", steam: "Steam · officielle", chosen: "Choix actuel" };
 const caption = (c) => c.source === "sgdb" ? `SteamGridDB · ${c.author || "auteur inconnu"} · ${c.score ?? "—"}` : (SOURCE_LABEL[c.source] || c.label);
 const candidateOf = (data, key) => data.candidates.find((c) => c.key === key) || null;
 
 // Dialogue sans présentation fixe : ouvert, retiré à la fermeture
-function newDialog(className, onClose = () => {}) {
+export function newDialog(className, onClose = () => {}) {
   const dlg = el("dialog", { className });
   dlg.addEventListener("close", () => { onClose(); dlg.remove(); });
   document.body.append(dlg);
   return dlg;
 }
 
-const dialogHead = (title, dlg) => {
+export const dialogHead = (title, dlg) => {
   const close = el("button", { type: "button", className: "iconbtn", title: "Fermer", "aria-label": "Fermer" }, icon("x"));
   close.onclick = () => dlg.close();
   return el("div", { className: "dlg-head" }, el("h2", { textContent: title }), el("span", { className: "spacer" }), close);
@@ -90,7 +90,7 @@ function openZoom(loadUrl, title) {
 }
 
 // Galerie des propositions : clic = sélectionner, double-clic ou loupe = en grand
-function gallery(data, selected, onSelect) {
+export function gallery(data, selected, onSelect) {
   const node = el("div", { className: "art-gal", role: "listbox", "aria-label": "Propositions d'illustration" });
   const tiles = new Map();
   const paint = (key) => {
@@ -108,7 +108,7 @@ function gallery(data, selected, onSelect) {
     const tags = [c.key === data.preferred ? "automatique" : null, c.same_as_current ? "déjà intégrée" : null].filter(Boolean);
     const tile = attrs(el("div", { className: `art-cand${c.same_as_current ? " same" : ""}` },
       lazyFrame(c.thumb), check, zoomBtn,
-      el("span", { className: "art-cap", textContent: caption(c), title: `${caption(c)} · ${c.width}×${c.height}` }),
+      el("span", { className: "art-cap", textContent: caption(c), title: c.width ? `${caption(c)} · ${c.width}×${c.height}` : caption(c) }),
       tags.length ? el("span", { className: "art-tag", textContent: tags.join(" · ") }) : null),
     { role: "option", tabindex: "0", "aria-selected": "false" });
     tile.onclick = () => onSelect(c.key);
@@ -119,6 +119,41 @@ function gallery(data, selected, onSelect) {
   }
   paint(selected);
   return { node, paint };
+}
+
+// Chercher sous un autre nom : jeu trouvé, choix parmi les jeux, retour au nom de l'image.
+// load({ q }) ou load({ q, game_id }) relance la recherche ; le nom est mémorisé par le serveur.
+export function nameSearch(box, d, load, { searched = false, dossier = false } = {}) {
+  box.hidden = !d.sgdb_configured;
+  if (!d.sgdb_configured) return;
+  const g = d.game, games = d.games || [];
+  const input = el("input", { type: "text", maxLength: 200, placeholder: "Nom du jeu", autocomplete: "off" });
+  const search = el("button", { type: "button", className: "btn secondary", disabled: true }, icon("search", "sm"), "Rechercher");
+  const doSearch = () => { const q = input.value.trim(); if (q) load({ q }, true); };
+  input.oninput = () => { search.disabled = !input.value.trim(); };
+  input.onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); doSearch(); } };
+  search.onclick = doSearch;
+  const found = g
+    ? el("div", { className: "art-game-line" }, "Jeu SteamGridDB : ", el("strong", { textContent: g.name || `n° ${g.id}` }))
+    : el("div", { className: "art-game-line art-game-none", textContent: d.query ? `Aucun jeu trouvé sous « ${d.query} ».` : "Aucun jeu trouvé." });
+  const origine = d.alias && d.alias.query === d.query ? "nom choisi"
+    : d.query === d.default_query ? (dossier ? "nom du dossier" : "nom de l'image") : "recherche";
+  const rows = [found, el("div", { className: "muted art-sous", textContent: `Recherche sous « ${d.query} »${origine === "recherche" ? "" : ` (${origine})`}` })];
+  if (games.length > 1) {
+    const select = el("select", {}, ...games.map((j) => new Option(`${j.name || "(sans nom)"} · n° ${j.id}`, String(j.id))));
+    select.setAttribute("aria-label", "Jeu trouvé");
+    select.value = String(g ? g.id : games[0].id);
+    select.onchange = () => load({ q: d.query, game_id: select.value });
+    rows.push(el("label", { className: "art-game-pick" }, el("span", { textContent: "Jeu trouvé" }), select));
+  }
+  // « Revenir au nom de l'image » : efface le nom mémorisé pour ce jeu
+  const back = d.alias ? el("button", { type: "button", className: "linklike art-back", textContent: `Revenir au nom ${dossier ? "du dossier" : "de l'image"}` }) : null;
+  if (back) back.onclick = () => load({ q: "" });
+  box.replaceChildren(
+    el("div", { className: "art-name-head" }, icon("search", "sm"), el("strong", { textContent: "Chercher sous un autre nom" })),
+    ...rows,
+    el("div", { className: "art-name-row" }, el("label", { className: "art-name-label" }, input), search, back));
+  if (searched && !g) input.focus();
 }
 
 // Adresses de l'aperçu : une image de la bibliothèque, ou un dossier à empaqueter
@@ -171,40 +206,6 @@ export function openCover(item, { choose = false, data = null, selected = undefi
       });
     };
 
-    // Chercher sous un autre nom : jeu trouvé, choix parmi les jeux, retour au nom de l'image
-    const renderName = (d, searched) => {
-      nameBox.hidden = !d.sgdb_configured;
-      if (!d.sgdb_configured) return;
-      const g = d.game, games = d.games || [];
-      const input = el("input", { type: "text", maxLength: 200, placeholder: "Nom du jeu", autocomplete: "off" });
-      const search = el("button", { type: "button", className: "btn secondary", disabled: true }, icon("search", "sm"), "Rechercher");
-      const doSearch = () => { const q = input.value.trim(); if (q) load({ q }, true); };
-      input.oninput = () => { search.disabled = !input.value.trim(); };
-      input.onkeydown = (event) => { if (event.key === "Enter") { event.preventDefault(); doSearch(); } };
-      search.onclick = doSearch;
-      const found = g
-        ? el("div", { className: "art-game-line" }, "Jeu SteamGridDB : ", el("strong", { textContent: g.name || `n° ${g.id}` }))
-        : el("div", { className: "art-game-line art-game-none", textContent: d.query ? `Aucun jeu trouvé sous « ${d.query} ».` : "Aucun jeu trouvé." });
-      const origine = d.alias && d.alias.query === d.query ? "nom choisi"
-        : d.query === d.default_query ? (dossier ? "nom du dossier" : "nom de l'image") : "recherche";
-      const rows = [found, el("div", { className: "muted art-sous", textContent: `Recherche sous « ${d.query} »${origine === "recherche" ? "" : ` (${origine})`}` })];
-      if (games.length > 1) {
-        const select = el("select", {}, ...games.map((j) => new Option(`${j.name || "(sans nom)"} · n° ${j.id}`, String(j.id))));
-        select.setAttribute("aria-label", "Jeu trouvé");
-        select.value = String(g ? g.id : games[0].id);
-        select.onchange = () => load({ q: d.query, game_id: select.value });
-        rows.push(el("label", { className: "art-game-pick" }, el("span", { textContent: "Jeu trouvé" }), select));
-      }
-      // « Revenir au nom de l'image » : efface le nom mémorisé pour ce jeu
-      const back = d.alias ? el("button", { type: "button", className: "linklike art-back", textContent: `Revenir au nom ${dossier ? "du dossier" : "de l'image"}` }) : null;
-      if (back) back.onclick = () => load({ q: "" });
-      nameBox.replaceChildren(
-        el("div", { className: "art-name-head" }, icon("search", "sm"), el("strong", { textContent: "Chercher sous un autre nom" })),
-        ...rows,
-        el("div", { className: "art-name-row" }, el("label", { className: "art-name-label" }, input), search, back));
-      if (searched && !g) input.focus();
-    };
-
     const show = (d, searched = false) => {
       latest = d;
       const present = d.current.present;
@@ -219,7 +220,7 @@ export function openCover(item, { choose = false, data = null, selected = undefi
         msg.lastChild.append(link);
       }
       if (d.sgdb_error) msg.append(notice("err", `SteamGridDB : ${d.sgdb_error}`, "alert"));
-      renderName(d, searched);
+      nameSearch(nameBox, d, load, { searched, dossier });
       apply.textContent = choose ? "Choisir" : present ? "Remplacer" : "Ajouter";
       hint.textContent = choose ? "" : dossier ? TEXTE_DOSSIER : present ? `Remplacer modifie l'image. ${KEEP_NOTE}`
         : "Ajout instantané, sans reconstruction.";

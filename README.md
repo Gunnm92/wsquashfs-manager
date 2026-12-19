@@ -337,8 +337,8 @@ gêne pas le jeu (une ligne d'information sur le client).
 
 Une image `.wsquashfs` de la bibliothèque s'envoie sur les clients associés
 (les mêmes que l'onglet Sauvegardes), via leur agent (`/v1/games/*`, agent v6),
-et s'en désinstalle. Rien n'est créé sur le client au-delà de l'image : le
-raccourci de lancement reste à ajouter à la main.
+et s'en désinstalle. Le jeu peut être ajouté au Steam du client en même temps
+(voir « Ajouter un jeu au Steam d'un client »).
 
 - **À jour ou non** : la fiche montre, pour chaque client, la version installée
   (`GAME_VERSION`, agent 19) et dit si elle est celle du manager ; dans la liste, un point
@@ -370,6 +370,29 @@ raccourci de lancement reste à ajouter à la main.
 - **Agent trop ancien** (404/405 sans détail) : `wsquashfs-launcher --update`
   sur le client, puis relancer son agent.
 
+## Ajouter un jeu au Steam d'un client
+
+Remplace Steam ROM Manager pour les jeux du lanceur (agent 20). **Ajouter à Steam…** (menu
+« … » de la fiche, ou sélection) montre l'affiche et le nom de chaque jeu, modifiable, et les
+clients où il est installé. **Installer sur…** a la case « Ajouter aussi à Steam » (choix
+retenu) ; **Désinstaller de…** retire aussi le raccourci, sauf case décochée.
+
+- **Images** : affiche, bannière, fond, logo et icône du manager (voir « Les cinq images
+  d'un jeu »). Une image introuvable n'empêche pas l'ajout.
+- **Déjà dans Steam** (Steam ROM Manager compris) : le jeu est reconnu à son raccourci
+  (lanceur + fichier), jamais ajouté deux fois ni modifié. **Mettre à jour les images** les
+  remplace pour ce jeu ; son nom, son numéro et ses réglages Steam restent.
+- **Steam ouvert** : il réécrirait son fichier en se fermant. La demande est gardée sur le
+  client et faite à sa fermeture, ou tout de suite par **Redémarrer Steam** (ligne « Installé
+  sur »), refusé pendant un jeu. Steam ouvert par une interface qui le gère : fermé, à rouvrir
+  là-bas ; la confirmation le dit.
+- **Client hors ligne ou lanceur trop ancien** : demande gardée au manager
+  (`<dossier d'état>/steam_pending.json`), faite à son retour. Jamais un échec.
+- **Le raccourci suit le jeu** : renommé avec lui (même numéro), retiré quand l'image est
+  supprimée de la bibliothèque.
+- **Sécurité** : le manager n'envoie qu'un nom de jeu, un titre et des images, jamais un chemin
+  ni une commande. L'ancien fichier de Steam est gardé en `shortcuts.vdf.wsquashfs.bak`.
+
 ## Supprimer une image
 
 `POST /api/image/delete/preview {ids}` montre, par image, ce qui partirait :
@@ -379,7 +402,7 @@ le jeu est installé, clients hors ligne, sauvegardes, ou la raison du refus
 tâche `delete` par image acceptée : fichiers supprimés définitivement (un échec
 arrête tout), bibliothèque relue, jeu désinstallé des seuls clients concernés
 (un client hors ligne : à son retour, `uninstall_pending.json`), puis sauvegardes
-archivées. Mode Connecté seulement ; les dossiers `.pc` ont leur propre suppression.
+archivées. Le raccourci Steam du jeu est retiré aussi. Mode Connecté seulement ; les dossiers `.pc` ont leur propre suppression.
 
 ## Renommer une image
 
@@ -528,7 +551,7 @@ l'exécutable de `CMD=`, sinon jaquette d'EmulationStation (`gamelist.xml`). Le 
 
 Deux illustrations à l'écran : la **vue liste** montre l'icône intégrée
 (`GET /api/image/art?kind=icon`, défaut) ; les **tuiles de la bibliothèque**
-montrent l'**affiche** (`kind=cover`) : affiche SteamGridDB 600×900 en cache dans
+montrent l'**affiche** (`kind=cover`) : affiche choisie à la main, sinon affiche SteamGridDB 600×900 en cache dans
 l'appdata (téléchargée au premier affichage), sinon jaquette d'EmulationStation,
 sinon l'icône intégrée. La vue Dossiers lit `<dossier>/.wsquashfs/cover`
 (`GET /api/folders/art`). Sans illustration, les initiales.
@@ -573,9 +596,24 @@ steamgriddb.com, à coller dans **Réglages**. Sans clé, rien n'est demandé au
   ludothèque revalide les absences.
 - **Ordre des sources** (sélection automatique) : icône intégrée : icône ronde
   SteamGridDB → icône de l'exécutable de `CMD=` → jaquette d'EmulationStation ;
-  affiche des tuiles : affiche SteamGridDB → jaquette d'EmulationStation → icône
+  affiche des tuiles : affiche choisie → affiche SteamGridDB → jaquette d'EmulationStation → icône
   intégrée. Pour un remplacement, l'aperçu propose les **icônes** SteamGridDB (puis
   l'icône de l'exécutable et la jaquette ES) : c'est l'utilisateur qui choisit.
+
+### Les cinq images d'un jeu
+
+Badge de la jaquette → **Images du jeu…** : affiche, bannière, fond, logo et icône, au choix
+parmi les images de SteamGridDB puis les images officielles de Steam (sans clé). L'affiche
+choisie remplace celle des tuiles ; les cinq servent à « Ajouter à Steam ». Rien n'est écrit
+dans l'image `.wsquashfs` : aucune reconstruction. « Icône intégrée à l'image… » garde
+l'ancienne fenêtre.
+
+- **Choix automatique** (sans choix) : auteur préféré, sinon la mieux notée, sinon l'image
+  officielle de Steam.
+- **Chercher sous un autre nom** : le nom et le jeu retenus sont ceux de l'illustration,
+  mémorisés pour ce jeu.
+- **Stockage** : `<dossier d'état>/art/choices.json`, images dans `art/set` ; ils suivent le
+  jeu quand il est renommé.
 
 ### Le jeu : résumé et informations
 
@@ -656,6 +694,7 @@ Les images sont désignées par leur identifiant `<système>/<nom>` en paramètr
 | POST | `/api/mass/verify` · `/api/mass/cover` · `/api/mass/old/validate` · `/api/mass/saves/reset` | masse : intégrité, illustration (`choices` pour le remplacement, voir Illustration), `.old`, sauvegardes |
 | GET | `/api/image/art/candidates?id=&q=&game_id=` · `/api/image/art/candidate?id=&key=&size=` | aperçu du remplacement de l'illustration : candidats et leurs images ; `q` cherche sous un autre nom, `game_id` choisit le jeu |
 | DELETE | `/api/image/art/alias?id=` | revenir au nom de l'image pour la recherche SteamGridDB |
+| GET/PUT | `/api/image/artset?id=&kind=&q=&game_id=` · GET `/api/image/artset/candidate?id=&kind=&key=&size=` | les cinq images d'un jeu : candidats et choix en cours ; choisir (`{choices: {type: clé ou null}}`, null : automatique) |
 | GET | `/api/image/info?id=` | onglet « Le jeu » : résumé, identité, joueurs, langues, configuration requise |
 | PUT | `/api/image/info/summary?id=` | résumé écrit à la main (`text` vide : retour au résumé trouvé) |
 | GET | `/api/image/info/games?id=&q=` | jeux de Steam pour ce nom, à choisir |
@@ -669,6 +708,7 @@ Les images sont désignées par leur identifiant `<système>/<nom>` en paramètr
 | PUT | `/api/config/sgdb` · POST `/api/config/sgdb/test` | clé et réglages SteamGridDB (la clé n'est jamais renvoyée) ; essai de la clé |
 | PUT | `/api/config/game_info` | `{online}` : compléter l'onglet « Le jeu » avec Steam |
 | GET/POST | `/api/install/status` · `/api/install` · `/api/uninstall` · `/api/install/machines/{id}/dir` | installer ou désinstaller un jeu sur les clients (voir ci-dessus) |
+| POST | `/api/steam` · `/api/steam/machines/{id}/restart` | ajouter à Steam, mettre à jour les images ou retirer (`{op: add, art ou remove, games: [{id, title}], machines}`) ; redémarrer Steam sur un client |
 
 ## Structure
 
@@ -693,6 +733,8 @@ backend/app/
 │   ├── saves.py         # sauvegardes entre clients
 │   ├── clients.py       # clients associés, dossiers synchronisés
 │   ├── install.py       # installation et désinstallation sur les clients
+│   ├── steam.py         # jeux ajoutés au Steam des clients
+│   ├── artset.py        # les cinq images d'un jeu
 │   ├── settings.py      # réglages (/api/config*)
 │   ├── game_host.py     # client d'essai : maintenance, voyant, --doctor
 │   └── assets.py        # /, /login, /assets/*, /custom.css, /healthz
