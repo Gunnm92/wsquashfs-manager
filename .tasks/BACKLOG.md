@@ -20,11 +20,13 @@ Ne rien pousser vers SteamBox pour ce jeu avant d'avoir conclu. Si rien n'est r�
 ---
 ## TASK-039: Historique des sauvegardes : garder la dernière version de chaque machine
 **Priority:** P1 | **Tags:** sync, sauvegardes
-**Updated:** 2026-12-20 21:56
+**Updated:** 2026-12-20 22:09
 
 **Constat (20/12/2026) :** dans `/backup/professorlaytonandthenewworldofsteam/`, les envois de SteamBox du 11/12 (19:00 et 19:41) ont disparu. Il n'y reste que les versions du 20/12, quasi vides : 4 essais du Deck en quelques minutes ont fait sortir de l'historique la seule version qui contenait la partie.
 
 **Cause :** `KEEP_ARCHIVES = 3` (`backend/app/services/saves_store.py:28`), appliqué par `prune` (l. 165-168) après chaque `store_archived`, sans regard pour la machine d'origine ni pour le contenu.
+
+**Principe (décision de l'utilisateur, 20/12) :** ce n'est pas au client de gérer les sauvegardes, c'est le rôle du manager. L'agent ne garde pas de copie avant une poussée (il ne met de côté que les changements jamais envoyés) : l'historique du manager doit donc toujours contenir ce qu'une poussée remplace (tâche du lanceur fermée pour cette raison).
 
 **Attendu :**
 - la rotation garde toujours la dernière version envoyée par **chaque** machine, en plus des 3 plus récentes ;
