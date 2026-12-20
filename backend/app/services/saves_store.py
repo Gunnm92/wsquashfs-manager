@@ -24,6 +24,7 @@ from ..config import Settings
 from .durable import fsync_dir, publish_new, swap_keep_old, write_atomic
 from .errors import ManagerError
 from .saves import DIR_PREFIX, SWITCH_PREFIX, check_game, clean_dir, valid_game
+from .saves_measure import RULE, Measure, measure_archive
 
 KEEP_ARCHIVES = 3                   # versions datées gardées par jeu
 RESERVE_DIR = "saves-reserve"
@@ -33,6 +34,24 @@ STORE_LOCK = threading.Lock()       # meta.json de la réserve : un écrit à la
 # Identité du jeu dans meta.json, gardée d'une version à l'autre : `name` (nom d'affichage, le dossier
 # porte le nom technique) et `appid` (numéro Steam, s'il est connu)
 IDENTITY = ("name", "appid", "aliases")     # aliases : noms de clients rattachés par numéro Steam (jamais affichés)
+GAME = "game"       # mesure de la partie dans le .json d'une version (saves_measure)
+
+
+def measure_json(measure: Measure | None) -> dict:
+    """Valeur de la clé GAME d'un .json : la mesure, ou l'archive notée illisible (pas remesurée)."""
+    return measure.to_json() if measure is not None else {"rule": RULE, "unreadable": True}
+
+
+def stored_measure(data: dict, tar: Path, *, compute: bool = True) -> tuple[Measure | None, bool]:
+    """(mesure de la partie de la version `tar` décrite par `data`, à réécrire) : celle gardée sous GAME
+    si elle suit la règle actuelle, sinon mesurée maintenant (`compute`) ; à réécrire est vrai quand
+    une mesure vient d'être faite (l'appelant la garde dans `data[GAME]`)."""
+    kept = data.get(GAME)
+    if isinstance(kept, dict) and kept.get("rule") == RULE:
+        return (None if kept.get("unreadable") else Measure.from_json(kept)), False
+    if not compute or not tar.is_file():
+        return None, False
+    return measure_archive(tar), True
 
 
 def reserve_root(settings: Settings) -> Path:
@@ -162,10 +181,86 @@ def new_stamp(d: Path) -> str:
     return name
 
 
+def _read_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _has_game(data: dict, tar: Path, json_path: Path | None) -> bool:
+    """La version a une partie (mesure > 0) ; mesurée et notée dans son .json si elle manque."""
+    measure, fresh = stored_measure(data, tar)
+    if fresh and json_path is not None:
+        data[GAME] = measure_json(measure)
+        write_atomic(json_path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    return measure is not None and measure.size > 0
+
+
 def prune(d: Path) -> None:
-    for name in archives_in(d)[KEEP_ARCHIVES:]:
-        (d / f"{name}.tar.gz").unlink(missing_ok=True)
-        (d / f"{name}.json").unlink(missing_ok=True)
+    """Rotation des versions datées : gardées, les KEEP_ARCHIVES plus récentes, plus la dernière
+    version de chaque machine (la version courante compte pour sa machine), plus la dernière version
+    qui a une partie si la courante n'en a pas. Ainsi une série d'envois d'une machine (ou de copies
+    sans partie) ne fait jamais sortir la seule copie d'une autre machine ni la dernière vraie partie."""
+    names = archives_in(d)
+    if len(names) <= KEEP_ARCHIVES:
+        return
+    keep = set(names[:KEEP_ARCHIVES])
+    current = _read_json(d / META) if (d / CURRENT).is_file() else {}
+    seen = {str(current.get("source") or "")} if current else set()
+    game_kept = bool(current) and _has_game(current, d / CURRENT, d / META)
+    for name in names:
+        data = _read_json(d / f"{name}.json")
+        source = str(data.get("source") or "")
+        if source and source not in seen:
+            seen.add(source)
+            keep.add(name)
+        if not game_kept and _has_game(data, d / f"{name}.tar.gz", d / f"{name}.json"):
+            game_kept = True
+            keep.add(name)
+    for name in names:
+        if name not in keep:
+            (d / f"{name}.tar.gz").unlink(missing_ok=True)
+            (d / f"{name}.json").unlink(missing_ok=True)
+
+
+def store_history(settings: Settings, game: str, part: Path, *, fingerprint: str, newest: int, size: int,
+                  source: str, profile: str | None = None, content: str = "", dir_path: str | None = None,
+                  measure: Measure | None = None) -> str:
+    """Range la copie d'un client (`part`) comme version datée, SANS toucher la version courante :
+    appelée avant de pousser la version du manager vers un client dont le manager n'a pas la copie
+    (l'historique garde toujours ce qu'une poussée remplace). Rien n'est écrit si la copie n'a pas de
+    partie, ou si la même empreinte ou la même partie est déjà gardée (courante ou datée). Rend le nom de la version ("" si rien).
+    Appelant : sous STORE_LOCK. `part` est consommé (déplacé, ou supprimé si rien n'est écrit)."""
+    d = reserve_dir(settings, game)
+    d.mkdir(parents=True, exist_ok=True)
+    measure = measure if measure is not None else measure_archive(part)
+    if measure is not None and measure.size == 0:      # sans partie (journaux, caches) : rien à garder
+        part.unlink(missing_ok=True)
+        return ""
+    known = [(d / META, d / CURRENT)] if (d / CURRENT).is_file() else []
+    known += [(d / f"{n}.json", d / f"{n}.tar.gz") for n in archives_in(d)]
+    for json_path, tar in known:
+        data = _read_json(json_path)
+        if str(data.get("fingerprint") or "").lower() == fingerprint.lower():
+            part.unlink(missing_ok=True)
+            return ""
+        if measure is not None and measure.content:
+            other, _ = stored_measure(data, tar)
+            if other is not None and other.content == measure.content:
+                part.unlink(missing_ok=True)
+                return ""
+    stamp = new_stamp(d)
+    meta = {"fingerprint": fingerprint, "newest": int(newest), "size": int(size), "profile": profile,
+            "source": source, "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "content": content, "kept_before_push": True, GAME: measure_json(measure)}
+    if clean_dir(dir_path):
+        meta["dir"] = dir_path
+    publish_new(part, d / f"{stamp}.tar.gz")
+    write_atomic(d / f"{stamp}.json", json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    prune(d)
+    return stamp
 
 
 CONFLICT_RE = re.compile(r"^(\d{8}-\d{6}(?:-\d{3})?)-conflit-(.+)$")   # <horodatage>-conflit-<client>
@@ -190,18 +285,18 @@ def write_part(path: Path, text: str) -> None:
 
 def store(settings: Settings, game: str, part: Path, *, fingerprint: str, newest: int,
           size: int, profile: str | None, source: str, dir_path: str | None = None,
-          content: str = "", identity: dict | None = None) -> dict:
+          content: str = "", identity: dict | None = None, measure: Measure | None = None) -> dict:
     """Range une archive reçue (`part`, écrite entièrement) dans le manager ; renvoie les
     informations enregistrées (meta). Voir store_archived."""
     return store_archived(settings, game, part, fingerprint=fingerprint, newest=newest,
                           size=size, profile=profile, source=source, dir_path=dir_path,
-                          content=content, identity=identity)[0]
+                          content=content, identity=identity, measure=measure)[0]
 
 
 def store_archived(settings: Settings, game: str, part: Path, *, fingerprint: str, newest: int,
                    size: int, profile: str | None, source: str,
                    dir_path: str | None = None, content: str = "",
-                   identity: dict | None = None) -> tuple[dict, str]:
+                   identity: dict | None = None, measure: Measure | None = None) -> tuple[dict, str]:
     """Range une archive reçue (`part`, écrite entièrement) dans le manager. Renvoie (meta,
     nom de la version archivée ou "").
 
@@ -212,16 +307,18 @@ def store_archived(settings: Settings, game: str, part: Path, *, fingerprint: st
     des fichiers de sauvegarde, tels que le client les a comptés. Les états par
     machine (meta « states ») sont gardés. `content` : empreinte de contenu (sans dates) donnée
     par les agents version 10 ; "" si inconnue (ancien agent). `identity` : identité du jeu reçue
-    du client (IDENTITY), notée si meta.json ne la connaît pas encore."""
+    du client (IDENTITY), notée si meta.json ne la connaît pas encore. `measure` : mesure de la partie
+    de `part` si l'appelant l'a déjà faite (sinon elle est faite ici), gardée sous GAME."""
     d = reserve_dir(settings, game)
     d.mkdir(parents=True, exist_ok=True)
     current, meta_path = d / CURRENT, d / META
+    measure = measure if measure is not None else measure_archive(part)
     prior = reserve_meta(settings, game) or {}
     old = prior if current.exists() else None
     states = prior.get("states") if isinstance(prior.get("states"), dict) else {}
     meta = {"fingerprint": fingerprint, "newest": int(newest), "size": int(size), "profile": profile,
             "source": source, "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"), "states": states,
-            "content": content}
+            "content": content, GAME: measure_json(measure)}
     keep_identity(meta, prior)
     keep_identity(meta, identity or {})
     # Dossier déclaré : son chemin à partir du HOME du client, transmis à un client qui ne l'a
@@ -266,6 +363,20 @@ def current_content(settings: Settings, game: str) -> str:
     if not (reserve_dir(settings, game) / CURRENT).is_file():
         return ""
     return str((reserve_meta(settings, game) or {}).get("content") or "")
+
+
+def current_measure(settings: Settings, game: str, *, compute: bool = True) -> Measure | None:
+    """Mesure de la partie de la version courante ; None sans version ou archive illisible. Mesurée et
+    gardée dans meta.json si elle manque (`compute`) : appelant sous STORE_LOCK."""
+    current = reserve_dir(settings, game) / CURRENT
+    meta = reserve_meta(settings, game)
+    if meta is None or not current.is_file():
+        return None
+    measure, fresh = stored_measure(meta, current, compute=compute)
+    if fresh:
+        meta[GAME] = measure_json(measure)
+        write_atomic(reserve_dir(settings, game) / META, json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    return measure
 
 
 def machine_state(settings: Settings, game: str, machine_id: str) -> str:
@@ -323,7 +434,8 @@ def conflict_versions(settings: Settings, game: str) -> list[dict]:
 
 def store_conflict(settings: Settings, game: str, part: Path, *, machine_id: str, fingerprint: str,
                    newest: int, size: int, source: str, content: str = "",
-                   profile: str | None = None, dir_path: str | None = None) -> dict:
+                   profile: str | None = None, dir_path: str | None = None,
+                   measure: Measure | None = None) -> dict:
     """Range la copie d'un client en vrai conflit SANS toucher à la version courante ni aux
     états : `<horodatage>-conflit-<client>.tar.gz` + `.json` dans le dossier du jeu. Une version
     de conflit de ce client de même empreinte existe déjà : rien n'est écrit (`part` supprimée).
@@ -336,10 +448,11 @@ def store_conflict(settings: Settings, game: str, part: Path, *, machine_id: str
             part.unlink(missing_ok=True)
             return {"name": known["name"], "created": False}
     name = f"{new_stamp(d)}-conflit-{machine_id}"
+    measure = measure if measure is not None else measure_archive(part)
     publish_new(part, d / f"{name}.tar.gz")
     meta = {"machine_id": machine_id, "source": source, "newest": int(newest), "size": int(size),
             "fingerprint": fingerprint, "content": content, "profile": profile,
-            "fetched_at": datetime.now(UTC).isoformat(timespec="seconds")}
+            "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"), GAME: measure_json(measure)}
     if clean_dir(dir_path):
         meta["dir"] = dir_path
     write_atomic(d / f"{name}.json", json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
@@ -368,7 +481,7 @@ def remove_from_manager(settings: Settings, game: str) -> dict:
 
 def archive_versions(settings: Settings, game: str) -> list[dict]:
     """Versions datées du jeu, la plus récente d'abord : {name, archived_at, newest, size, source,
-    fetched_at}. `name` : horodatage (nom du fichier sans .tar.gz) ; `archived_at` : date à
+    fetched_at, kept_before_push}. `name` : horodatage (nom du fichier sans .tar.gz) ; `archived_at` : date à
     laquelle la version a été remplacée (lue dans le nom, heure locale), en secondes epoch."""
     d = reserve_dir(settings, game)
     out = []
@@ -384,7 +497,9 @@ def archive_versions(settings: Settings, game: str) -> list[dict]:
             archived_at = 0
         out.append({"name": name, "archived_at": archived_at, "newest": int(meta.get("newest") or 0),
                     "size": int(meta.get("size") or 0), "source": str(meta.get("source") or ""),
-                    "fetched_at": str(meta.get("fetched_at") or "")})
+                    "fetched_at": str(meta.get("fetched_at") or ""),
+                    # copie d'un client gardée avant qu'une poussée du manager ne la remplace
+                    "kept_before_push": bool(meta.get("kept_before_push"))})
     return out
 
 

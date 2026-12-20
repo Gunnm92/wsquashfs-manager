@@ -312,7 +312,10 @@ gêne pas le jeu (une ligne d'information sur le client).
   → Synchro automatique des clients, 120 par défaut, 0 : désactivée ; `config.json`), et juste après un
   envoi, le manager pousse sa version vers les clients dont la synchro auto est
   activée (`auto` de `GET /v1/info`) et qui sont en retard : celles dont l'état
-  enregistré correspond encore à leur empreinte actuelle. Un client modifié
+  enregistré correspond encore à leur empreinte actuelle. Sans dernier échange
+  connu, sans dernier état commun, la copie qui contient une partie gagne sur une copie sans partie, sinon la plus lourde (à moins de 10 % d'écart, la plus récente) ; taille inconnue : conflit à départager, jamais la date seule. La taille, la date et le contenu sont ceux de la partie, sans journaux ni caches (contract/cases/save-noise.yaml). Avant chaque poussée, la copie du client est
+  gardée dans l'historique du manager (« gardée avant une mise à jour » dans
+  Restaurer). Un client modifié
   depuis son dernier échange est « à départager » et n'est pas touchée ; une
   client occupé (jeu en cours) est retentée au passage suivant. Chaque
   poussée va au journal des tâches (« mise à jour auto »). Les clients dont la

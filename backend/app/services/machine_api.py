@@ -25,7 +25,6 @@ import re
 import socket
 import tempfile
 import threading
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, BinaryIO, Literal
@@ -37,7 +36,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from ..config import Settings, saves_machines
-from . import activity, saves_archive, saves_keys, saves_store, saves_sync
+from . import activity, saves_archive, saves_keys, saves_measure, saves_store, saves_sync
 from . import saves as saves_svc
 
 MAX_ARCHIVE = 2 << 30               # 2 Gio, comme les envois vers l'agent
@@ -131,10 +130,14 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
         games = []
         for name in saves_store.reserve_games(settings):
             meta = saves_store.reserve_meta(settings, name) or {}
+            with saves_store.STORE_LOCK:        # mesurée une fois (puis gardée dans meta.json)
+                measure = saves_store.current_measure(settings, name)
             games.append({"name": name, "fingerprint": str(meta.get("fingerprint") or ""),
                           "newest": int(meta.get("newest") or 0), "size": int(meta.get("size") or 0),
                           "content": saves_store.current_content(settings, name),
                           "state": saves_store.machine_state(settings, name, machine["id"]),
+                          **({"game_size": measure.size, "game_newest": measure.newest,
+                              "game_content": measure.content} if measure is not None else {}),
                           **({"dir": meta["dir"]} if saves_svc.clean_dir(meta.get("dir")) else {})})
         return {"games": games}
 
@@ -194,10 +197,12 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
         def store(part: Path, size: int) -> tuple[dict, dict | None]:
             """Décision et rangement de l'archive reçue : (réponse, synchro auto à lancer ou None)."""
             # Taille des fichiers de sauvegarde et date du plus récent, envoyées par le lanceur (comme
-            # les donne la liste d'un agent : elles départagent les conflits) ; à défaut, l'archive
-            # et l'heure de réception.
+            # les donne la liste d'un agent), gardées pour l'affichage ; à défaut, la taille de l'archive
+            # et une date inconnue (0 : jamais l'heure de réception, qui ferait gagner la copie). La
+            # décision se fait sur la partie mesurée dans l'archive (sans journaux ni caches).
             files_size = _int_or(files_size_header, size)
-            newest = _int_or(newest_header, int(time.time()))
+            newest = _int_or(newest_header, 0)
+            measure = saves_measure.measure_archive(part)
             with saves_store.STORE_LOCK:      # un envoi à la fois dans la réserve (pas d'entrelacement)
                 if saves_archive.is_archived(settings, game):
                     # Jeu archivé (vérifié sous le verrou que prend l'archivage) : la copie d'un client
@@ -206,27 +211,40 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
                 meta = saves_store.reserve_meta(settings, game) or {}
                 created = not meta              # contexte créé par cet envoi : seul cas où le nom reçu est noté
                 current = saves_store.current_fingerprint(settings, game)
+                manager = saves_store.current_measure(settings, game) if current else None
+                both = measure is not None and manager is not None
                 action = saves_sync.decide(
                     saves_store.machine_state(settings, game, machine["id"]), fingerprint, current,
-                    client_newest=newest, manager_newest=int(meta.get("newest") or 0),
-                    client_content=content, manager_content=saves_store.current_content(settings, game))
+                    client_newest=measure.newest if both and measure else newest,
+                    manager_newest=manager.newest if both and manager else int(meta.get("newest") or 0),
+                    client_content=measure.content if both and measure else content,
+                    manager_content=manager.content if both and manager else saves_store.current_content(settings, game),
+                    client_size=measure.size if measure is not None else None,
+                    manager_size=manager.size if manager is not None else None)
+                if action == "rien":        # copie sans partie (journaux, caches) et rien ici : rien à garder
+                    return {"fingerprint": fingerprint, "archived": "", "same": True}, None
                 if action == "conflit":     # les deux ont changé : la copie est rangée à part, rien n'est remplacé
                     stored = saves_store.store_conflict(
                         settings, game, part, machine_id=machine["id"], fingerprint=fingerprint,
                         newest=newest, size=files_size, source=machine["name"], content=content,
-                        profile=profile, dir_path=dir_path)
+                        profile=profile, dir_path=dir_path, measure=measure)
                     return {"fingerprint": fingerprint, "archived": "", "conflict": True,
                             "version": stored["name"]}, None
                 if action == "à jour":      # même contenu : rien n'est écrit, seule la base est notée
                     saves_store.record_state(settings, game, machine["id"], current)
                     return {"fingerprint": current, "archived": "", "same": True}, None
-                if action == "descendre":   # copie plus ancienne que celle du manager : rien n'est remplacé
-                    # ce client reçoit la version du manager (pas d'exclusion)
+                if action == "descendre":   # copie en retard sur celle du manager : rien n'est remplacé
+                    # Ce client va recevoir la version du manager (pas d'exclusion) : sa copie, que le
+                    # manager n'a peut-être pas, est d'abord gardée dans l'historique
+                    saves_store.store_history(settings, game, part, fingerprint=fingerprint, newest=newest,
+                                              size=files_size, source=machine["name"], profile=profile,
+                                              content=content, dir_path=dir_path, measure=measure)
                     return {"fingerprint": current, "archived": "", "behind": True}, {}
                 _, archived = saves_store.store_archived(settings, game, part, fingerprint=fingerprint,
                                                        newest=newest, size=files_size, profile=profile,
                                                        source=machine["name"], dir_path=dir_path,
-                                                       content=content, identity=identity if created else None)
+                                                       content=content, identity=identity if created else None,
+                                                       measure=measure)
                 saves_store.record_state(settings, game, machine["id"], fingerprint)
             # Les autres clients en retard (synchro auto) reçoivent cette version
             return {"fingerprint": fingerprint, "archived": archived}, {"exclude": {machine["id"]}}

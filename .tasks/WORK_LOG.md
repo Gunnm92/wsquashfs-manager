@@ -18,6 +18,20 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Outcome:** Result or follow-ups (skip if obvious from What).
 
 ---
+
+## TASK-039 — 2026-12-21
+**What:** Historique : 3 versions récentes + la dernière de chaque machine + la dernière avec partie ; copie du client gardée avant toute poussée ; pas de version pour une copie identique.
+**Decisions:** Si la copie du client ne peut pas être gardée, la poussée n'a pas lieu ; une copie sans partie n'est pas gardée.
+**Outcome:** Non commité ; image du manager à reconstruire.
+
+---
+
+## TASK-038 — 2026-12-21
+**What:** « La plus lourde gagne » appliquée à toutes les décisions automatiques (manager `decide`, lanceur `decideSync`), taille mesurée sans journaux ni caches.
+**Decisions:** Taille inconnue → conflit ; une copie sans partie ne remplace jamais une partie ; en-tête `newest` absent ≠ maintenant.
+**Outcome:** Simulation sur les 134 couples réels : aucune décision changée, Layton reste en conflit. Lanceur TASK-044 (agent 21) à publier.
+
+---
 ```
 
 ## TASK-036 — 2026-12-20

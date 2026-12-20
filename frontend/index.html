@@ -893,7 +893,7 @@
       <button class="btn secondary sm" data-maint="clean">Nettoyer</button></div>
     <div class="tool"><div><b>Copier les sauvegardes</b><span>De tous les jeux vers saves/&lt;système&gt;/&lt;jeu&gt; dans la ludothèque. Rien n'est supprimé.</span></div>
       <button class="btn secondary sm" data-maint="saves">Copier</button></div>
-    <div class="tool"><div><b>Synchroniser les sauvegardes</b><span>Avec les autres clients associés du réseau local : la plus lourde gagne (à taille égale, la plus récente), l'autre est archivée. Association une fois, en ligne de commande : <code>wsquashfs-launcher --pair</code> sur l'autre client, puis <code>wsquashfs-launcher --sync wsq://…</code> sur celle-ci.</span></div>
+    <div class="tool"><div><b>Synchroniser les sauvegardes</b><span>Avec les autres clients associés du réseau local : sans synchro précédente, la copie qui a la partie la plus lourde gagne (à moins de 10 % d'écart, la plus récente ; journaux et caches non comptés), l'autre est archivée ; si les deux ont changé, rien n'est écrasé. Association une fois, en ligne de commande : <code>wsquashfs-launcher --pair</code> sur l'autre client, puis <code>wsquashfs-launcher --sync wsq://…</code> sur celle-ci.</span></div>
       <button class="btn secondary sm" data-maint="sync">Synchroniser</button></div>
     <div class="tool"><div><b>État de la synchro</b><span>Ce qui serait synchronisé, sans rien changer.</span></div>
       <button class="btn secondary sm" data-maint="sync-status">Voir l'état</button></div>

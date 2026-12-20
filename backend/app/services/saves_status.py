@@ -28,13 +28,12 @@ from .saves_store import (
     archives,
     base_state,
     conflict_versions,
-    current_fingerprint,
     reserve_dir,
     reserve_games,
     reserve_meta,
     synced_times,
 )
-from .saves_sync import best, decide, present_listing, size_of
+from .saves_sync import best, decide_for, present_listing, size_of
 from .scan import library_keys
 
 log = logging.getLogger("wsquashfs-manager")
@@ -337,18 +336,13 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
                              content=str(entry.get("content") or ""))
             states.append(state)
         verdict = label_states(states)
-        current = current_fingerprint(settings, game)
-        manager_meta = (reserve_meta(settings, game) or {}) if current else {}
-        manager_newest = int(manager_meta.get("newest") or 0)
-        manager_content = str(manager_meta.get("content") or "")
         versions = conflict_versions(settings, game)
         in_conflict = {v["machine_id"] for v in versions}
         for state in states:
-            base, state["base_source"] = base_state(settings, game, state["id"], entries.get(state["id"]))
-            state["action"] = "" if state["state"] == "injoignable" else decide(
-                base, state["fingerprint"], current,
-                client_newest=state["newest"], manager_newest=manager_newest,
-                client_content=state["content"], manager_content=manager_content)
+            _, state["base_source"] = base_state(settings, game, state["id"], entries.get(state["id"]))
+            # Mesures déjà connues seulement (affichage : rien n'est téléchargé ni mesuré ici)
+            state["action"] = "" if state["state"] == "injoignable" else decide_for(
+                settings, game, state["id"], entries.get(state["id"]), compute=False)
             state["conflict"] = state["action"] == "conflit" or state["id"] in in_conflict
         synced, synced_at = synced_times(settings, game)
         for state in states:

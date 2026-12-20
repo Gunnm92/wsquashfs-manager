@@ -28,7 +28,8 @@ from .saves_store import CURRENT, META, STORE_LOCK, reserve_dir, reserve_meta, r
 ARCHIVES_DIR = ".archives"
 ARCHIVE = "archive.tar.gz"
 INFO = "archive.json"
-_KEPT = ("fingerprint", "newest", "size", "profile", "content", "source", "dir", "name", "appid", "aliases")
+_KEPT = ("fingerprint", "newest", "size", "profile", "content", "source", "dir", "name", "appid", "aliases",
+         "game")    # game : mesure de la partie (saves_measure)
 
 
 def archive_root(settings: Settings) -> Path:
@@ -45,6 +46,11 @@ def _info(settings: Settings, game: str) -> dict | None:
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def archive_path(settings: Settings, game: str) -> Path:
+    """Archive d'un jeu (archive.tar.gz), qu'elle existe ou non."""
+    return _folder(settings, game) / ARCHIVE
 
 
 def archive_info(settings: Settings, game: str) -> dict | None:

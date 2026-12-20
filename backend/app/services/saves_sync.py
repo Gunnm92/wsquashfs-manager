@@ -40,12 +40,14 @@ from .saves_keys import (
     resolve_games,
 )
 from .saves_keys import label as key_label
+from .saves_measure import Measure, measure_archive
 from .saves_store import (
     CURRENT,
     STORE_LOCK,
     base_state,
     conflict_versions,
     current_fingerprint,
+    current_measure,
     machine_state,
     record_state,
     remove_from_manager,
@@ -54,6 +56,8 @@ from .saves_store import (
     reserve_meta,
     store,
     store_conflict,
+    store_history,
+    stored_measure,
 )
 
 log = logging.getLogger("wsquashfs-manager")
@@ -115,9 +119,10 @@ def _identity(settings: Settings, game: str, entry: dict) -> dict:
 
 
 def pull_one(settings: Settings, host: AgentHost, source: str, game: str,
-             entry: dict | None, name: str | None = None) -> dict:
+             entry: dict | None, name: str | None = None, got: Downloaded | None = None) -> dict:
     """Copie d'un client → manager, rangée sous la clé `game` ; `name` : nom à envoyer à ce client
-    (saves_keys.client_name), la clé à défaut."""
+    (saves_keys.client_name), la clé à défaut. `got` : copie déjà téléchargée (download), rangée telle
+    quelle ; l'appelant supprime son fichier."""
     name = name or game
     result = {"game": game, "ok": False, "message": "", "fingerprint": "", "newest": 0}
     if not valid_game(game):
@@ -126,22 +131,18 @@ def pull_one(settings: Settings, host: AgentHost, source: str, game: str,
     if entry is None:
         result["message"] = f"aucune sauvegarde sur {source}"
         return result
-    d = reserve_dir(settings, game)
     part: Path | None = None
     try:
-        d.mkdir(parents=True, exist_ok=True)
-        # Un fichier par récupération : deux clients peuvent envoyer le même jeu en même temps
-        fd, part_name = tempfile.mkstemp(dir=d, prefix="fetch-", suffix=".part")
-        os.close(fd)
-        part = Path(part_name)
-        fingerprint, profile = host.saves_get(name, part)
+        if got is None:
+            got = download(settings, host, game, name)
+            part = got.part
         newest = int(entry.get("newest") or 0)
         identity = _identity(settings, game, entry)
         with STORE_LOCK:
-            store(settings, game, part, fingerprint=fingerprint, newest=newest,
-                  size=size_of(entry), profile=profile, source=source,
+            store(settings, game, got.part, fingerprint=got.fingerprint, newest=newest,
+                  size=size_of(entry), profile=got.profile, source=source,
                   dir_path=str(entry.get("dir") or "") or None,
-                  content=str(entry.get("content") or ""), identity=identity)
+                  content=str(entry.get("content") or ""), identity=identity, measure=got.measure)
     except SavesBusy:
         result["message"] = f"jeu en cours sur {source} : non récupéré"
         return result
@@ -151,6 +152,7 @@ def pull_one(settings: Settings, host: AgentHost, source: str, game: str,
     finally:
         if part is not None:
             part.unlink(missing_ok=True)
+    fingerprint = got.fingerprint
     warning = ""
     try:
         host.saves_ack(name, fingerprint)
@@ -159,6 +161,39 @@ def pull_one(settings: Settings, host: AgentHost, source: str, game: str,
     result.update(ok=True, fingerprint=fingerprint, newest=newest,
                   message=f"récupérée de {source}{warning}")
     return result
+
+
+class Downloaded:
+    """Copie d'un client téléchargée dans la réserve : fichier, empreinte, profil, mesure de la partie."""
+
+    def __init__(self, part: Path, fingerprint: str, profile: str | None, measure: Measure | None):
+        self.part, self.fingerprint, self.profile, self.measure = part, fingerprint, profile, measure
+
+
+MEASURED: dict[tuple[str, str, str], Measure | None] = {}     # (client, jeu, empreinte) → mesure de sa copie
+MEASURED_MAX = 5000
+
+
+def download(settings: Settings, host: AgentHost, game: str, name: str, machine_id: str = "") -> Downloaded:
+    """Télécharge la copie d'un client dans le dossier du jeu (un fichier par téléchargement : deux
+    clients peuvent envoyer le même jeu en même temps) et la mesure ; mesure notée pour ce client
+    (MEASURED) si `machine_id`. SavesBusy, ManagerError, OSError : le fichier est déjà supprimé."""
+    d = reserve_dir(settings, game)
+    d.mkdir(parents=True, exist_ok=True)
+    fd, part_name = tempfile.mkstemp(dir=d, prefix="fetch-", suffix=".part")
+    os.close(fd)
+    part = Path(part_name)
+    try:
+        fingerprint, profile = host.saves_get(name, part)
+        measure = measure_archive(part)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    if machine_id:
+        if len(MEASURED) >= MEASURED_MAX:
+            MEASURED.clear()
+        MEASURED[(machine_id, game, fingerprint.lower())] = measure
+    return Downloaded(part, fingerprint, profile, measure)
 
 
 def push(settings: Settings, target_ids: list[str], games: list[str] | None,
@@ -176,7 +211,7 @@ def push(settings: Settings, target_ids: list[str], games: list[str] | None,
             _check(job)
             _progress(job, f"envoi {len(results) + 1}/{total} : {shown} → {label}", len(results), total)
             results.append(_push_one(settings, game, machine_id, label, host, error,
-                                     client_name(settings, machine, game, listing)))
+                                     client_name(settings, machine, game, listing), listing.get(game)))
     _progress(job, "envoyé", total, total)
     return {"results": results}
 
@@ -201,14 +236,20 @@ def _targets(settings: Settings, machine_ids: list[str], resolver: Resolver) -> 
 
 
 def _push_one(settings: Settings, game: str, machine_id: str, label: str,
-              host: AgentHost | None, error: str, name: str | None = None) -> dict:
-    """Manager → un client, pour la clé `game` ; `name` : nom à envoyer à ce client (la clé à défaut)."""
+              host: AgentHost | None, error: str, name: str | None = None, entry: dict | None = None) -> dict:
+    """Manager → un client, pour la clé `game` ; `name` : nom à envoyer à ce client (la clé à défaut) ;
+    `entry` : sa copie dans sa liste (None s'il n'a pas le jeu). Toute poussée, automatique ou non,
+    garde d'abord dans l'historique du manager la copie qu'elle remplace (_keep_before_push)."""
     name = name or game
     result = {"game": game, "machine": label, "machine_id": machine_id, "ok": False,
               "message": "", "archived": None, "fingerprint": "", "busy": False}
     try:
         if host is None:
             raise ManagerError(error or "client indisponible")
+        kept = _keep_before_push(settings, host, {"id": machine_id, "name": label}, game, entry, name)
+        if kept is not None:
+            result.update(message=kept["message"], busy=kept["busy"])
+            return result
         meta = reserve_meta(settings, game)
         archive = reserve_dir(settings, game) / CURRENT
         if meta is None or not archive.is_file():
@@ -329,11 +370,24 @@ def size_of(entry: dict | None) -> int:
 SIZE_TOLERANCE = 0.10    # tailles à moins de 10 % de la plus lourde : comptées comme égales
 
 
+def ahead(a_size: int, a_newest: int, b_size: int, b_newest: int) -> int:
+    """Règle de la taille, commune à `best` et à `decide` (base inconnue) : > 0 si la copie a est la
+    plus avancée, < 0 si c'est b, 0 si on ne peut pas trancher. Une copie avec partie l'emporte sur une
+    copie sans partie (taille 0) ; sinon la plus lourde, quand l'autre fait moins de 90 % de son poids ;
+    à 10 % près, la plus récente ; même date : 0."""
+    if (a_size > 0) != (b_size > 0):
+        return 1 if a_size > 0 else -1
+    floor = max(a_size, b_size) * (1 - SIZE_TOLERANCE)
+    if min(a_size, b_size) < floor:
+        return 1 if a_size > b_size else -1
+    return (a_newest > b_newest) - (a_newest < b_newest)
+
+
 def best(states: list[dict]) -> dict | None:
     """Machine suggérée parmi les états présents : la plus récente parmi celles dont la
     taille est proche de la plus lourde (écart ≤ SIZE_TOLERANCE), pour qu'une version plus
     ancienne mais plus lourde de quelques octets ne l'emporte pas ; une version nettement
-    plus petite (partie recommencée) ne gagne pas. None si aucune ne l'a."""
+    plus petite (partie recommencée) ne gagne pas (même règle que `ahead`). None si aucune ne l'a."""
     candidates = [s for s in states if s["state"] in PRESENT_STATES]
     if not candidates:
         return None
@@ -347,36 +401,45 @@ HISTORY_FILE = "history.jsonl"      # même journal que la file de tâches (Task
 
 
 def decide(base: str, client: str, manager: str, *, client_newest: int, manager_newest: int,
-           client_content: str = "", manager_content: str = "") -> str:
+           client_content: str = "", manager_content: str = "",
+           client_size: int | None = None, manager_size: int | None = None) -> str:
     """Décision à trois points (modèle d'Unison) pour un client : `base` est l'empreinte au dernier
     échange du client avec le manager ("" si inconnue), `client` celle de sa copie ("" s'il n'a pas
-    le jeu), `manager` celle du manager ("" s'il n'a pas de version). `*_content` : empreintes de
-    contenu (sans dates), "" si inconnues (ancien agent). Valeurs :
-    - « rien » : ni le manager ni le client n'ont le jeu ;
+    le jeu), `manager` celle du manager ("" s'il n'a pas de version). `*_size` : taille de la partie
+    (saves_measure : sans journaux ni caches), None si inconnue ; `*_newest` et `*_content` sont alors
+    ceux de la partie. `*_content` : "" si inconnu. Valeurs :
+    - « rien » : ni le manager ni le client n'ont le jeu, ou le client n'a qu'une copie sans partie ;
     - « absente » : le client n'a pas le jeu ;
-    - « à jour » : même empreinte, ou même contenu (faux conflit : l'appelant note la base) ;
-    - « remonter » : le client est en avance (le manager n'a pas bougé depuis la base, ou n'a pas
-      le jeu, ou la base est inconnue et la copie du client est plus récente : le manager archive) ;
-    - « descendre » : le client est en retard (il n'a pas bougé depuis la base, ou la base est
-      inconnue et la copie du client est plus ancienne : rien n'est remplacé, le manager pousse) ;
-    - « conflit » : les deux ont changé depuis la base, ou base inconnue et copies de même date.
-    Base inconnue : la copie la plus récente gagne, comme decideSync du lanceur (contract/cases/
-    sync-decisions.yaml, dont cette fonction et decideSync donnent les mêmes résultats)."""
+    - « à jour » : même empreinte, même contenu, ou aucune partie des deux côtés (l'appelant note la base) ;
+    - « remonter » : le client est en avance (le manager archive sa version) ;
+    - « descendre » : le client est en retard (le manager lui pousse sa version) ;
+    - « conflit » : à départager, rien n'est remplacé.
+    Base connue : un seul côté a changé depuis la base, il gagne, sauf une copie sans partie face à
+    une copie qui en a (conflit) ; les deux ont changé : conflit. Base inconnue : règle de la taille
+    (`ahead`) ; taille inconnue d'un côté : conflit, jamais la date seule. Mêmes cas que decideSync
+    du lanceur (contract/cases/sync-decisions.yaml)."""
     if not client:
         return "absente" if manager else "rien"
     if not manager:
-        return "remonter"
+        return "rien" if client_size == 0 else "remonter"
     base, client, manager = base.lower(), client.lower(), manager.lower()
     if client == manager or (client_content and manager_content
                              and client_content.lower() == manager_content.lower()):
         return "à jour"
+    if client_size == 0 and manager_size == 0:
+        return "à jour"
     if base:
         if client != base:
-            return "remonter" if manager == base else "conflit"
-        return "descendre"
-    if client_newest == manager_newest:
+            if manager != base:
+                return "conflit"
+            return "conflit" if client_size == 0 and manager_size else "remonter"
+        return "conflit" if manager_size == 0 and client_size else "descendre"
+    if client_size is None or manager_size is None:
         return "conflit"
-    return "remonter" if client_newest > manager_newest else "descendre"
+    order = ahead(client_size, client_newest, manager_size, manager_newest)
+    if order == 0:
+        return "conflit"
+    return "remonter" if order > 0 else "descendre"
 
 
 def sync_auto(settings: Settings, games: list[str] | None = None,
@@ -405,14 +468,59 @@ def _result(game: str, row: dict, **kw) -> dict:
             "archived": None, "fingerprint": "", "busy": False, **kw}
 
 
-def _decision(settings: Settings, game: str, row: dict, entry: dict | None) -> str:
-    meta = (reserve_meta(settings, game) or {}) if current_fingerprint(settings, game) else {}
-    return decide(base_state(settings, game, row["id"], entry)[0], str((entry or {}).get("fingerprint") or ""),
-                  current_fingerprint(settings, game),
-                  client_newest=int((entry or {}).get("newest") or 0),
-                  manager_newest=int(meta.get("newest") or 0),
-                  client_content=str((entry or {}).get("content") or ""),
-                  manager_content=str(meta.get("content") or ""))
+def listed_measure(entry: dict | None) -> Measure | None:
+    """Mesure de la partie donnée par la liste d'un agent (game_size, game_newest, game_content : agent
+    21) ; None pour un agent plus ancien."""
+    if not entry or entry.get("game_size") is None:
+        return None
+    try:
+        return Measure(int(entry["game_size"]), int(entry.get("game_newest") or 0),
+                       str(entry.get("game_content") or ""), -1)
+    except (TypeError, ValueError):
+        return None
+
+
+def client_measure(machine_id: str, game: str, entry: dict | None) -> Measure | None:
+    """Mesure connue de la copie d'un client : celle de sa liste (agent 21), sinon celle d'un
+    téléchargement de la même empreinte (MEASURED) ; None si inconnue."""
+    if not entry:
+        return None
+    listed = listed_measure(entry)
+    if listed is not None:
+        return listed
+    return MEASURED.get((machine_id, game, str(entry.get("fingerprint") or "").lower()))
+
+
+def decide_for(settings: Settings, game: str, machine_id: str, entry: dict | None, *,
+               measure: Measure | None = None, compute: bool = True) -> str:
+    """`decide` pour un (jeu, client) : base, version du manager et sa mesure (mesurée si elle manque
+    et `compute` : prend STORE_LOCK), copie du client et sa mesure (`measure`, sinon client_measure).
+    Avec les deux mesures, date et contenu sont ceux de la partie ; sinon ceux des listes."""
+    current = current_fingerprint(settings, game)
+    meta = (reserve_meta(settings, game) or {}) if current else {}
+    if current:
+        if compute:
+            with STORE_LOCK:
+                manager = current_measure(settings, game)
+        else:
+            manager = current_measure(settings, game, compute=False)
+    else:
+        manager = None
+    client = measure if measure is not None else client_measure(machine_id, game, entry)
+    both = client is not None and manager is not None
+    return decide(base_state(settings, game, machine_id, entry)[0], str((entry or {}).get("fingerprint") or ""),
+                  current,
+                  client_newest=client.newest if both and client else int((entry or {}).get("newest") or 0),
+                  manager_newest=manager.newest if both and manager else int(meta.get("newest") or 0),
+                  client_content=client.content if both and client else str((entry or {}).get("content") or ""),
+                  manager_content=manager.content if both and manager else str(meta.get("content") or ""),
+                  client_size=client.size if client is not None else None,
+                  manager_size=manager.size if manager is not None else None)
+
+
+def _decision(settings: Settings, game: str, row: dict, entry: dict | None,
+              measure: Measure | None = None) -> str:
+    return decide_for(settings, game, row["id"], entry, measure=measure)
 
 
 def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -> list[dict]:
@@ -449,29 +557,50 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
     for game in names:                                  # 1) remontées, états, conflits
         for row, host, machine, listing in clients:
             entry = listing.get(game)
+            name = client_name(settings, machine, game, listing)
             action = _decision(settings, game, row, entry)
-            if action == "à jour":
-                current = current_fingerprint(settings, game)
-                if machine_state(settings, game, row["id"]).lower() != current.lower():
-                    with STORE_LOCK:
-                        record_state(settings, game, row["id"], current)
-            elif action == "remonter":
-                result = pull_one(settings, host, row["name"], game, entry,
-                                  client_name(settings, machine, game, listing))
-                out = _result(game, row, ok=result["ok"], fingerprint=result["fingerprint"])
-                if result["ok"]:
-                    with STORE_LOCK:
-                        record_state(settings, game, row["id"], result["fingerprint"])
-                    out.update(action="remontée", message=f"synchro auto : {result['message']}")
-                elif "en cours" in result["message"]:
-                    out.update(action="jeu en cours", busy=True,
-                               message=f"jeu en cours sur {row['name']} : remontée retentée au prochain passage")
-                else:
-                    out.update(action="échec", message=f"synchro auto : {result['message']}")
-                results.append(_finish(settings, out))
-            elif action == "conflit":
-                results.append(_keep_conflict(settings, host, row, game, entry,
-                                              client_name(settings, machine, game, listing)))
+            got: Downloaded | None = None
+            try:
+                if entry and action in ("remonter", "conflit"):
+                    if action == "conflit" and _known_conflict(settings, game, row, entry):
+                        # déjà rangée : ni téléchargement ni nouvelle entrée au journal
+                        results.append(_result(game, row, action="conflit", fingerprint=str(entry.get("fingerprint") or ""),
+                                               message=CONFLICT_MESSAGE))
+                        continue
+                    # La copie du client est mesurée avant d'être retenue : sa taille de partie (sans
+                    # journaux ni caches) départage, jamais la date seule
+                    try:
+                        got = download(settings, host, game, name, row["id"])
+                    except SavesBusy:
+                        results.append(_finish(settings, _result(
+                            game, row, action="jeu en cours", busy=True,
+                            message=f"jeu en cours sur {row['name']} : synchro retentée au prochain passage")))
+                        continue
+                    except (ManagerError, OSError) as exc:
+                        results.append(_finish(settings, _result(
+                            game, row, action="échec", message=f"synchro auto : copie de {row['name']} illisible : {exc}")))
+                        continue
+                    action = _decision(settings, game, row, entry, got.measure)
+                if action == "à jour":
+                    current = current_fingerprint(settings, game)
+                    if machine_state(settings, game, row["id"]).lower() != current.lower():
+                        with STORE_LOCK:
+                            record_state(settings, game, row["id"], current)
+                elif action == "remonter" and got is not None:
+                    result = pull_one(settings, host, row["name"], game, entry, name, got)
+                    out = _result(game, row, ok=result["ok"], fingerprint=result["fingerprint"])
+                    if result["ok"]:
+                        with STORE_LOCK:
+                            record_state(settings, game, row["id"], result["fingerprint"])
+                        out.update(action="remontée", message=f"synchro auto : {result['message']}")
+                    else:
+                        out.update(action="échec", message=f"synchro auto : {result['message']}")
+                    results.append(_finish(settings, out))
+                elif action == "conflit" and got is not None:
+                    results.append(_keep_conflict(settings, row, game, entry, got))
+            finally:
+                if got is not None:
+                    got.part.unlink(missing_ok=True)
     for game in names:                                  # 2) descentes
         for row, host, machine, listing in clients:
             entry = listing.get(game)
@@ -479,7 +608,7 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
                 continue
             current = current_fingerprint(settings, game)
             result = _push_one(settings, game, row["id"], row["name"], host, "",
-                               client_name(settings, machine, game, listing))
+                               client_name(settings, machine, game, listing), entry)
             out = _result(game, row, ok=result["ok"], archived=result["archived"],
                           fingerprint=result["fingerprint"], busy=result["busy"])
             if result["ok"]:
@@ -498,6 +627,39 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
     return results
 
 
+def _keep_before_push(settings: Settings, host: AgentHost, row: dict, game: str, entry: dict | None,
+                      name: str) -> dict | None:
+    """Avant de pousser la version du manager vers ce client : sa copie est téléchargée et gardée dans
+    l'historique (store_history : rien d'écrit si le manager a déjà cette empreinte ou cette partie,
+    ou si elle n'a pas de partie). None : la poussée peut avoir lieu ; sinon le résultat qui la
+    reporte (jeu en cours, copie illisible : rien n'est remplacé sans copie gardée)."""
+    if not entry:
+        return None
+    known = client_measure(row["id"], game, entry)
+    if known is not None and known.size == 0:
+        return None             # copie sans partie : rien à garder
+    try:
+        got = download(settings, host, game, name, row["id"])
+    except SavesBusy:
+        return _result(game, row, action="jeu en cours", busy=True,
+                       message=f"jeu en cours sur {row['name']} : mise à jour retentée au prochain passage")
+    except (ManagerError, OSError) as exc:
+        return _result(game, row, action="échec",
+                       message=f"mise à jour auto : copie de {row['name']} non gardée, rien remplacé : {exc}")
+    try:
+        with STORE_LOCK:
+            store_history(settings, game, got.part, fingerprint=got.fingerprint,
+                          newest=int(entry.get("newest") or 0), size=size_of(entry), source=row["name"],
+                          profile=got.profile, content=str(entry.get("content") or ""),
+                          dir_path=str(entry.get("dir") or "") or None, measure=got.measure)
+    except (ManagerError, OSError) as exc:
+        return _result(game, row, action="échec",
+                       message=f"mise à jour auto : copie de {row['name']} non gardée, rien remplacé : {exc}")
+    finally:
+        got.part.unlink(missing_ok=True)
+    return None
+
+
 def _finish(settings: Settings, result: dict) -> dict:
     """Journalise le résultat (sauf « jeu en cours », retenté au prochain passage) et le rend."""
     if result["action"] != "jeu en cours":
@@ -506,39 +668,33 @@ def _finish(settings: Settings, result: dict) -> dict:
     return result
 
 
-def _keep_conflict(settings: Settings, host: AgentHost, row: dict, game: str, entry: dict | None,
-                   name: str | None = None) -> dict:
-    """Vrai conflit : la copie du client est rangée sur le manager comme version de conflit (sans
-    rien remplacer, nulle part). Déjà rangée (même client, même empreinte) : pas de doublon, ni
-    de téléchargement, ni de nouvelle entrée au journal."""
-    fingerprint = str((entry or {}).get("fingerprint") or "")
-    out = _result(game, row, action="conflit", fingerprint=fingerprint,
-                  message="conflit : à départager (copie du client rangée sur le manager)")
+CONFLICT_MESSAGE = "conflit : à départager (copie du client rangée sur le manager)"
+
+
+def _known_conflict(settings: Settings, game: str, row: dict, entry: dict | None) -> bool:
+    """Une version de conflit de ce client, de même empreinte, est déjà rangée."""
+    fingerprint = str((entry or {}).get("fingerprint") or "").lower()
     with STORE_LOCK:
-        known = any(v["machine_id"] == row["id"] and v["fingerprint"].lower() == fingerprint.lower()
-                    for v in conflict_versions(settings, game))
-    if known:
-        return out
-    d = reserve_dir(settings, game)
-    part = d / f"conflit-{row['id']}.part"
+        return any(v["machine_id"] == row["id"] and v["fingerprint"].lower() == fingerprint
+                   for v in conflict_versions(settings, game))
+
+
+def _keep_conflict(settings: Settings, row: dict, game: str, entry: dict | None, got: Downloaded) -> dict:
+    """Vrai conflit : la copie téléchargée du client est rangée sur le manager comme version de
+    conflit (sans rien remplacer, nulle part). Déjà rangée (même client, même empreinte) : pas de
+    doublon ni de nouvelle entrée au journal. L'appelant supprime le fichier de `got`."""
+    out = _result(game, row, action="conflit", fingerprint=got.fingerprint, message=CONFLICT_MESSAGE)
     try:
-        d.mkdir(parents=True, exist_ok=True)
-        got, profile = host.saves_get(name or game, part)
         with STORE_LOCK:
-            stored = store_conflict(settings, game, part, machine_id=row["id"], fingerprint=got,
+            stored = store_conflict(settings, game, got.part, machine_id=row["id"], fingerprint=got.fingerprint,
                                     newest=int((entry or {}).get("newest") or 0), size=size_of(entry),
                                     source=row["name"], content=str((entry or {}).get("content") or ""),
-                                    profile=profile, dir_path=str((entry or {}).get("dir") or "") or None)
-        out["fingerprint"] = got
+                                    profile=got.profile, dir_path=str((entry or {}).get("dir") or "") or None,
+                                    measure=got.measure)
         if not stored["created"]:
             return out
-    except SavesBusy:
-        out.update(action="jeu en cours", busy=True,
-                   message=f"jeu en cours sur {row['name']} : conflit retenté au prochain passage")
     except (ManagerError, OSError) as exc:
         out.update(action="échec", message=f"conflit : copie de {row['name']} non rangée : {exc}")
-    finally:
-        part.unlink(missing_ok=True)
     return _finish(settings, out)
 
 
@@ -627,11 +783,25 @@ def _client_ahead(settings: Settings, game: str, machine: dict, auto: bool) -> s
     en automatique ; en manuel, le client est traité comme injoignable (suppression reportée,
     revérifiée au rattrapage)."""
     try:
-        _, listing = client_view(settings, open_machine(settings, machine["id"], timeout=15), timeout=15)
+        host = open_machine(settings, machine["id"], timeout=15)
+        client, listing = client_view(settings, host, timeout=15)
     except ManagerError:
         return f"client injoignable : {machine['name']}" if auto else ""
     entry = listing.get(game)
-    if entry and _decision(settings, game, {"id": machine["id"]}, entry) not in ("à jour", "descendre"):
+    if not entry:
+        return ""
+    action = decide_for(settings, game, machine["id"], entry)
+    if action not in ("à jour", "descendre", "rien") and client_measure(machine["id"], game, entry) is None:
+        # Taille de la partie inconnue (agent ancien) : la copie est mesurée avant de conclure
+        try:
+            got = download(settings, host, game, client_name(settings, client, game, listing), machine["id"])
+        except (SavesBusy, ManagerError, OSError):
+            # Comme un client injoignable : refus en automatique ; en manuel, suppression reportée et
+            # revérifiée au rattrapage (catch_up_refusal)
+            return f"copie de {machine['name']} non vérifiée (jeu en cours ou illisible)" if auto else ""
+        got.part.unlink(missing_ok=True)
+        action = decide_for(settings, game, machine["id"], entry, measure=got.measure)
+    if action not in ("à jour", "descendre", "rien"):
         return f"copie plus récente sur {machine['name']} : l'envoyer au manager d'abord"
     return ""
 
@@ -648,7 +818,8 @@ def catch_up_refusal(settings: Settings, game: str, machine_id: str) -> str:
         if _installed(game, machine):
             return "jeu installé sur le client"
     try:
-        _, listing = client_view(settings, open_machine(settings, machine_id, timeout=15), timeout=15)
+        host = open_machine(settings, machine_id, timeout=15)
+        client, listing = client_view(settings, host, timeout=15)
     except ManagerError as exc:
         return str(exc)
     entry = listing.get(game)
@@ -657,11 +828,29 @@ def catch_up_refusal(settings: Settings, game: str, machine_id: str) -> str:
     info = saves_archive.archive_info(settings, game) or {}
     raw = info.get("states")
     states: dict = raw if isinstance(raw, dict) else {}
-    action = decide(str(states.get(machine_id) or entry.get("state") or ""), str(entry.get("fingerprint") or ""),
-                    str(info.get("fingerprint") or ""),
-                    client_newest=int(entry.get("newest") or 0), manager_newest=int(info.get("newest") or 0),
-                    client_content=str(entry.get("content") or ""), manager_content=str(info.get("content") or ""))
-    return "" if action in ("à jour", "descendre") else "copie modifiée depuis l'archivage"
+    base = str(states.get(machine_id) or entry.get("state") or "")
+    archived, _ = stored_measure(info, saves_archive.archive_path(settings, game))
+
+    def verdict(measure: Measure | None) -> str:
+        both = measure is not None and archived is not None
+        return decide(base, str(entry.get("fingerprint") or ""), str(info.get("fingerprint") or ""),
+                      client_newest=measure.newest if both and measure else int(entry.get("newest") or 0),
+                      manager_newest=archived.newest if both and archived else int(info.get("newest") or 0),
+                      client_content=measure.content if both and measure else str(entry.get("content") or ""),
+                      manager_content=archived.content if both and archived else str(info.get("content") or ""),
+                      client_size=measure.size if measure is not None else None,
+                      manager_size=archived.size if archived is not None else None)
+
+    measure = client_measure(machine_id, game, entry)
+    action = verdict(measure)
+    if action not in ("à jour", "descendre", "rien") and measure is None:
+        try:          # taille de la partie inconnue (agent ancien) : la copie est mesurée avant de conclure
+            got = download(settings, host, game, client_name(settings, client, game, listing), machine_id)
+        except (SavesBusy, ManagerError, OSError) as exc:
+            return f"copie non vérifiée : {exc}"
+        got.part.unlink(missing_ok=True)
+        action = verdict(got.measure)
+    return "" if action in ("à jour", "descendre", "rien") else "copie modifiée depuis l'archivage"
 
 
 def _archive_delete(settings: Settings, game: str, machine_id: str) -> dict:

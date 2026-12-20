@@ -11,6 +11,7 @@ import pytest
 from app.config import set_saves_machine_field
 from app.services import install, saves_archive, saves_status, saves_store, saves_sync
 from app.services.errors import ManagerError
+from tests.save_tars import save_tar
 from tests.test_machine_api import mapi, put_tar  # noqa: F401 (fixture)
 from tests.test_saves import agents, api, associate, machine_ids, make_settings  # noqa: F401 (fixtures)
 
@@ -19,7 +20,12 @@ KEY = "splitfiction"        # clé du contexte : réserve et archives du manager
 
 
 def gz(text: str) -> bytes:
-    return b"\x1f\x8b" + text.encode()
+    """Vraie archive : une partie de 1000 octets datée 1000 (contenu selon `text`)."""
+    return save_tar({"_profil_/Documents/s.sav": (text.encode().ljust(1000, b"."), 1000)})
+
+
+# Copie du Deck sans base commune : partie nettement plus légère que celle du manager (règle de la taille)
+DECK = save_tar({"_profil_/Documents/s.sav": (b"deck", 5)})
 
 
 def put_version(settings, game: str, data: bytes, **kw) -> None:
@@ -151,7 +157,7 @@ def installed(monkeypatch, machines):
 
 
 def deck_with_game(agents, settings, version="16"):  # noqa: F811
-    deck = agents("steamdeck", games={GAME: (gz("deck"), None, 5)}, version=version)
+    deck = agents("steamdeck", games={GAME: (DECK, None, 5)}, version=version)
     associate(settings, deck)
     return deck, machine_ids(settings)["steamdeck"]
 
@@ -317,7 +323,7 @@ def test_status_skips_archived_games(agents, settings):  # noqa: F811
 
 
 def test_sync_auto_does_not_pull_an_archived_game(agents, settings):  # noqa: F811
-    deck = agents("steamdeck", games={GAME: (gz("deck"), None, 5)}, version="16", auto=True)
+    deck = agents("steamdeck", games={GAME: (DECK, None, 5)}, version="16", auto=True)
     associate(settings, deck)
     archived(settings)
     saves_sync.sync_auto(settings)
@@ -483,7 +489,7 @@ def test_catch_up_finds_an_old_agent_name_of_a_prefixed_archived_game(agents, se
     # Jeu d'arcade archivé sous sa clé préfixée ; le Deck (agent 16) revient avec son ancien dossier
     # « Blade Strangers » : il est reconnu par le nom d'affichage de l'archive et effacé sous ce nom
     prefixed, old = "segaallsbladestrangers", "Blade Strangers"
-    deck = agents("steamdeck", games={old: (gz("deck"), None, 5)}, version="16")
+    deck = agents("steamdeck", games={old: (DECK, None, 5)}, version="16")
     associate(settings, deck)
     deck_id = machine_ids(settings)["steamdeck"]
     put_version(settings, prefixed, gz("v1"))

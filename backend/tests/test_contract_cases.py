@@ -1,4 +1,4 @@
-"""Tables de cas partagées avec le lanceur (contract/cases/ : sync-decisions, names, limits).
+"""Tables de cas partagées avec le lanceur (contract/cases/ : sync-decisions, save-noise, names, limits).
 
 Règle codée des deux côtés : les deux suites la vérifient. Ce fichier applique les tables à
 `saves_sync.decide`, `saves.valid_game` / `clean_dir`, `machine_api` (identifiant de machine, empreinte,
@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from app.services import machine_api, saves, saves_sync
+from app.services import machine_api, saves, saves_measure, saves_sync
 from tests import contract_check as cc
 
 CASES = cc.CONTRACT_PATH.parent / "cases"
@@ -36,6 +36,7 @@ def expand(item):
 
 
 SYNC = load("sync-decisions.yaml")["cases"]
+NOISE = load("save-noise.yaml")
 NAMES = load("names.yaml")
 LIMITS = load("limits.yaml")
 
@@ -64,7 +65,8 @@ def test_decide_matches_the_shared_table(case):
     action = saves_sync.decide(case["base"], client["fingerprint"], manager["fingerprint"],
                                client_newest=client["newest"], manager_newest=manager["newest"],
                                client_content=client.get("content", ""),
-                               manager_content=manager.get("content", ""))
+                               manager_content=manager.get("content", ""),
+                               client_size=client.get("size"), manager_size=manager.get("size"))
     assert action == case["expect"]["manager"]
 
 
@@ -72,6 +74,18 @@ def test_decide_matches_the_shared_table(case):
 def test_the_two_vocabularies_agree_in_the_table(case):
     """Le verdict du lanceur (go) est celui de la correspondance pour le verdict du manager."""
     assert case["expect"]["go"] == GO_OF[case["expect"]["manager"]], case["name"]
+
+
+# ------------------------------------------------------------------ fichiers hors partie
+
+@pytest.mark.parametrize("rel", NOISE["noise"])
+def test_noise_files_match_the_shared_table(rel):
+    assert saves_measure.is_noise(rel), rel
+
+
+@pytest.mark.parametrize("rel", NOISE["save"])
+def test_save_files_match_the_shared_table(rel):
+    assert not saves_measure.is_noise(rel), rel
 
 
 # ------------------------------------------------------------------ noms

@@ -13,6 +13,7 @@ import json
 import shutil
 import ssl
 import subprocess
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,6 +44,7 @@ from app.services import (
     saves,
     saves_actions,
     saves_keys,
+    saves_measure,
     saves_status,
     saves_store,
     saves_sync,
@@ -59,6 +61,7 @@ from app.services.errors import ManagerError
 from app.services.jobs import Job
 from app.services.tasks import TaskQueue
 from tests import contract_check as cc
+from tests.save_tars import save_tar
 
 TOKEN = "jeton-saves"                 # jeton durable de l'agent (rendu par /v1/pair, jamais dans un code)
 SECRET = "secret-du-code"             # secret d'un code d'association : usage unique
@@ -126,6 +129,22 @@ class SavesAgent(BaseHTTPRequestHandler):
         self.st["log"].append({"method": method, "path": path,
                                "machine": self.headers.get("X-Wsq-Machine"), **extra})
 
+    def _measure(self, name: str, game: dict) -> dict:
+        """game_size, game_newest, game_content (agent 21) : mesure donnée par le test, sinon celle de
+        l'archive si elle est lisible ; rien pour un agent plus ancien."""
+        if int(self.st["version"]) < 21 or game.get("gone"):
+            return {}
+        given = self.st["measures"].get(name)
+        if given is None:
+            with tempfile.NamedTemporaryFile(suffix=".tar.gz") as f:
+                f.write(game["data"])
+                f.flush()
+                found = saves_measure.measure_archive(Path(f.name))
+            given = (found.size, found.newest, found.content) if found else None
+        if given is None:
+            return {}
+        return {"game_size": given[0], "game_newest": given[1], "game_content": given[2]}
+
     def _auth(self) -> bool:
         if not auth_ok(self.st, self.headers):
             self._send(401, b'{"detail":"jeton refuse"}')
@@ -159,6 +178,7 @@ class SavesAgent(BaseHTTPRequestHandler):
             games = [{"name": name, "fingerprint": "" if g.get("gone") else fp_of(g["data"]),
                       "newest": g["newest"], "size": g["size"], "state": self.st.get("states", {}).get(name, ""),
                       "content": self.st["contents"].get(name, ""),
+                      **self._measure(name, g),
                       **({"label": self.st["labels"][name]} if name in self.st["labels"] else {}),
                       **({"appid": self.st["appids"][name]} if name in self.st["appids"] else {}),
                       **({"dir": self.st["dirpaths"][name]} if name in self.st["dirpaths"] else {})}
@@ -222,7 +242,7 @@ class SavesAgent(BaseHTTPRequestHandler):
             return self._send(409, b'{"detail":"jeu en cours"}')
         if length > self.st.get("max", 1 << 30):
             return self._send(413, b'{"detail":"archive trop volumineuse"}')
-        if not body.startswith(b"GZ"):
+        if not body.startswith((b"GZ", b"\x1f\x8b")):
             return self._send(400, b'{"detail":"archive refusee"}')
         previous = self.st["games"].get(game)
         archived = previous is not None and fp_of(previous["data"]) != fp_of(body)
@@ -310,7 +330,7 @@ def agents(tmp_path):
     def make(host: str, games=None, busy=(), conflict=(), now=1000, token=TOKEN, cert_dir=None,
              os_name="linux", info_fail=False, old_status=None, no_saves_routes=False,
              secret=SECRET, old_pair=False, labels=None, dirs=None, no_dirs=False, dirpaths=None,
-             version="4", auto=False, no_manager=False, contents=None, appids=None):
+             version="4", auto=False, no_manager=False, contents=None, appids=None, measures=None):
         cert, key = make_cert(tmp_path / (cert_dir or host))
         st = {"host": host, "token": token, "busy": set(busy), "conflict": set(conflict),
               "now": now, "archived": [], "log": [], "os": os_name, "info_fail": info_fail,
@@ -318,7 +338,7 @@ def agents(tmp_path):
               "secret": secret, "pair_open": True, "old_pair": old_pair, "pairs": [], "bound": None,
               "labels": dict(labels or {}), "dirs": list(dirs or []), "no_dirs": no_dirs,
               "dirpaths": dict(dirpaths or {}), "contents": dict(contents or {}), "appids": dict(appids or {}),
-              "version": version, "auto": auto, "no_manager": no_manager, "manager": None, "manager_fp": "", "manager_ui": None,
+              "measures": dict(measures or {}), "version": version, "auto": auto, "no_manager": no_manager, "manager": None, "manager_fp": "", "manager_ui": None,
               "games": {name: fake_game(spec) for name, spec in (games or {}).items()}}
         handler = type("H", (SavesAgent,), {"st": st})
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -1809,17 +1829,18 @@ def test_behind_never_overwrites_a_machine_changed_locally(agents, tmp_path):
     assert next(s for s in status["games"][0]["machines"] if s["id"] == bid)["conflict"] is True
 
 
-def test_behind_with_unknown_base_pushes_the_newer_manager_version(agents, tmp_path):
-    """Base inconnue : la copie la plus récente gagne. Ici la version du manager (datée maintenant) est
-    plus récente que celle du client (date 500) : elle est poussée ; le client archive la sienne."""
-    b = agents("b-machine", games={"Jeu": (gz("local"), None, 500)}, auto=True)
+def test_behind_with_unknown_base_pushes_the_heavier_manager_version(agents, tmp_path):
+    """Base inconnue : règle de la taille. La partie du manager (1000 o) est nettement plus lourde que
+    celle du client (100 o, mesurée après téléchargement) : elle est poussée."""
+    local, v2 = tgz("local", 100, 500), tgz("v2", 1000, 400)
+    b = agents("b-machine", games={"Jeu": (local, None, 500)}, auto=True)
     settings = make_settings(tmp_path)
     associate(settings, b)
     b["st"]["log"].clear()
-    store_manager_version(settings, "jeu", gz("v2"))
+    store_manager_version(settings, "jeu", v2)
     results = saves_sync.sync_auto(settings)
     assert [r["action"] for r in results] == ["poussée"]
-    assert b["st"]["games"]["Jeu"]["data"] == gz("v2")
+    assert b["st"]["games"]["Jeu"]["data"] == v2
     assert saves_status.status(settings, ["Jeu"])["games"][0]["machines"][0]["action"] == "à jour"
 
 
@@ -2033,9 +2054,9 @@ HEX_A, HEX_B, HEX_C = "ab" * 32, "cd" * 32, "ef" * 32
     ("cd", "cd", "AB", 9, 1, "descendre"),
     ("ef", "cd", "ab", 9, 1, "conflit"),                     # les deux ont changé
     ("EF", "cd", "AB", 0, 0, "conflit"),
-    ("", "cd", "ab", 10, 5, "remonter"),                     # base inconnue : le plus récent
-    ("", "cd", "ab", 4, 5, "descendre"),                     # base inconnue : le plus ancien reçoit
-    ("", "cd", "ab", 5, 5, "conflit"),
+    ("", "cd", "ab", 10, 5, "conflit"),                      # base inconnue, tailles inconnues : jamais
+    ("", "cd", "ab", 4, 5, "conflit"),                       # la date seule (règle de la taille :
+    ("", "cd", "ab", 5, 5, "conflit"),                       # contract/cases/sync-decisions.yaml)
 ])
 def test_decide_three_way_table(base, client, manager, cn, mn, action):
     assert saves_sync.decide(base, client, manager, client_newest=cn, manager_newest=mn) == action
@@ -2052,6 +2073,17 @@ def test_decide_equal_content_is_a_false_conflict():
 
 def test_decide_replaces_behind_action():
     assert not hasattr(saves, "behind_action")
+
+
+def tgz(text: str, size: int, mtime: int) -> bytes:
+    """Vraie archive (mesurable) : une sauvegarde de `size` octets datée `mtime`."""
+    return save_tar({f"_profil_/Documents/{text}.sav": ((text * size)[:size].encode(), mtime)})
+
+
+def store_data(settings, game, data: bytes, newest=900) -> str:
+    saves_store.store(settings, game, part_with(settings, game, data), fingerprint=fp_of(data), newest=newest,
+                      size=len(data), profile=None, source="manager")
+    return fp_of(data)
 
 
 def store_v(settings, game, text, newest=900, content=""):
@@ -2181,7 +2213,10 @@ def test_agent_upload_behind_replaces_nothing_and_triggers_a_push(agents, tmp_pa
     response = agent_put(settings, monkeypatch, aid, gz("ancien"))
     assert response.status_code == 200 and response.json() == {"fingerprint": manager, "archived": "", "behind": True}
     d = saves_store.reserve_dir(settings, "jeu")
-    assert (d / "current.tar.gz").read_bytes() == gz("manager") and saves_store.archives(settings, "jeu") == archives_before
+    assert (d / "current.tar.gz").read_bytes() == gz("manager")
+    # La copie du client, qui va être remplacée, est gardée dans l'historique (une seule fois)
+    [kept] = [n for n in saves_store.archives(settings, "jeu") if n not in archives_before]
+    assert (d / f"{kept}.tar.gz").read_bytes() == gz("ancien")
     assert saves_store.conflict_versions(settings, "jeu") == []
     settings.auto_push_interval = 120
     calls = []
@@ -2271,22 +2306,23 @@ def test_resolve_task_pushes_to_clients_that_are_behind(agents, tmp_path):
 
 
 def test_resolve_keep_manager_without_stored_version_sends_it_to_the_client(agents, tmp_path):
-    b, settings, _bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)})
-    store_v(settings, "jeu", "manager")                              # base inconnue, copie plus ancienne
+    manager = tgz("manager", 1000, 400)
+    b, settings, _bid = one_auto(agents, tmp_path, {"Jeu": (tgz("local", 100, 500), None, 500)}, version="21")
+    store_data(settings, "jeu", manager)                             # base inconnue, partie plus légère
     row = saves_status.status(settings, ["Jeu"])["games"][0]
     assert row["machines"][0]["action"] == "descendre" and row["conflicts"] == [] and not row["conflict"]
     task = Task(id="r2", kind="saves", params={"op": "resolve", "game": "Jeu", "keep": "manager", "push": True})
     saves_actions.run_saves(settings, task, Job())
-    assert b["st"]["games"]["Jeu"]["data"] == gz("manager")       # poussée par la tâche (action « descendre »)
+    assert b["st"]["games"]["Jeu"]["data"] == manager             # poussée par la tâche (action « descendre »)
     after = saves_status.status(settings, ["Jeu"], refresh=True)["games"][0]
     assert after["machines"][0]["action"] == "à jour" and not after["conflict"]
 
 
 def test_resolve_keep_manager_leaves_an_older_client_to_the_push(agents, tmp_path):
-    """Pas de conflit (base inconnue, copie plus ancienne) : le départage ne marque rien ; le client est
+    """Pas de conflit (base inconnue, partie plus légère) : le départage ne marque rien ; le client est
     « en retard » et c'est la poussée (descendre) qui lui envoie la version du manager."""
-    _b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (gz("local"), None, 500)})
-    store_v(settings, "jeu", "manager")
+    _b, settings, bid = one_auto(agents, tmp_path, {"Jeu": (tgz("local", 100, 500), None, 500)}, version="21")
+    store_data(settings, "jeu", tgz("manager", 1000, 400))
     result = saves_actions.resolve(settings, "jeu", "manager")
     assert result["ok"] and result["behind"] == []
     assert saves_store.machine_state(settings, "jeu", bid) == ""
@@ -2345,9 +2381,9 @@ def test_client_declared_base_is_the_fallback(agents, tmp_path):
     b["st"]["states"] = {"Jeu": fp_of(gz("local"))}                 # client non modifié, manager différent
     machine = saves_status.status(settings, ["Jeu"])["games"][0]["machines"][0]
     assert (machine["action"], machine["base_source"]) == ("descendre", "client")
-    b["st"]["states"] = {}
+    b["st"]["states"] = {}                                          # base inconnue, copies non mesurées :
     machine = saves_status.status(settings, ["Jeu"])["games"][0]["machines"][0]
-    assert (machine["action"], machine["base_source"]) == ("descendre", "")
+    assert (machine["action"], machine["base_source"]) == ("conflit", "")      # jamais la date seule
 
 
 def test_manager_base_wins_over_the_client_declared_one(agents, tmp_path):

@@ -211,9 +211,9 @@ même liste fermée des deux côtés (`MAINTENANCE_COMMANDS` dans
 - Un jeu absent là où il est interdit ou requis : 422 avant tout appel.
 - `sync` envoie et reçoit les sauvegardes de partie avec les autres machines
   associées du réseau local (association une fois, en ligne de commande :
-  `--pair` sur l'autre machine, `--sync wsq://…` sur celle-ci). Conflit : la
-  version la plus lourde gagne (à taille égale, la plus récente), l'autre est
-  archivée. Les jeux en cours sont
+  `--pair` sur l'autre machine, `--sync wsq://…` sur celle-ci). Première
+  synchro (aucun état commun) : règle de la taille de la partie, comme le
+  manager (§2.7) ; les deux ont changé : conflit, rien n'est écrasé. Les jeux en cours sont
   ignorés. Le manager n'expose ni l'association ni `--sync forget`.
 - Sortie : lignes par jeu `  ✓ Jeu  message` (– ignoré, ✗ échec, → état),
   sections `▍<machine>` pour `sync` ; la fiche n'affiche que les lignes par jeu.
@@ -240,9 +240,24 @@ explicite, la machine source étant choisie.
   La machine de jeu en mode agent est listée d'office (`game-host`), non
   supprimable, sauf si une machine enregistrée a la même adresse.
 - **Copie du manager** (« Manager » à l'écran) : `<réserve>/<jeu>/current.tar.gz` (réserve : `WSQUASHFS_MGR_RESERVE_DIR`, `/backup` par défaut dans le conteneur, `state_dir/saves-reserve` hors conteneur) et `meta.json`
-  (`fingerprint`, `newest`, `size`, `profile`, `source`, `fetched_at`). Un remplacement
-  d'une version différente archive l'ancienne en `AAAAMMJJ-HHMMSS.tar.gz` (+
-  `.json`), 3 versions datées gardées. Même empreinte : rien d'archivé. Nom de
+  (`fingerprint`, `newest`, `size`, `profile`, `source`, `fetched_at`, `game` : mesure de la
+  partie). Un remplacement d'une version différente archive l'ancienne en
+  `AAAAMMJJ-HHMMSS.tar.gz` (+ `.json`). Rotation : les 3 versions datées les plus
+  récentes, plus la dernière de chaque machine (la courante compte pour la sienne),
+  plus la dernière qui a une partie. Même empreinte, ou même partie : rien
+  d'archivé. Avant toute poussée vers un client, sa copie est gardée comme version
+  datée (`kept_before_push`), sauf si le manager l'a déjà ou si elle n'a pas de
+  partie : l'historique contient toujours ce qu'une poussée remplace.
+- **Mesure de la partie** (`saves_measure.py`) : taille, date du plus récent et
+  empreinte des contenus, lues dans l'archive, sans les fichiers hors partie
+  (journaux, rapports de plantage, caches de pipeline et de shaders ;
+  `contract/cases/save-noise.yaml`). Gardée sous `game` dans chaque `.json`.
+- **Décision** (`decide`, mêmes cas que `decideSync` du lanceur :
+  `contract/cases/sync-decisions.yaml`) : base connue, le seul côté qui a changé
+  gagne, sauf une copie sans partie face à une copie qui en a (conflit) ; les deux
+  ont changé : conflit. Base inconnue : sans dernier état commun, la copie qui contient une partie gagne sur une copie sans partie, sinon la plus lourde (à moins de 10 % d'écart, la plus récente) ; taille inconnue : conflit à départager, jamais la date seule. La taille, la date et le contenu sont ceux de la partie, sans journaux ni caches (contract/cases/save-noise.yaml). Une copie sans partie
+  face à un manager vide n'est pas gardée. La copie d'un client est mesurée
+  après téléchargement (agent < 21) ou par sa liste (`game_size`, agent 21). Nom de
   jeu : sans `/`, sans `..`, sans point initial, 200 caractères au plus.
   Écritures par durable.py (`.part`, fsync, échange par lien physique).
 - **Pull** : `saves_list` puis `saves_get` (flux vers un `.part`), enregistrement

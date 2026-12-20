@@ -1,5 +1,61 @@
 # Done
 
+## TASK-039: Historique des sauvegardes : garder la dernière version de chaque machine
+**Priority:** P1 | **Tags:** sync, sauvegardes
+**Updated:** 2026-12-20 23:21
+
+**Constat (20/12/2026) :** dans `/backup/professorlaytonandthenewworldofsteam/`, les envois de SteamBox du 11/12 (19:00 et 19:41) ont disparu. Il n'y reste que les versions du 20/12, quasi vides : 4 essais du Deck en quelques minutes ont fait sortir de l'historique la seule version qui contenait la partie.
+
+**Cause :** `KEEP_ARCHIVES = 3` (`backend/app/services/saves_store.py:28`), appliqué par `prune` (l. 165-168) après chaque `store_archived`, sans regard pour la machine d'origine ni pour le contenu.
+
+**Principe (décision de l'utilisateur, 20/12) :** ce n'est pas au client de gérer les sauvegardes, c'est le rôle du manager. L'agent ne garde pas de copie avant une poussée (il ne met de côté que les changements jamais envoyés) : l'historique du manager doit donc toujours contenir ce qu'une poussée remplace (tâche du lanceur fermée pour cette raison).
+
+**Attendu :**
+- la rotation garde toujours la dernière version envoyée par **chaque** machine, en plus des 3 plus récentes ;
+- une version qui contient des fichiers de partie n'est pas supprimée au profit de versions qui n'en ont pas (même règle de « contenu de partie » que TASK-038) ;
+- l'interface permet de restaurer une version précise vers une machine (vérifier ce qui existe déjà).
+
+**Tests :** 4 envois d'une machine B après un envoi de A → la version de A est toujours là.
+
+### Plan
+
+Fait (21/12) :
+- `prune` garde les 3 plus récentes, plus la dernière version de chaque machine (la courante compte pour la sienne), plus la dernière version avec partie.
+- Copies identiques (même partie, même sans journaux) : pas de nouvelle version.
+- `store_history` : avant **toute** poussée (auto, manuelle, départage, restauration), la copie du client est gardée dans l'historique, sauf si le manager l'a déjà ou si elle n'a pas de partie ; si elle ne peut pas être gardée, la poussée n'a pas lieu. Même chose pour un envoi « en retard » (`saves_put`).
+- Restaurer : la fonction existait déjà (version → courante, puis envoi aux clients en retard) ; la fenêtre signale « copie de X gardée avant une mise à jour ». Il n'y a pas d'envoi direct vers une machine en conflit (il faut départager).
+
+---
+## TASK-038: Synchro auto : une sauvegarde sans partie ne doit jamais écraser les autres machines
+**Priority:** P0 | **Tags:** sync, sauvegardes, bug
+**Updated:** 2026-12-20 23:21
+
+**Constat (20/12/2026, Professor Layton and the New World of Steam) :** premier lancement sur le Steam Deck, où le jeu quittait au bout de 8 s. La sauvegarde envoyée ne contenait que `AppData/Local/Epic Games/.../EOSBootstrapper.log`. Le manager l'a retenue (`20261220-224702`) puis l'a **poussée vers SteamBox à 22:40:01**. Sur SteamBox, `LocalLow/LEVEL5 Inc_/…/Remote/Users/76561197960287777/` (les vraies sauvegardes de la partie) a été vidé à cette minute-là. Il n'y reste que `UserSettings0.sav`.
+
+**Cause (lecture du code) :** `decide` (`backend/app/services/saves_sync.py:349-379`). Le Deck n'avait aucune base pour ce jeu (`states` vide) : la règle « base inconnue » compare seulement `newest`, la date du fichier le plus récent (l. 377-379). Le journal EOS du jour bat la partie du 11/12 : le Deck est « remonté », puis la passe de descente (`_push_one`, boucle `auto_push_loop`) pousse vers SteamBox, dont l'état était la base précédente. De plus, sans en-tête `newest`, `machine_api.py:198-200` prend `time.time()` : la copie gagne à coup sûr. Même règle côté agent : `decideSync` (lanceur, `internal/savesync/sync.go:803-817`).
+
+**Attendu :**
+- base inconnue et le manager a déjà une version → **conflit** à départager, jamais « remonter » d'office ;
+- la version d'une machine sans fichier de partie (seulement journaux, caches, config de démarrage) ne remplace jamais une version qui en a ;
+- `newest` calculé sans les fichiers réécrits à chaque démarrage (`*.log`, `Logs/`, `*.upipelinecache`, caches de shaders, `CrashReportClient/`, `Manifest.ini`…) ;
+- en-tête `newest` absent → pas `time.time()`, mais traité comme inconnu (conflit) ;
+- même règle dans `decideSync` du lanceur (tâche liée à créer dans ce dépôt au moment du lot, ou dans le même lot : pas de legacy).
+
+**Tests :** reproduire le cas Layton (machine A avec partie avancée et base connue, machine B sans base qui envoie seulement un journal plus récent) : conflit, aucune poussée vers A.
+
+Liées : TASK-039 (historique), TASK-040 (récupération de Layton) ; lanceur TASK-040 (archive avant poussée), TASK-041 (premier lancement).
+
+### Plan
+
+Fait (21/12) :
+- Cause : la doc disait « la plus lourde gagne », mais `decide` (manager) et `decideSync` (lanceur) tranchaient par la date seule quand il n'y avait pas de base commune ; `best()` (la règle de la taille) ne servait qu'à l'affichage.
+- Règle de la taille appliquée à toutes les décisions automatiques : partie > pas de partie, puis la plus lourde, puis la plus récente à 10 % près ; taille inconnue → conflit. Avec une base connue, une copie sans partie ne remplace jamais une partie.
+- Taille, date et contenu mesurés sans journaux ni caches (`saves_measure.py`, `contract/cases/save-noise.yaml`), gardés sous `game` dans les .json ; anciennes versions mesurées au besoin.
+- `saves_put` : décision sur l'archive reçue, fin de `time.time()` ; copie sans partie face à rien : pas rangée. `_sync_auto` : copie téléchargée et mesurée une fois (cache `MEASURED`).
+- Lanceur (agent 21) : `decideSync` sur les mêmes cas, liste avec `game_size`/`game_newest`/`game_content`, pas d'envoi à la sortie d'un jeu sans partie.
+- Tests : cas Layton rejoué (envoi et synchro auto), 1 289 tests manager, couverture des modules de sauvegardes 93 % ; Go 100 % sur le nouveau code. Simulation à blanc sur les 134 couples réels : aucune décision ne change, Layton reste en conflit (rien poussé vers SteamBox).
+
+---
 ## TASK-036: Ajouter un jeu au Steam d'un client
 **Priority:** P2
 **Updated:** 2026-12-20 21:04

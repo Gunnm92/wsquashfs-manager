@@ -74,7 +74,8 @@ export async function openRestore(g) {
     };
     return el("div", { className: "rs-card" },
       el("div", { className: "rs-origin" }, icon("history", "sm"),
-        el("b", { textContent: v.archived_at ? `Remplacée ${ago(v.archived_at)}` : v.name, title: v.archived_at ? when(v.archived_at) : "" })),
+        el("b", { textContent: v.kept_before_push ? `Copie de ${v.source || "la machine"} gardée avant une mise à jour, ${ago(v.archived_at)}`
+          : v.archived_at ? `Remplacée ${ago(v.archived_at)}` : v.name, title: v.archived_at ? when(v.archived_at) : "" })),
       el("div", { className: "rs-meta" },
         el("span", { textContent: v.newest ? `Dernière partie : ${dayText(v.newest)}` : "Date de partie inconnue", title: v.newest ? when(v.newest) : "" }),
         el("span", { textContent: v.size ? size(v.size) : "Taille inconnue" }),
