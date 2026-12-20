@@ -20,6 +20,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 ---
 ```
 
+## TASK-036 — 2026-12-20
+**What:** « Ajouter à Steam… » : raccourci, cinq images et collection « WSquash » sur les clients, à la place de Steam ROM Manager.
+**Decisions:** Jeux de Steam ROM Manager jamais modifiés sans demande ; client absent : demande gardée.
+**Outcome:** Essai réel validé par l'utilisateur.
+
+---
+
 ## TASK-037 — 2026-12-19
 **What:** Choix de l'icône du jeu : les mêmes icônes SteamGridDB que « Images du jeu… » ; les `.ico` n'étaient pas demandées (Songs of Silence : 9 au lieu de 1).
 **Decisions:** `.ico` converties en PNG avant d'être intégrées ; le choix automatique les voit aussi ; icônes déjà intégrées inchangées.

@@ -1,5 +1,19 @@
 # Done
 
+## TASK-036: Ajouter un jeu au Steam d'un client
+**Priority:** P2
+**Updated:** 2026-12-20 21:04
+
+Remplacer Steam ROM Manager : « Ajouter à Steam… » (fiche, sélection, case à l'installation), avec nom et images choisis dans le manager. Demande l'agent 20 du lanceur. Client hors ligne : à son retour.
+
+### Plan
+
+- Fait : « Ajouter à Steam… » (fiche, sélection, case à l'installation) avec les cinq images ; retrait à la désinstallation et à la suppression, suivi au renommage.
+- Jeux de Steam ROM Manager reconnus, jamais modifiés sans demande ; client hors ligne ou lanceur ancien : demande gardée.
+- Collection « WSquash » faite par le lanceur.
+- Essai réel validé par l'utilisateur le 20/12.
+
+---
 ## TASK-037: Choix de l'icône : mêmes icônes SteamGridDB que pour Steam (.ico compris)
 **Priority:** P2
 **Updated:** 2026-12-19 13:35
