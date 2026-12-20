@@ -19,6 +19,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-040 — 2026-12-21
+**What:** Partie de Professor Layton introuvable (SteamBox, historique du manager, hôte Unraid) : perdue.
+**Decisions:** Conflit départagé en gardant la copie de SteamBox (ses réglages) ; le Deck la reçoit à la synchro suivante.
+
+---
+
 ## TASK-039 — 2026-12-21
 **What:** Historique : 3 versions récentes + la dernière de chaque machine + la dernière avec partie ; copie du client gardée avant toute poussée ; pas de version pour une copie identique.
 **Decisions:** Si la copie du client ne peut pas être gardée, la poussée n'a pas lieu ; une copie sans partie n'est pas gardée.

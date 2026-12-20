@@ -1,5 +1,27 @@
 # Done
 
+## TASK-040: Récupérer la partie de Professor Layton perdue sur SteamBox
+**Priority:** P1 | **Tags:** sauvegardes
+**Updated:** 2026-12-20 23:37
+
+La partie de SteamBox a été effacée le 20/12/2026 à 22:40 par la poussée du manager. Les fichiers se trouvaient sous `saves/professorlaytonandthenewworldofsteam/pfx/drive_c/users/steamuser/AppData/LocalLow/LEVEL5 Inc_/Professor Layton and the New World of Steam/Remote/Users/76561197960287777/`.
+
+Déjà vérifié, rien trouvé :
+- `/backup/<jeu>/` et `/backup/.archives` du manager ;
+- `~/.local/share/wsquashfs/backups` sur SteamBox.
+
+Reste à chercher :
+- instantanés btrfs ou sauvegardes Unraid du volume de SteamBox ;
+- `Users/ffffffcca95adee7/` (seul `UserSettings0.sav` reste) ;
+- éventuelle copie ailleurs (Steam Cloud non : émulateur Goldberg).
+
+Ne rien pousser vers SteamBox pour ce jeu avant d'avoir conclu. Si rien n'est récupérable, le dire à l'utilisateur.
+
+### Plan
+
+Conclu (21/12) : partie non récupérable. Elle n'était ni sur SteamBox, ni dans l'historique du manager (sortie par la rotation avant TASK-039), ni sur l'hôte Unraid (pas de sauvegarde appdata, pas d'instantané). L'utilisateur n'a pas d'autre sauvegarde : c'est le rôle du manager. Conflit départagé en gardant la copie de SteamBox (`20261220-224822-conflit-f07b93b3`, ses réglages) ; SteamBox à jour, le Deck la reçoit à la synchro suivante.
+
+---
 ## TASK-039: Historique des sauvegardes : garder la dernière version de chaque machine
 **Priority:** P1 | **Tags:** sync, sauvegardes
 **Updated:** 2026-12-20 23:21
