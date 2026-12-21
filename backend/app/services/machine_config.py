@@ -19,10 +19,9 @@ from __future__ import annotations
 import difflib
 import hashlib
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from ..config import Settings
-from . import scan
 from .agent import ConfigConflict
 from .autorun import KEY_HELP, KEY_NAME_RE, Autorun, decode_autorun
 from .durable import fsync_dir, write_atomic
@@ -680,20 +679,58 @@ def optiscaler_view(template: str, text: str, sha: str | None, path: str) -> dic
 
 # ------------------------------------------------------------------ dossiers de plateforme
 
-def platform_folders(settings: Settings) -> list[dict]:
-    """Dossiers de système (roms/<système>/) qui contiennent au moins une image :
-    [{id, system, path}], id = nom du système. Même déduction du système que la bibliothèque."""
-    found: dict[str, Path] = {}
-    for directory in settings.roms_dirs:
-        root = Path(directory).expanduser()
-        if not root.is_dir():
+def library_systems(settings: Settings) -> list[dict]:
+    """Systèmes des dossiers de base (`roms_roots`, ex. /roms) qui ont des images ou des dossiers de
+    jeux : [{path, name, root, images, folders}]. Sous-dossiers directs seulement. Liste de « Réglages »
+    (on y coche les dossiers affichés par la Bibliothèque) et plateformes de la page Configuration."""
+    out = []
+    for root in settings.roms_roots or settings.roms_dirs:
+        base = Path(root).expanduser()
+        try:
+            entries = sorted(base.iterdir())
+        except OSError:
             continue
-        for image, system in scan._find_images([directory], settings.scan_max_depth):
-            if not system or system in found:
+        for d in entries:
+            hidden_or_game = d.name.startswith(".") or d.name.lower().endswith((".pc", ".wine"))
+            if not d.is_dir() or hidden_or_game:
                 continue
-            rel = image.relative_to(root)
-            found[system] = root / system if len(rel.parts) > 1 else root
-    return [{"id": system, "system": system, "path": str(path)} for system, path in sorted(found.items())]
+            try:
+                names = [e.name.lower() for e in d.iterdir()]
+            except OSError:
+                continue
+            images = sum(n.endswith(".wsquashfs") for n in names)
+            folders = sum(n.endswith((".pc", ".wine")) for n in names)
+            if images or folders:
+                out.append({"path": str(d), "name": d.name, "root": str(base),
+                            "images": images, "folders": folders})
+    return out
+
+
+def platform_folders(settings: Settings) -> list[dict]:
+    """Plateformes réglables : les systèmes que propose « Réglages » (library_systems), cochés ou non :
+    décocher un dossier ne fait que le masquer dans la Bibliothèque (21/12/2026). [{id, system, path}],
+    id = nom du système (le premier trouvé s'il existe sous plusieurs dossiers de base)."""
+    seen: dict[str, str] = {}
+    for system in library_systems(settings):
+        seen.setdefault(system["name"], system["path"])
+    return [{"id": name, "system": name, "path": path} for name, path in sorted(seen.items())]
+
+
+def platforms_read(settings: Settings, info: dict) -> list[str] | None:
+    """Plateformes dont un client lit les réglages (`info` : /v1/info). Un dossier roms nommé « roms »
+    (structure Batocera, comme SteamBox, qui partage la ludothèque du manager) : toutes. Sinon, celle
+    dont le système porte le nom de son dossier d'installation (`games_dir`) : aibox et le Steam Deck
+    installent dans Games/non-steam, aucune (21/12/2026). None si l'agent ne dit rien de ses dossiers
+    (ancien ou injoignable) : rien n'est grisé."""
+    roms = [str(r).rstrip("/") for r in info.get("roms") or [] if r]
+    games_dir = str(info.get("games_dir") or "").rstrip("/")
+    if not roms and not games_dir:
+        return None
+    folders = platform_folders(settings)
+    if any(PurePosixPath(r).name == "roms" for r in roms):
+        return [f["id"] for f in folders]
+    name = PurePosixPath(games_dir).name if games_dir else ""
+    return [f["id"] for f in folders if f["system"] == name]
 
 
 def layer_path(base: Path, name: str) -> Path:

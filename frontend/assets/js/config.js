@@ -25,6 +25,7 @@ const cfg = {
   values: {},            // réglages du lanceur : { CLÉ: valeur }
   raw: null,             // texte brut du defaults.autorun, null : formulaire
   ini: null,             // brouillon OptiScaler
+  reads: {},             // plateformes dont chaque machine lit les réglages : { id: [plateformes] | null }
   loaded: false,
 };
 
@@ -111,8 +112,18 @@ function choosePlatform(value) {
   paintConfig();
 }
 
+// Plateforme utilisable avec la machine choisie : ses réglages sont lus à côté des images, donc seulement par
+// une machine qui installe dans ce dossier de la bibliothèque (SteamBox : roms/win). aibox et le Steam Deck
+// installent dans Games/non-steam : leurs réglages passent par le niveau Machine. Inconnu : utilisable.
+function readsPlatform(machine, id) {
+  const reads = machine ? cfg.reads[machine.id] : null;
+  return !Array.isArray(reads) || reads.includes(id);
+}
+
 function paintFilters() {
   const folder = cfg.folders.find((f) => f.id === cfg.platform);
+  const machine = chosenMachine();
+  const usable = cfg.folders.filter((f) => readsPlatform(machine, f.id));
   const machineBtn = el("button", { type: "button", role: "radio", className: cfg.platform ? "" : "on", "aria-checked": String(!cfg.platform),
     title: "Réglages de la machine, pour toutes ses plateformes" }, el("span", { textContent: "Machine" }));
   machineBtn.onclick = () => choosePlatform("");
@@ -120,15 +131,16 @@ function paintFilters() {
     "aria-haspopup": "menu", title: "Réglages d'une plateforme : ils remplacent ceux de la machine" },
     el("span", { textContent: folder ? `Plateforme : ${folder.system}` : "Plateforme" }), icon("chevd", "xs"));
   const wrap = el("span", { className: "cfg-plat" }, platBtn);
-  platBtn.onclick = () => openMenuNode(wrap, cfg.folders.map((f) => {
+  platBtn.onclick = () => openMenuNode(wrap, usable.map((f) => {
     const b = el("button", { type: "button", className: "menu-item", role: "menuitemradio", "aria-checked": String(f.id === cfg.platform) },
       f.id === cfg.platform ? icon("check", "sm") : el("span", { className: "nocheck" }), el("span", { textContent: f.system }),
       f.defaults || f.optiscaler ? el("span", { className: "muted fine", textContent: "réglée" }) : null);
     b.onclick = () => { closeMenu(); choosePlatform(f.id); };
     return b;
   }), platBtn);
-  platBtn.disabled = !cfg.folders.length;
+  platBtn.disabled = !usable.length;
   if (!cfg.folders.length) platBtn.title = "Aucune plateforme dans la bibliothèque";
+  else if (!usable.length) platBtn.title = `${machine.name} installe ses jeux hors de la bibliothèque : ses réglages se font au niveau Machine`;
   $("c-filters").replaceChildren(machineBtn, wrap);
   paintSteps();
 }
@@ -190,6 +202,14 @@ async function openScope() {
     return;
   }
   if (sig !== cfg.scopeSig) return;        // un autre choix entre-temps
+  const detail = scope.kind === "machine" ? view : inherit;
+  if (scope.machine && detail && "platforms" in detail) cfg.reads[scope.machine.id] = detail.platforms;
+  if (scope.kind === "folder" && !readsPlatform(scope.machine, scope.id)) {
+    toast(`${scope.machine.name} ne lit pas les réglages de la plateforme ${scope.id} : réglages de la machine`);
+    choosePlatform("");
+    return;
+  }
+  paintFilters();
   cfg.view = view;
   cfg.inherit = inherit;
   cfg.values = { ...view.defaults.values };

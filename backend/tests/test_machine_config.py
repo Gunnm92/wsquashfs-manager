@@ -421,6 +421,11 @@ class FakeHost:
         self.template = TEMPLATE
         self.env: dict[str, str] = {}
         self.writes: list[tuple[str, str]] = []
+        self.games_dir = ""
+        self.roms: list[str] = []
+
+    def info(self) -> dict:
+        return {"games_dir": self.games_dir, "roms": self.roms}
 
     def config(self, timeout: float = 30) -> dict:
         d, o = self.files["defaults"], self.files["optiscaler"]
@@ -683,3 +688,35 @@ def test_platform_profiles_follow_the_hardware_of_the_chosen_machine(machine, pl
     assert body["profile"]["id"] == "streaming" and body["profile"]["exact"] is True
     generic = by_id(client.get("/api/config/folders/win").json()["presets"], "streaming")
     assert "VKREFLEX" not in generic["values"]
+
+
+def test_machine_detail_lists_the_platforms_it_reads(machine, platform):
+    # SteamBox (dossier « roms », structure Batocera) : toutes les plateformes ; aibox et le Deck (Games,
+    # installent dans non-steam) : aucune ; seul games_dir connu : la plateforme de ce nom ; rien : None.
+    fake, client = machine
+    _, folder = platform
+    other = folder.parent / "adrenaline"
+    other.mkdir()
+    (other / "Jeu PSP.wsquashfs").write_bytes(b"x")
+    fake.roms, fake.games_dir = ["/userdata/roms/"], "/userdata/roms/win"
+    assert client.get("/api/config/machines/salon").json()["platforms"] == ["adrenaline", "win"]
+    fake.roms, fake.games_dir = ["/home/default/Games"], "/home/default/Games/non-steam"
+    assert client.get("/api/config/machines/salon").json()["platforms"] == []
+    fake.roms, fake.games_dir = [], "/data/win/"
+    assert client.get("/api/config/machines/salon").json()["platforms"] == ["win"]
+    fake.games_dir = ""
+    assert client.get("/api/config/machines/salon").json()["platforms"] is None
+
+
+def test_platforms_are_the_systems_of_settings_even_unticked(tmp_path, monkeypatch):
+    # Réglages › Bibliothèque n'affiche que win ; adrenaline, décoché, reste une plateforme réglable :
+    # cocher un dossier ne fait que l'afficher dans la Bibliothèque. Même liste que « Réglages ».
+    roms = tmp_path / "roms"
+    for system in ("win", "adrenaline"):
+        (roms / system).mkdir(parents=True)
+        (roms / system / "jeu.wsquashfs").write_bytes(b"x")
+    (roms / "vide").mkdir()
+    monkeypatch.setattr(deps.settings, "roms_roots", [str(roms)])
+    monkeypatch.setattr(deps.settings, "roms_dirs", [str(roms / "win")])
+    assert [f["id"] for f in mc.platform_folders(deps.settings)] == ["adrenaline", "win"]
+    assert [s["name"] for s in mc.library_systems(deps.settings)] == ["adrenaline", "win"]

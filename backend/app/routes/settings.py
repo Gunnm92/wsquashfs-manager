@@ -26,6 +26,7 @@ from ..config import (
 )
 from ..deps import SettingsDep
 from ..services import clients as clients_svc
+from ..services import machine_config as mc
 from ..services import trial as trial_svc
 from ..services.agent import agent_cert_path, fingerprint_pem
 from ..services.sgdb import tester_cle
@@ -196,27 +197,7 @@ def set_auto_push(settings: SettingsDep, body: AutoPushInterval):
 def config_systems(settings: SettingsDep):
     """Systèmes des dossiers de base (WSQUASHFS_MGR_ROMS_DIRS, ex. /roms) avec
     leur nombre d'images et de dossiers de jeux, pour « Réglages »."""
-    out = []
-    for root in settings.roms_roots or settings.roms_dirs:
-        base = Path(root).expanduser()
-        try:
-            entries = sorted(base.iterdir())
-        except OSError:
-            continue
-        for d in entries:
-            hidden_or_game = d.name.startswith(".") or d.name.lower().endswith((".pc", ".wine"))
-            if not d.is_dir() or hidden_or_game:
-                continue
-            try:
-                names = [e.name.lower() for e in d.iterdir()]
-            except OSError:
-                continue
-            images = sum(n.endswith(".wsquashfs") for n in names)
-            folders = sum(n.endswith((".pc", ".wine")) for n in names)
-            if images or folders:
-                out.append({"path": str(d), "name": d.name, "root": str(base),
-                            "images": images, "folders": folders})
-    return out
+    return mc.library_systems(settings)
 
 
 class ModeConfig(BaseModel):

@@ -166,7 +166,12 @@ def config_machine(settings: SettingsDep, machine_id: str):
     variables WSQUASHFS_* de l'agent qui l'emportent sur le fichier."""
     row = _machine_row(settings, machine_id)
     with _erreurs():
-        cfg = _host(settings, machine_id).config()
+        host = _host(settings, machine_id)
+        cfg = host.config()
+    try:
+        platforms = mc.platforms_read(settings, host.info())
+    except (ManagerError, TypeError):
+        platforms = None
     opti = cfg.get("optiscaler") or {}
     overrides = opti.get("overrides") or {}
     template = opti.get("template") or ""
@@ -190,6 +195,7 @@ def config_machine(settings: SettingsDep, machine_id: str):
         "profile": mc.match_profile(mc.effective_values(mc.defaults_values(defaults_text), env),
                                     mc.overrides_of(overrides.get("text") or ""), presets, model),
         "env": [{"key": key, "var": f"WSQUASHFS_{key}"} for key in mc.ENV_KEYS if f"WSQUASHFS_{key}" in env],
+        "platforms": platforms,          # plateformes dont il lit les réglages (None : inconnu)
         "warnings": {"lanceur": [], "optiscaler": [mc.WARN_OPTISCALER]},
     }
 
