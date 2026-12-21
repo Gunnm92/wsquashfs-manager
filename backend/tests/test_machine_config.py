@@ -661,3 +661,25 @@ def test_platform_routes_move_the_old_files_to_hidden_names(platform):
     view = client.get("/api/config/folders/win").json()
     assert view["defaults"]["path"].endswith("/.defaults.autorun")
     assert sorted(p.name for p in folder.iterdir()) == [".defaults.autorun", ".optiscaler.ini", "jeu.wsquashfs"]
+
+
+def test_platform_profiles_follow_the_hardware_of_the_chosen_machine(machine, platform, monkeypatch):
+    # Plateforme win vue avec SteamBox (RTX, 21/12) : Streaming avec Reflex et DLSS, comme sur la page de
+    # la machine ; sans machine choisie, profils génériques (FSR coupé seulement).
+    from app.routes import config as routes_config
+
+    monkeypatch.setattr(routes_config, "_hardware", lambda cfg, row: STREAM_RTX)
+    monkeypatch.setattr(clients_svc, "find_machine", lambda settings, machine_id: {"id": machine_id, "icon": None})
+    client, folder = platform
+    (folder / ".defaults.autorun").write_text("FSR=0\n")
+    body = client.get("/api/config/folders/win?machine=salon").json()
+    stream = by_id(body["presets"], "streaming")
+    assert stream["values"]["VKREFLEX"] == "1" and stream["recommended"] is True
+    # FSR=0 seul (Streaming générique écrit avant la correction) : Reflex et DLSS manquent, Standard est plus proche
+    assert body["profile"]["id"] == "standard"
+    (folder / ".defaults.autorun").write_text("FSR=0\nFSYNC=1\nVKREFLEX=1\n")
+    (folder / ".optiscaler.ini").write_text("[Upscalers]\nDx12Upscaler=dlss\n")
+    body = client.get("/api/config/folders/win?machine=salon").json()
+    assert body["profile"]["id"] == "streaming" and body["profile"]["exact"] is True
+    generic = by_id(client.get("/api/config/folders/win").json()["presets"], "streaming")
+    assert "VKREFLEX" not in generic["values"]

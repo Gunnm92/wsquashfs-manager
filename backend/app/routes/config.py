@@ -90,6 +90,24 @@ def _reference_template(settings, machine_id: str | None = None) -> str:
     return ""
 
 
+def _reference(settings, machine_id: str | None) -> tuple[str, dict | None]:
+    """(modèle OptiScaler, matériel) pour une plateforme, lus en une fois sur la machine choisie en
+    regard : les profils s'adaptent à son matériel (Streaming avec Reflex et DLSS sur une RTX, comme sur
+    la page de la machine). Sans modèle de sa part, celui de la première machine qui l'a installé ;
+    matériel None si aucune machine n'est choisie ou si elle est injoignable (profils génériques)."""
+    template, hardware = "", None
+    if machine_id:
+        try:
+            row = clients_svc.find_machine(settings, machine_id)
+            cfg = clients_svc.open_machine(settings, machine_id, timeout=8).config(timeout=8)
+        except (KeyError, ManagerError, TypeError):
+            pass
+        else:
+            template = str((cfg.get("optiscaler") or {}).get("template") or "")
+            hardware = _hardware(cfg, row)
+    return template or _reference_template(settings), hardware
+
+
 def _hardware(cfg: dict, row: dict) -> dict | None:
     """Description matérielle du client (GPU, DLSS, FSR 4…), None si inconnue : services/hardware.classify,
     avec l'icône choisie à la main (steamdeck) pour un agent trop ancien pour décrire son matériel."""
@@ -232,9 +250,9 @@ def config_folder(settings: SettingsDep, folder_id: str, machine: str | None = N
     with _erreurs():
         defaults_text, defaults_sha = mc.read_layer(defaults_path)
         opti_text, opti_sha = mc.read_layer(opti_path)
-        template = _reference_template(settings, machine) or (_reference_template(settings) if machine else "")
+        template, hardware = _reference(settings, machine)
     model = mc.model_values(mc.parse_optiscaler_schema(template))
-    presets = mc.presets_for(model)
+    presets = mc.presets_for(model, hardware)
     return {
         "folder": folder,
         "defaults": _defaults_block(str(defaults_path), defaults_text, defaults_sha),
