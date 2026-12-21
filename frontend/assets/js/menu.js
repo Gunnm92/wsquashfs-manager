@@ -120,8 +120,17 @@ export function filterGroupDropdown({ label, glyph, groups }) {
   return wrap;
 }
 
+// Clic hors du menu ouvert : il se referme. Les listes des filtres (.dd) et le déclencheur du menu
+// gèrent eux-mêmes ouverture et fermeture : sans cette exception, le clic qui ouvre un menu hors d'un
+// .dd remonte jusqu'ici et le referme aussitôt (bouton « Plateforme », 21/12/2026).
+export function closeOnOutsideClick(event) {
+  const menu = menus.open;
+  if (!menu || event.target.closest(".dd") || menu.contains(event.target) || menu.trigger?.contains(event.target)) return;
+  closeMenu();
+}
+
 export function init() {
-  document.addEventListener("click", (event) => { if (menus.open && !event.target.closest(".dd") && !menus.open.contains(event.target)) closeMenu(); });
+  document.addEventListener("click", closeOnOutsideClick);
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && menus.open) { closeMenu(); event.stopImmediatePropagation(); } });
   addEventListener("scroll", () => {
     if (!menus.open?.dataset.fixed) return;

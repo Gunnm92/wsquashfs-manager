@@ -7,7 +7,7 @@
 import { api } from "./api.js";
 import { $, el, emptyState, helpLink, icon, state, storage, toast, withTip } from "./core.js";
 import { notice } from "./detail/autorun.js";
-import { openMenuNode } from "./menu.js";
+import { closeMenu, openMenuNode } from "./menu.js";
 import { connected } from "./mode.js";
 import { iniBody, iniChanges, iniDirty, iniPreset, optiscalerDraft, optiscalerNode } from "./config-optiscaler.js";
 
@@ -124,7 +124,7 @@ function paintFilters() {
     const b = el("button", { type: "button", className: "menu-item", role: "menuitemradio", "aria-checked": String(f.id === cfg.platform) },
       f.id === cfg.platform ? icon("check", "sm") : el("span", { className: "nocheck" }), el("span", { textContent: f.system }),
       f.defaults || f.optiscaler ? el("span", { className: "muted fine", textContent: "réglée" }) : null);
-    b.onclick = () => choosePlatform(f.id);
+    b.onclick = () => { closeMenu(); choosePlatform(f.id); };
     return b;
   }), platBtn);
   platBtn.disabled = !cfg.folders.length;
