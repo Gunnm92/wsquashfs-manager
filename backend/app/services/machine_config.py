@@ -398,11 +398,13 @@ def _gaps(profile: dict, values: dict[str, str], ini: dict[str, dict[str, str]],
 
 def _hits(profile: dict, values: dict[str, str], ini: dict[str, dict[str, str]],
           model: dict[str, dict[str, str]]) -> int:
-    """Réglages distinctifs du profil (une valeur autre que le défaut) déjà en place."""
+    """Réglages distinctifs du profil déjà en place : une valeur autre que le défaut, ou écrite dans le
+    fichier même si elle vaut le défaut du lanceur (Streaming sans NVIDIA n'écrit que FSR=0 : sans cela,
+    rien ne le distingue de Standard, qui n'écrit rien, et la page affichait Standard, 21/12/2026)."""
     hits = 0
     for key, expected in profile["values"].items():
         item = GUIDE.get(key)
-        if item and item["graphic"] and expected and expected != item["default"] and values.get(key) == expected:
+        if item and item["graphic"] and expected and values.get(key) == expected:
             hits += 1
     for entry in profile["ini"]:
         section, key, expected = entry["section"], entry["key"], entry["value"]

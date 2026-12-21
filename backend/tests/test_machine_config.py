@@ -589,6 +589,15 @@ def test_profile_applied_before_full_detection_stays_recognised():
     assert {gap["key"] for gap in match["gaps"]} == {"FSYNC", "Upscalers.Dx12Upscaler"}
 
 
+def test_streaming_written_without_nvidia_is_recognised():
+    # Plateforme win (21/12) : Streaming sans carte NVIDIA n'écrit que FSR=0, qui est aussi le défaut du
+    # lanceur ; écrit dans le fichier, il distingue Streaming de Standard (qui n'écrit rien).
+    model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
+    presets = mc.presets_for(model)
+    match = mc.match_profile({"FSR": "0"}, {"Upscalers": {"Dx12Upscaler": "auto"}}, presets, model)
+    assert match["id"] == "streaming" and match["exact"] is True
+
+
 def test_untouched_configuration_stays_standard():
     model = mc.model_values(mc.parse_optiscaler_schema(TEMPLATE))
     match = mc.match_profile({}, {}, mc.presets_for(model, STREAM_RTX), model)
