@@ -1,5 +1,16 @@
 # Done
 
+## TASK-042: Sauvegardes : une copie nettement plus légère ne remplace jamais une plus lourde, même avec une base connue
+**Priority:** P0 | **Tags:** saves
+**Updated:** 2026-12-21 03:09
+
+Castlevania - Belmont's Curse, 21/12 : la partie du Deck (1 Mo) a été remplacée sur le manager par une copie de SteamBox de 232 Ko. La base était connue et seul SteamBox avait changé : la règle à trois points l'a fait gagner sans regarder la taille. Consigne de l'utilisateur : la plus lourde gagne, toujours.
+
+### Plan
+
+Fait : `decide` (manager) et `decideSync` (lanceur), base connue avec un seul côté changé : ce côté ne gagne plus si sa partie est nettement plus légère (`ahead` sur la taille seule, sans la date) → conflit. `best` pèse la partie (`weight` = game_size) quand tous les agents la donnent. Contrat : un ancien cas qui faisait gagner 100 o sur 29 Ko a été inversé, et 5 cas ajoutés (dont Castlevania). docs/agent.md mis à jour. Tests : manager 1 311, frontend 65, lanceur lint et go test.
+
+---
 ## TASK-041: Fichiers de réglages du dossier cachés : .defaults.autorun et .optiscaler.ini au lieu de _
 **Priority:** P2 | **Tags:** config, lanceur
 **Updated:** 2026-12-20 23:59

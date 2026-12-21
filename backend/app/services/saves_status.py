@@ -334,6 +334,8 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
                 state.update(state="présente", fingerprint=str(entry.get("fingerprint") or ""),
                              newest=int(entry.get("newest") or 0), size=size_of(entry),
                              content=str(entry.get("content") or ""))
+                if entry.get("game_size") is not None:    # poids de la partie (sans journaux ni caches)
+                    state["weight"] = size_of({"size": entry["game_size"]})
             states.append(state)
         verdict = label_states(states)
         versions = conflict_versions(settings, game)

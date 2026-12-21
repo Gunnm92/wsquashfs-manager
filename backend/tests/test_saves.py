@@ -1268,6 +1268,16 @@ def test_best_prefers_the_newest_when_sizes_are_close():
     assert saves_sync.best(states)["name"] == "aibox"
 
 
+def test_best_weighs_the_game_not_the_logs_and_caches():
+    # Castlevania : le Deck a la partie (1 Mo), SteamBox une copie plus récente gonflée de caches
+    states = [{"state": "présente", "name": "steamdeck", "size": 1_070_000, "weight": 1_061_205, "newest": 100},
+              {"state": "présente", "name": "SteamBox", "size": 3_000_000, "weight": 231_525, "newest": 200}]
+    assert saves_sync.best(states)["name"] == "steamdeck"
+    # un ancien agent ne donne pas le poids de la partie : retour à la taille pour tous
+    del states[1]["weight"]
+    assert saves_sync.best(states)["name"] == "SteamBox"
+
+
 def test_suggestion_prefers_the_heavier_even_when_older(agents, tmp_path):
     heavy = agents("heavy", games={"Jeu": (gz("lourd"), None, 100, 900)})
     recent = agents("recent", games={"Jeu": (gz("leger"), None, 300, 500)})

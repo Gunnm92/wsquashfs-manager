@@ -19,6 +19,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-042 — 2026-12-21
+**What:** Une copie nettement plus légère (moins de 90 % de la partie) ne remplace plus jamais une plus lourde, même avec une base connue : conflit (manager `decide`, lanceur `decideSync`) ; `best` pèse la partie.
+**Decisions:** Conflit plutôt que d'imposer la plus lourde (une vraie nouvelle partie n'est pas écrasée) ; garde sur la taille seule ; ancien agent sans game_size : inchangé.
+**Outcome:** Cas Castlevania (1 Mo du Deck remplacé par 232 Ko de SteamBox) couvert dans le contrat.
+
+---
+
 ## TASK-041 — 2026-12-21
 **What:** Réglages de plateforme cachés : `.defaults.autorun` et `.optiscaler.ini` au lieu de `_` (manager et lanceur).
 **Decisions:** Le lanceur lit encore l'ancien nom s'il est seul ; le manager renomme l'ancien fichier à la première lecture.

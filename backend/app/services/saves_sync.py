@@ -391,9 +391,11 @@ def best(states: list[dict]) -> dict | None:
     candidates = [s for s in states if s["state"] in PRESENT_STATES]
     if not candidates:
         return None
-    floor = max(s["size"] for s in candidates) * (1 - SIZE_TOLERANCE)
-    close = [s for s in candidates if s["size"] >= floor]
-    return max(close, key=lambda s: (s["newest"], s["size"]))
+    # Poids de la partie (`weight`, sans journaux ni caches) quand tous le donnent ; sinon la taille
+    weigh = "weight" if all("weight" in s for s in candidates) else "size"
+    floor = max(s[weigh] for s in candidates) * (1 - SIZE_TOLERANCE)
+    close = [s for s in candidates if s[weigh] >= floor]
+    return max(close, key=lambda s: (s["newest"], s[weigh]))
 
 
 BEHIND_LOCK = threading.Lock()      # un seul passage de sync_auto à la fois
@@ -414,8 +416,9 @@ def decide(base: str, client: str, manager: str, *, client_newest: int, manager_
     - « remonter » : le client est en avance (le manager archive sa version) ;
     - « descendre » : le client est en retard (le manager lui pousse sa version) ;
     - « conflit » : à départager, rien n'est remplacé.
-    Base connue : un seul côté a changé depuis la base, il gagne, sauf une copie sans partie face à
-    une copie qui en a (conflit) ; les deux ont changé : conflit. Base inconnue : règle de la taille
+    Base connue : un seul côté a changé depuis la base, il gagne, sauf si sa partie est nettement plus
+    légère que l'autre (`ahead` : sans partie face à une partie, ou moins de 90 % de son poids) :
+    conflit, la plus lourde n'est jamais remplacée par la plus légère ; les deux ont changé : conflit. Base inconnue : règle de la taille
     (`ahead`) ; taille inconnue d'un côté : conflit, jamais la date seule. Mêmes cas que decideSync
     du lanceur (contract/cases/sync-decisions.yaml)."""
     if not client:
@@ -429,11 +432,14 @@ def decide(base: str, client: str, manager: str, *, client_newest: int, manager_
     if client_size == 0 and manager_size == 0:
         return "à jour"
     if base:
-        if client != base:
-            if manager != base:
-                return "conflit"
-            return "conflit" if client_size == 0 and manager_size else "remonter"
-        return "conflit" if manager_size == 0 and client_size else "descendre"
+        if client != base and manager != base:
+            return "conflit"
+        winner = "remonter" if client != base else "descendre"
+        if client_size is not None and manager_size is not None:
+            order = ahead(client_size, 0, manager_size, 0)     # la taille seule, pas la date
+            if (order < 0 and winner == "remonter") or (order > 0 and winner == "descendre"):
+                return "conflit"    # le côté changé est nettement plus léger : il ne remplace pas
+        return winner
     if client_size is None or manager_size is None:
         return "conflit"
     order = ahead(client_size, client_newest, manager_size, manager_newest)
