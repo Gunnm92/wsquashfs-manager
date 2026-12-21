@@ -1,6 +1,6 @@
 // config.js — Configuration : réglages communs du lanceur, en couches comme le lanceur les lit.
 // Le client choisi en haut de page donne la couche « machine » (fichiers chez son agent) ; le menu
-// Plateforme donne la couche « plateforme » (_defaults.autorun et _optiscaler.ini du dossier du système),
+// Plateforme donne la couche « plateforme » (.defaults.autorun et .optiscaler.ini du dossier du système),
 // avec en regard la valeur héritée de la machine. « Toutes les plateformes » : on règle la machine.
 // Enregistrer : aperçu des changements, puis confirmation.
 
@@ -157,7 +157,7 @@ function paintEmpty() {
   $("c-client").hidden = true;
   $("c-body").replaceChildren(hasClients
     ? emptyState("monitor", "Sélectionne un client", "Choisis un client en haut de page pour régler sa machine, ou une plateforme dans le menu.")
-    : emptyState("folder", "Choisis une plateforme", "Les réglages d'une plateforme s'écrivent à côté de ses images (_defaults.autorun)."));
+    : emptyState("folder", "Choisis une plateforme", "Les réglages d'une plateforme s'écrivent à côté de ses images (.defaults.autorun)."));
 }
 
 const busy = (text) => el("div", { className: "notice info", role: "status" }, el("span", { className: "spinner" }), el("span", { textContent: text }));

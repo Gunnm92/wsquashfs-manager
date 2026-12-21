@@ -1,5 +1,21 @@
 # Done
 
+## TASK-041: Fichiers de réglages du dossier cachés : .defaults.autorun et .optiscaler.ini au lieu de _
+**Priority:** P2 | **Tags:** config, lanceur
+**Updated:** 2026-12-20 23:59
+
+Demande de l'utilisateur (21/12/2026) : `_defaults.autorun` et `_optiscaler.ini`, posés dans le dossier de chaque plateforme (`roms/<système>/`), s'affichent au milieu des images dans le gestionnaire de fichiers. Ils doivent commencer par un point pour être cachés. `_info.txt` vient de Batocera : on n'y touche pas.
+
+Lanceur : lecture des couches « dossier » (layers.go, launch.go, info.go, optiscaler.go). Manager : `machine_config.py` (`DEFAULTS_FILE`, `OPTI_FILE`), aide et textes de l'interface.
+
+### Plan
+
+Fait (21/12) :
+- Lanceur : `folderFile(nom)` (layers.go) lit `.nom` à côté de l'image, sinon l'ancien `_nom` s'il est seul : transition (le lanceur est publié avant que le manager renomme `roms/win/_defaults.autorun`, partagé avec SteamBox) et fichier écrit à la main. Le manager n'écrit les fichiers de plateforme que dans ses dossiers de roms ; le Deck n'en a pas (ses réglages : fichier machine par l'agent). Utilisée par les couches, `--info`, `--show` et le modèle OptiScaler. Tests `folderfile_test.go`, run-tests.sh et doc à jour.
+- Manager : `DEFAULTS_FILE=".defaults.autorun"`, `OPTI_FILE=".optiscaler.ini"` ; `layer_path` renomme un ancien `_nom` seul (le caché l'emporte si les deux existent ; dossier en lecture seule : l'ancien reste lu). Routes, aide et interface à jour ; 4 tests.
+- Réel : `roms/win/_defaults.autorun` et `_optiscaler.ini` seront renommés à la première ouverture de la plateforme dans le manager → publier le lanceur (SteamBox à jour) avant l'image du manager.
+
+---
 ## TASK-040: Récupérer la partie de Professor Layton perdue sur SteamBox
 **Priority:** P1 | **Tags:** sauvegardes
 **Updated:** 2026-12-20 23:37

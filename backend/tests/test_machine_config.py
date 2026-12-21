@@ -311,10 +311,10 @@ def test_platform_folders_only_systems_with_images(tmp_path, monkeypatch):
     roms = tmp_path / "roms"
     (roms / "win").mkdir(parents=True)
     (roms / "win" / "jeu.wsquashfs").write_bytes(b"x")
-    (roms / "win" / "_defaults.autorun").write_text("DXVK=1\n")
-    (roms / "win" / "_optiscaler.ini").write_text("[FSR]\nFsr4Update=true\n")
+    (roms / "win" / ".defaults.autorun").write_text("DXVK=1\n")
+    (roms / "win" / ".optiscaler.ini").write_text("[FSR]\nFsr4Update=true\n")
     (roms / "vide").mkdir()
-    (roms / "vide" / "_defaults.autorun").write_text("DXVK=1\n")
+    (roms / "vide" / ".defaults.autorun").write_text("DXVK=1\n")
     monkeypatch.setattr(deps.settings, "roms_dirs", [str(roms)])
     folders = mc.platform_folders(deps.settings)
     assert [f["id"] for f in folders] == ["win"]
@@ -324,7 +324,7 @@ def test_platform_folders_only_systems_with_images(tmp_path, monkeypatch):
 
 
 def test_layer_write_checks_sha_and_deletes_when_empty(tmp_path):
-    path = tmp_path / "_defaults.autorun"
+    path = tmp_path / ".defaults.autorun"
     assert mc.read_layer(path) == ("", None)
     assert mc.write_layer(path, "DXVK=1\n") == sha("DXVK=1\n")
     text, current = mc.read_layer(path)
@@ -358,11 +358,11 @@ def test_platform_defaults_written_from_form_and_preview_writes_nothing(platform
     body = {"values": {"DXVK": "0", "NVAPI": "1"}, "base_sha": None}
     preview = client.put("/api/config/folders/win/defaults?preview=1", json=body).json()
     assert preview["before"] == "" and "NVAPI=1" in preview["after"] and "+DXVK=0" in preview["diff"]
-    assert not (folder / "_defaults.autorun").exists()
+    assert not (folder / ".defaults.autorun").exists()
 
     done = client.put("/api/config/folders/win/defaults", json=body)
     assert done.status_code == 200
-    written = (folder / "_defaults.autorun").read_bytes().decode()     # CRLF, comme un autorun Windows
+    written = (folder / ".defaults.autorun").read_bytes().decode()     # CRLF, comme un autorun Windows
     assert written == preview["after"]
     assert done.json() == {"sha": sha(written)}
 
@@ -374,10 +374,10 @@ def test_platform_defaults_written_from_form_and_preview_writes_nothing(platform
 
 def test_platform_conflict_when_file_changed_since_read(platform):
     client, folder = platform
-    (folder / "_defaults.autorun").write_text("DXVK=1\n")
+    (folder / ".defaults.autorun").write_text("DXVK=1\n")
     stale = client.put("/api/config/folders/win/defaults", json={"values": {"DXVK": "0"}, "base_sha": sha("ancien\n")})
     assert stale.status_code == 409
-    assert (folder / "_defaults.autorun").read_text() == "DXVK=1\n"
+    assert (folder / ".defaults.autorun").read_text() == "DXVK=1\n"
 
 
 def test_platform_refuses_invalid_text_and_missing_body(platform):
@@ -386,7 +386,7 @@ def test_platform_refuses_invalid_text_and_missing_body(platform):
     assert bad.status_code == 422 and "CLÉ=valeur" in bad.json()["detail"]
     both = client.put("/api/config/folders/win/defaults", json={"text": "A=1\n", "values": {}, "base_sha": None})
     assert both.status_code == 422
-    assert not (folder / "_defaults.autorun").exists()
+    assert not (folder / ".defaults.autorun").exists()
 
 
 def test_unknown_platform_is_404_and_free_paths_are_never_used(platform):
@@ -402,13 +402,13 @@ def test_platform_optiscaler_partial_and_empty_deletes(platform, monkeypatch):
     values = {"FSR": {"Fsr4Update": "true"}}
     done = client.put("/api/config/folders/win/optiscaler", json={"values": values, "base_sha": None})
     assert done.status_code == 200
-    assert (folder / "_optiscaler.ini").read_text() == "[FSR]\nFsr4Update=true\n"
+    assert (folder / ".optiscaler.ini").read_text() == "[FSR]\nFsr4Update=true\n"
     detail = client.get("/api/config/folders/win").json()
     assert detail["optiscaler"]["reference"] is False
     assert detail["optiscaler"]["sections"][0]["keys"][0]["override"] is True
     removed = client.put("/api/config/folders/win/optiscaler",
                          json={"text": "", "base_sha": done.json()["sha"]})
-    assert removed.status_code == 200 and not (folder / "_optiscaler.ini").exists()
+    assert removed.status_code == 200 and not (folder / ".optiscaler.ini").exists()
 
 
 # ------------------------------------------------------------------ routes machine (faux agent)
@@ -613,3 +613,42 @@ def test_config_request_keeps_a_short_connect_timeout():
     host._head = dict
     host.config(timeout=30)
     assert seen["timeout"].connect == agent_mod.CONFIG_CONNECT and seen["timeout"].read == 30
+
+
+# ------------------------------------------------------------------ anciens noms (_defaults.autorun)
+
+def test_layer_path_renames_the_old_visible_name(tmp_path):
+    (tmp_path / "_defaults.autorun").write_text("DXVK=0\n")
+    path = mc.layer_path(tmp_path, mc.DEFAULTS_FILE)
+    assert path == tmp_path / ".defaults.autorun" and path.read_text() == "DXVK=0\n"
+    assert not (tmp_path / "_defaults.autorun").exists()
+    assert mc.layer_path(tmp_path, mc.OPTI_FILE) == tmp_path / ".optiscaler.ini"      # rien à renommer
+
+
+def test_layer_path_keeps_the_hidden_file_when_both_exist(tmp_path):
+    (tmp_path / "_optiscaler.ini").write_text("ancien\n")
+    (tmp_path / ".optiscaler.ini").write_text("nouveau\n")
+    assert mc.layer_path(tmp_path, mc.OPTI_FILE).read_text() == "nouveau\n"
+    assert (tmp_path / "_optiscaler.ini").read_text() == "ancien\n"          # jamais effacé sans le dire
+
+
+def test_layer_path_reads_the_old_name_when_it_cannot_be_renamed(tmp_path, monkeypatch):
+    old = tmp_path / "_defaults.autorun"
+    old.write_text("DXVK=0\n")
+
+    def refuse(self, target):
+        raise PermissionError("lecture seule")
+
+    monkeypatch.setattr(type(old), "rename", refuse)
+    assert mc.layer_path(tmp_path, mc.DEFAULTS_FILE) == old
+
+
+def test_platform_routes_move_the_old_files_to_hidden_names(platform):
+    client, folder = platform
+    (folder / "_defaults.autorun").write_text("DXVK=0\n")
+    (folder / "_optiscaler.ini").write_text("[FSR]\nFsr4Update=true\n")
+    listed = client.get("/api/config/folders").json()["folders"][0]
+    assert listed["defaults"] and listed["optiscaler"]
+    view = client.get("/api/config/folders/win").json()
+    assert view["defaults"]["path"].endswith("/.defaults.autorun")
+    assert sorted(p.name for p in folder.iterdir()) == [".defaults.autorun", ".optiscaler.ini", "jeu.wsquashfs"]

@@ -19,6 +19,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-041 — 2026-12-21
+**What:** Réglages de plateforme cachés : `.defaults.autorun` et `.optiscaler.ini` au lieu de `_` (manager et lanceur).
+**Decisions:** Le lanceur lit encore l'ancien nom s'il est seul ; le manager renomme l'ancien fichier à la première lecture.
+**Outcome:** Publier le lanceur avant l'image du manager.
+
+---
+
 ## TASK-040 — 2026-12-21
 **What:** Partie de Professor Layton introuvable (SteamBox, historique du manager, hôte Unraid) : perdue.
 **Decisions:** Conflit départagé en gardant la copie de SteamBox (ses réglages) ; le Deck la reçoit à la synchro suivante.

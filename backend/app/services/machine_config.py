@@ -2,11 +2,12 @@
 
 Ordre du lanceur, du plus faible au plus fort : défauts du lanceur, machine (fichier
 `~/.config/wsquashfs/defaults.autorun` puis variables WSQUASHFS_* qui l'emportent), dossier
-de plateforme (`<roms>/<système>/_defaults.autorun`), image, surcharge du jeu.
+de plateforme (`<roms>/<système>/.defaults.autorun`), image, surcharge du jeu.
 
 - Machine : lue et écrite par l'agent du client (services/agent.py, routes /v1/config*).
-- Plateforme : fichiers `_defaults.autorun` et `_optiscaler.ini` écrits par le manager, à côté
-  des images ; un jeu installé sur un client ne les voit pas.
+- Plateforme : fichiers cachés `.defaults.autorun` et `.optiscaler.ini` écrits par le manager, à
+  côté des images (un ancien `_defaults.autorun` ou `_optiscaler.ini` seul est renommé, voir
+  layer_path) ; un jeu installé sur un client ne les voit pas.
 
 Modèle OptiScaler : `optiscaler.ini` installé sur le client est le modèle complet ; le fichier
 partiel (`[Section]` + `Clé=valeur` changées) n'en garde que ce qui diffère. Le lanceur l'applique
@@ -26,8 +27,8 @@ from .agent import ConfigConflict
 from .autorun import KEY_HELP, KEY_NAME_RE, Autorun, decode_autorun
 from .durable import fsync_dir, write_atomic
 
-DEFAULTS_FILE = "_defaults.autorun"
-OPTI_FILE = "_optiscaler.ini"
+DEFAULTS_FILE = ".defaults.autorun"                    # cachés : pas au milieu des images
+OPTI_FILE = ".optiscaler.ini"
 MAX_BYTES = 64 * 1024
 
 # Clés montrées dans le formulaire, par groupe (aide et valeurs : services/autorun.KEY_HELP)
@@ -691,6 +692,22 @@ def platform_folders(settings: Settings) -> list[dict]:
             rel = image.relative_to(root)
             found[system] = root / system if len(rel.parts) > 1 else root
     return [{"id": system, "system": system, "path": str(path)} for system, path in sorted(found.items())]
+
+
+def layer_path(base: Path, name: str) -> Path:
+    """Chemin du fichier de plateforme caché `name` (« .defaults.autorun ») dans `base`. L'ancien nom
+    (« _defaults.autorun »), s'il est seul, est renommé ; s'il ne peut pas l'être (dossier en lecture
+    seule), il reste lu tel quel. Si les deux existent, le fichier caché l'emporte (comme au lanceur)."""
+    path = base / name
+    old = base / ("_" + name[1:])
+    if path.exists() or not old.is_file():
+        return path
+    try:
+        old.rename(path)
+        fsync_dir(base)
+    except OSError:
+        return old
+    return path
 
 
 def read_layer(path: Path) -> tuple[str, str | None]:

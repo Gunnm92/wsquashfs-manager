@@ -217,8 +217,8 @@ def config_folders(settings: SettingsDep):
     out = []
     for folder in mc.platform_folders(settings):
         base = Path(folder["path"])
-        out.append({**folder, "defaults": (base / mc.DEFAULTS_FILE).is_file(),
-                    "optiscaler": (base / mc.OPTI_FILE).is_file()})
+        out.append({**folder, "defaults": mc.layer_path(base, mc.DEFAULTS_FILE).is_file(),
+                    "optiscaler": mc.layer_path(base, mc.OPTI_FILE).is_file()})
     return {"folders": out}
 
 
@@ -228,17 +228,18 @@ def config_folder(settings: SettingsDep, folder_id: str, machine: str | None = N
     de la première machine qui l'a installé."""
     folder = _folder(settings, folder_id)
     base = Path(folder["path"])
+    defaults_path, opti_path = mc.layer_path(base, mc.DEFAULTS_FILE), mc.layer_path(base, mc.OPTI_FILE)
     with _erreurs():
-        defaults_text, defaults_sha = mc.read_layer(base / mc.DEFAULTS_FILE)
-        opti_text, opti_sha = mc.read_layer(base / mc.OPTI_FILE)
+        defaults_text, defaults_sha = mc.read_layer(defaults_path)
+        opti_text, opti_sha = mc.read_layer(opti_path)
         template = _reference_template(settings, machine) or (_reference_template(settings) if machine else "")
     model = mc.model_values(mc.parse_optiscaler_schema(template))
     presets = mc.presets_for(model)
     return {
         "folder": folder,
-        "defaults": _defaults_block(str(base / mc.DEFAULTS_FILE), defaults_text, defaults_sha),
+        "defaults": _defaults_block(str(defaults_path), defaults_text, defaults_sha),
         "optiscaler": {"reference": bool(template),
-                       **mc.optiscaler_view(template, opti_text, opti_sha, str(base / mc.OPTI_FILE))},
+                       **mc.optiscaler_view(template, opti_text, opti_sha, str(opti_path))},
         "presets": presets,
         "profile": mc.match_profile(mc.defaults_values(defaults_text), mc.overrides_of(opti_text), presets, model),
         "warnings": {"lanceur": [mc.WARN_PLATFORM], "optiscaler": [mc.WARN_PLATFORM, mc.WARN_OPTISCALER]},
@@ -247,8 +248,8 @@ def config_folder(settings: SettingsDep, folder_id: str, machine: str | None = N
 
 @router.put("/api/config/folders/{folder_id}/defaults")
 def config_folder_defaults(settings: SettingsDep, folder_id: str, body: ConfigBody, preview: bool = False):
-    """Écrit _defaults.autorun dans le dossier de plateforme (texte vide : fichier supprimé)."""
-    path = Path(_folder(settings, folder_id)["path"]) / mc.DEFAULTS_FILE
+    """Écrit .defaults.autorun dans le dossier de plateforme (texte vide : fichier supprimé)."""
+    path = mc.layer_path(Path(_folder(settings, folder_id)["path"]), mc.DEFAULTS_FILE)
     _choix(body.text, body.values)
     with _erreurs():
         current, sha = mc.read_layer(path)
@@ -262,8 +263,8 @@ def config_folder_defaults(settings: SettingsDep, folder_id: str, body: ConfigBo
 @router.put("/api/config/folders/{folder_id}/optiscaler")
 def config_folder_optiscaler(settings: SettingsDep, folder_id: str, body: OptiBody, preview: bool = False,
                              machine: str | None = None):
-    """Écrit _optiscaler.ini dans le dossier de plateforme (texte vide : fichier supprimé)."""
-    path = Path(_folder(settings, folder_id)["path"]) / mc.OPTI_FILE
+    """Écrit .optiscaler.ini dans le dossier de plateforme (texte vide : fichier supprimé)."""
+    path = mc.layer_path(Path(_folder(settings, folder_id)["path"]), mc.OPTI_FILE)
     _choix(body.text, body.values)
     with _erreurs():
         current, sha = mc.read_layer(path)
