@@ -309,8 +309,8 @@ sur le client).
   Un client plus ancien n'est pas déclaré.
 - **Client** : `wsquashfs-launcher --sync auto on` (persistant, à faire une fois
   par client) ; `--sync auto off` l'arrête. La carte du client porte alors la
-  pastille « auto ». Steam Deck : `wsquashfs-launcher --sync wake on` ajoute une synchro à chaque
-  sortie de veille, sans agent permanent.
+  pastille « auto ». Agent en marche, la synchro se fait aussi à chaque
+  sortie de veille du client.
 - **Ce que reçoit le manager** : la partie, archivée comme une version
   précédente (3 gardées). Pendant cet envoi, le manager ne renvoie rien à la
   client ; l'état de chaque client (dernière empreinte échangée) est dans
