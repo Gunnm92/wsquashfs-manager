@@ -37,8 +37,10 @@ nav.views > button.on > .count { background: var(--s2); }
 .clients .seg > button.off .cli-ico > .ico { opacity: .45; }
 .cli-ico > .dot { position: absolute; right: 0; bottom: -1px; width: 6px; height: 6px; background: #4a505c; box-shadow: 0 0 0 2px var(--s2); }
 .cli-ico > .dot.ok { background: var(--accent-400); }
+.cli-ico > .dot.away { background: var(--warn); }
 .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--faint); }
 .dot.ok { background: var(--accent-400); }
+.dot.away { background: var(--warn); }
 .client-info { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--faint); white-space: nowrap; }
 .client-info:empty { display: none; }
 .client-info.live { color: var(--accent-300); font-weight: 600; }

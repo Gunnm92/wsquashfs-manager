@@ -5,7 +5,7 @@ import { loadConfig, paintConfig } from "./config.js";
 import { loadHelp } from "./help.js";
 import { inst } from "./install.js";
 import { renderLibrary } from "./library.js";
-import { playingOn } from "./activity.js";
+import { linkOf, linkText, playingOn } from "./activity.js";
 import { connected } from "./mode.js";
 import { loadSaves, osIcon, paintSavesView, sv } from "./saves.js";
 import { openSettings, paintSettingsClients, settingsBusy, settingsChanges } from "./settings.js";
@@ -133,7 +133,7 @@ export function paintClients() {
   const seg = $("client-seg");
   const known = (id) => id === "all" || list.some((c) => c.id === id);
   if (!known(state.client)) state.client = known(storage.get(CLIENT_KEY)) ? storage.get(CLIENT_KEY) : list[0].id;
-  const sig = JSON.stringify(list.map((c) => [c.id, c.name, c.ok, c.icon, c.playing]));
+  const sig = JSON.stringify(list.map((c) => [c.id, c.name, c.ok, linkOf(c).key, c.icon, c.playing]));
   if (sig !== clientsSig) {
     clientsSig = sig;
     const choices = [...list, { id: "all", name: "Tous", ok: null }];
@@ -147,10 +147,10 @@ export function paintClients() {
         return all;
       }
       const playing = c.playing.length > 0;
-      // Icône du client, pastille d'état posée dessus (verte en ligne, grise hors ligne), puis le nom
-      const b = el("button", { type: "button", role: "radio", className: c.ok ? "" : "off",
-        title: playing ? `${c.name} : en jeu (${c.playing.join(", ")})` : `${c.name} : ${c.ok ? "en ligne" : "hors ligne"}` },
-        el("span", { className: "cli-ico" }, osIcon(c.icon, "sm"), el("span", { className: `dot${c.ok ? " ok" : ""}${playing ? " playing" : ""}`, ariaHidden: "true" })),
+      // Icône du client, pastille d'état posée dessus (verte en ligne, orange à distance, grise hors ligne), puis le nom
+      const b = el("button", { type: "button", role: "radio", className: linkOf(c).key ? "" : "off",
+        title: playing ? `${c.name} : en jeu (${c.playing.join(", ")})` : `${c.name} : ${linkText(c)}` },
+        el("span", { className: "cli-ico" }, osIcon(c.icon, "sm"), el("span", { className: `dot ${linkOf(c).key}${playing ? " playing" : ""}`, ariaHidden: "true" })),
         el("span", { className: "cname", textContent: c.name }),
         playing ? el("span", { className: "cplay", title: c.playing.join(", ") }, icon("play", "xs")) : null);
       b.dataset.client = c.id;
@@ -161,6 +161,8 @@ export function paintClients() {
     const on = b.dataset.client === state.client;
     b.classList.toggle("on", on);
     b.setAttribute("aria-checked", String(on));
+    const c = list.find((x) => x.id === b.dataset.client);         // « vu il y a 5 min » avance sans recréer le bouton
+    if (c && !c.playing.length) b.title = `${c.name} : ${linkText(c)}`;
   }
   placeInd(seg);
   // À côté : la partie en cours sur la machine affichée, sinon son espace libre ; rien pour « Tous » ou hors ligne

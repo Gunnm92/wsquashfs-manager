@@ -1,5 +1,18 @@
 # Done
 
+## TASK-047: Client hors de la maison affiché « hors ligne » alors qu'il parle au manager
+**Priority:** P1
+**Updated:** 2026-12-22 02:45
+
+Constat du 22/12/2026 : le Steam Deck, à distance, contacte bien le manager par l'adresse publique (POST /v1/events reçu), mais l'interface l'affiche hors ligne : elle ne regarde que si le manager peut joindre le client à son adresse privée.
+
+### Plan
+
+- Fait : activity.py date chaque appel reconnu d'un client (contacts.json, venu d'Internet ou non) ; aucun appel de plus vers les clients.
+- Fait : l'interface affiche « à distance, vu il y a X » (pastille orange) pour un appel venu d'Internet depuis moins d'une heure, sinon « hors ligne, vu il y a X ». Envois et installations restent inactifs.
+- Vérifié : toute la suite, tests/test_activity.py et frontend/tests/link.test.mjs. Reste à voir à l'écran avec le Deck.
+
+---
 ## TASK-046: Synchro par événements : plus de passage périodique vers les clients
 **Priority:** P1
 **Updated:** 2026-12-22 02:34

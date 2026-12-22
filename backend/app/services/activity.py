@@ -5,18 +5,23 @@ Deux sources, sans interrogation périodique des clients :
   référence (jeux en cours, manettes, version du lanceur), qui remplace l'état connu du client ;
 - POST /v1/events du lanceur (machine_api) : partie lancée ou terminée, entre deux relectures.
 
+Chaque requête reconnue d'un client est aussi datée (`contact`) : hors de la maison, il parle au
+manager par l'adresse publique alors que le manager ne peut pas le joindre.
+
 L'interface lit l'état et les nouveaux événements ici (GET /api/clients/activity), sans contacter
 les clients. Les événements de fin de partie sont aussi gardés dans activity.jsonl (historique borné).
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import threading
 import time
 from collections import deque
 
 from ..config import Settings
+from .durable import write_atomic
 
 EVENT_KINDS = ("start", "exit")
 CONTROLLER_KINDS = ("dualsense", "playstation", "xbox", "steam", "nintendo", "gamepad")
@@ -24,12 +29,47 @@ CRASH_SECONDS = 60                  # sortie en erreur avant ce délai : plantag
 MAX_EVENTS = 200                    # événements gardés en mémoire pour l'interface
 HISTORY_MAX = 2000                  # lignes de activity.jsonl au-delà desquelles on élague
 HISTORY_KEEP = 1000
+CONTACTS_FILE = "contacts.json"     # dernier appel de chaque client, gardé d'un démarrage à l'autre
+CONTACT_EVERY = 60                  # s : appels rapprochés (liste, envois), une seule écriture
 
 _lock = threading.Lock()
 _live: dict[str, dict[str, int]] = {}            # client → {jeu: début (s)}
 _controllers: dict[str, list[dict]] = {}         # client → manettes au dernier relevé
 _events: deque[dict] = deque(maxlen=MAX_EVENTS)
 _seq = 0
+_contacts: dict[str, dict] | None = None         # client → {at, away} ; None : pas encore lu
+
+
+def _load_contacts(settings: Settings) -> dict[str, dict]:
+    """Appelée sous _lock."""
+    global _contacts
+    if _contacts is None:
+        try:
+            data = json.loads((settings.state_dir / CONTACTS_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        _contacts = {k: {"at": v["at"], "away": bool(v.get("away"))} for k, v in data.items()
+                     if isinstance(v, dict) and isinstance(v.get("at"), int)} if isinstance(data, dict) else {}
+    return _contacts
+
+
+def contact(settings: Settings, machine_id: str, address: str) -> None:
+    """Requête reconnue d'un client, venue de `address` : `away` si c'est une adresse d'Internet."""
+    try:
+        away = ipaddress.ip_address(address).is_global
+    except ValueError:
+        away = False
+    now = int(time.time())
+    with _lock:
+        contacts = _load_contacts(settings)
+        before = contacts.get(machine_id)
+        if before and before["away"] == away and now - before["at"] < CONTACT_EVERY:
+            return
+        contacts[machine_id] = {"at": now, "away": away}
+        try:
+            write_atomic(settings.state_dir / CONTACTS_FILE, json.dumps(contacts) + "\n")
+        except OSError:
+            pass                                        # date perdue au redémarrage, rien de plus
 
 
 def clean_controllers(value: object) -> list[dict]:
@@ -66,6 +106,8 @@ def forget(machine_id: str) -> None:
     with _lock:
         _live.pop(machine_id, None)
         _controllers.pop(machine_id, None)
+        if _contacts:
+            _contacts.pop(machine_id, None)
 
 
 def record(settings: Settings, machine: dict, event: dict) -> dict:
@@ -112,12 +154,13 @@ def _history(settings: Settings, entry: dict) -> None:
         pass                                            # l'historique n'empêche jamais l'événement
 
 
-def snapshot(since: int = -1) -> dict:
-    """État pour l'interface : jeux en cours et manettes par client, événements après `since`
+def snapshot(settings: Settings, since: int = -1) -> dict:
+    """État pour l'interface : jeux en cours, manettes et dernier appel par client, événements après `since`
     (tous si négatif ; aucun si `since` vaut 0 et qu'il n'y en a pas encore)."""
     with _lock:
         return {
             "seq": _seq,
+            "contacts": {mid: dict(c) for mid, c in _load_contacts(settings).items()},
             "live": {mid: [{"game": g, "since": s} for g, s in sorted(games.items(), key=lambda x: x[1])]
                      for mid, games in _live.items()},
             "controllers": {mid: list(c) for mid, c in _controllers.items()},
@@ -127,8 +170,9 @@ def snapshot(since: int = -1) -> dict:
 
 def reset() -> None:
     """Remise à zéro (tests)."""
-    global _seq
+    global _seq, _contacts
     with _lock:
+        _contacts = None
         _live.clear()
         _controllers.clear()
         _events.clear()

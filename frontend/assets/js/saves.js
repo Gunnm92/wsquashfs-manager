@@ -10,7 +10,7 @@ import { paintSaves } from "./actions.js";
 import { paintClients, showView } from "./header.js";
 import { renderLibrary } from "./library.js";
 import { filterDropdown, menus, openMenuNode } from "./menu.js";
-import { loadActivity, playingOn } from "./activity.js";
+import { linkOf, linkText, loadActivity, playingOn } from "./activity.js";
 import { busyIcons } from "./aicons.js";
 import { connected } from "./mode.js";
 import { menuItem, onMachine } from "./saves-machines.js";
@@ -315,10 +315,10 @@ function paintSvList() {
   $("sv-size").textContent = base.length ? ` · ${bigSize(total, 2)}` : "";
   $("sv-size").title = !scope ? "Sur tous les clients" : scope.ok ? `Sur ${scope.name}` : `${scope.name} hors ligne : tailles à sa dernière synchro`;
   $("sv-client").hidden = !scope;
-  if (scope) $("sv-client").replaceChildren(el("span", { className: `dot${scope.ok ? " ok" : ""}`, ariaHidden: "true" }), el("span", { textContent: scope.name }));
+  if (scope) $("sv-client").replaceChildren(el("span", { className: `dot ${linkOf(scope).key}`, ariaHidden: "true" }), el("span", { textContent: scope.name }));
   const off = Boolean(scope && !scope.ok);
   $("sv-offline").hidden = !off;
-  $("sv-offline").replaceChildren(...(off ? [icon("wifi"), el("span", { textContent: `${scope.name} est hors ligne : sauvegardes connues à sa dernière synchro. Rien ne peut être envoyé avant son retour.` })] : []));
+  $("sv-offline").replaceChildren(...(off ? [icon("wifi"), el("span", { textContent: `${scope.name} est ${linkText(scope)} : sauvegardes connues à sa dernière synchro. ${linkOf(scope).key === "away" ? "Il se synchronise de lui-même (sortie de jeu, réveil) ; le manager ne peut rien lui envoyer d'ici." : "Rien ne peut être envoyé avant son retour."}` })] : []));
 
   const conflicts = base.filter((r) => r.sync.kind === "conflict").length;
   const syncs = base.filter((r) => r.sync.kind === "send" || r.sync.kind === "get").length;
@@ -787,9 +787,9 @@ function paintSaveDetail() {
     const offline = !m.ok || s?.state === "injoignable";
     const has = !offline && s && PRESENT_STATES.has(s.state);
     const late = has && ["descendre", "conflit"].includes(s.action);
-    const sub = offline ? "hors ligne" : has ? (s.synced ? ago(s.synced) : "jamais synchronisé") : "pas de copie";
+    const sub = offline ? linkText(m) : has ? (s.synced ? ago(s.synced) : "jamais synchronisé") : "pas de copie";
     return el("div", { className: "svd-mrow" },
-      el("span", { className: "cli-ico big" }, osIcon(m.icon), el("span", { className: `dot${m.ok ? " ok" : ""}`, ariaHidden: "true" })),
+      el("span", { className: "cli-ico big" }, osIcon(m.icon), el("span", { className: `dot ${linkOf(m).key}`, ariaHidden: "true" })),
       el("span", { className: "svd-mname" }, el("b", { textContent: m.name }), el("small", { textContent: sub })),
       clientActs(m, s) || "",
       el("span", { className: `svd-mark ${has && !late ? "ok" : late ? "warn" : "off"}`, role: "img",

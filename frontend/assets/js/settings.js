@@ -1,7 +1,7 @@
 // settings.js — Page Réglages : mode, systèmes, bibliothèque, tâches de nuit, clients, enregistrement.
 
 import { api } from "./api.js";
-import { $, bigSize, el, icon, state, storage, toast } from "./core.js";
+import { $, bigSize, cap, el, icon, state, storage, toast } from "./core.js";
 import { TRIAL_DURS, paintTrial, trialPrefs } from "./detail/detail.js";
 import { loadDoctor } from "./doctor.js";
 import { placeInd, showView } from "./header.js";
@@ -11,7 +11,7 @@ import { openMenuNode } from "./menu.js";
 import { applyMode, connected, hostName, hostOn, isTrial, useForTrials } from "./mode.js";
 import { loadSaves, osIcon, sv } from "./saves.js";
 import { machineMenu } from "./saves-machines.js";
-import { PAD_ICON, PAD_LABEL, controllersOf, playingOn, spanText } from "./activity.js";
+import { PAD_ICON, PAD_LABEL, controllersOf, linkText, playingOn, spanText } from "./activity.js";
 import { openPair } from "./saves-ops.js";
 import { loadSettingsDirs } from "./settings-dirs.js";
 
@@ -359,7 +359,7 @@ function clientRow(m) {
       title: playing ? playing.map((p) => `${p.game} depuis ${spanText(Date.now() / 1000 - p.since)}`).join("\n") : "" },
       el("span", { className: "st-led" }),
       el("span", { textContent: playing ? `En jeu : ${playing.map((p) => p.game).join(", ")}`
-        : ok ? (free ? `En ligne · ${bigSize(free)} libres` : "En ligne") : "Hors ligne" })),
+        : ok ? (free ? `En ligne · ${bigSize(free)} libres` : "En ligne") : cap(linkText(m)) })),
     el("div", { className: "st-order" }, step(-1, "Monter"), step(1, "Descendre")),
     el("div", { className: "dd" }, menu));
 }

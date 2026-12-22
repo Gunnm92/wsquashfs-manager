@@ -108,6 +108,7 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
             raise HTTPException(status_code=401, detail="jeton refusé")
         if not _MACHINE_HEADER.fullmatch(request.headers.get("x-wsq-machine", "")):
             raise HTTPException(status_code=400, detail="identifiant de machine absent ou invalide")
+        activity.contact(settings_of(), found["id"], request.client.host if request.client else "")
         return found
 
     Machine = Annotated[dict, Depends(caller)]

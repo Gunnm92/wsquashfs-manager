@@ -4,7 +4,7 @@
 // visible : jamais les clients eux-mêmes (ils envoient leurs événements au manager).
 
 import { api } from "./api.js";
-import { toast } from "./core.js";
+import { ago, toast } from "./core.js";
 import { paintClients } from "./header.js";
 import { connected } from "./mode.js";
 import { loadSaves } from "./saves.js";
@@ -12,7 +12,20 @@ import { paintSettingsClients } from "./settings.js";
 
 const POLL = 20000;
 
-export const act = { live: {}, controllers: {}, seq: null };
+const AWAY_FOR = 3600;      // s : au-delà, un client à distance qui ne dit plus rien est « hors ligne »
+
+export const act = { live: {}, controllers: {}, contacts: {}, seq: null };
+
+// État de liaison d'un client ({id, ok}) : { key, label, seen }. « à distance » : le manager ne peut pas le
+// joindre, mais lui a appelé depuis Internet il y a moins d'une heure (sortie de jeu, réveil, --sync).
+export function linkOf(m) {
+  if (m.ok) return { key: "ok", label: "en ligne", seen: "" };
+  const last = act.contacts[m.id];
+  const seen = last ? `vu ${ago(last.at)}` : "";
+  return last?.away && Date.now() / 1000 - last.at < AWAY_FOR
+    ? { key: "away", label: "à distance", seen } : { key: "", label: "hors ligne", seen };
+}
+export const linkText = (m) => { const l = linkOf(m); return l.seen ? `${l.label}, ${l.seen}` : l.label; };
 
 // Jeux en cours sur un client : [{game, since}]
 export const playingOn = (id) => act.live[id] || [];
@@ -55,6 +68,7 @@ export async function loadActivity() {
     const r = await api(`/api/clients/activity?since=${first ? 0 : act.seq}`, { timeout: 15000 });
     act.live = r.live || {};
     act.controllers = r.controllers || {};
+    act.contacts = r.contacts || {};
     if (!first) (r.events || []).forEach(notify);
     act.seq = r.seq;
     paintClients();

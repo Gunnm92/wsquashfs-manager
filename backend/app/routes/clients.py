@@ -132,10 +132,10 @@ def saves_machine_icon(settings: SettingsDep, machine_id: str, body: SavesMachin
 
 
 @router.get("/api/clients/activity")
-def clients_activity(since: int = -1):
-    """Jeux en cours et manettes par client, événements de partie après `since` : lu par l'interface
+def clients_activity(settings: SettingsDep, since: int = -1):
+    """Jeux en cours, manettes et dernier appel par client, événements de partie après `since` : lu par l'interface
     sans contacter les clients (l'état vient des relectures et des événements qu'ils envoient)."""
-    return activity.snapshot(since)
+    return activity.snapshot(settings, since)
 
 
 @router.post("/api/saves/machines/{machine_id}/update")

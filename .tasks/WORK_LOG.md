@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-047 — 2026-12-22
+**What:** Un client hors de la maison est affiché « à distance, vu il y a X » au lieu de « hors ligne ».
+**Decisions:** Date du dernier appel reçu de lui, venu d'Internet ; une heure au plus. Aucun contact supplémentaire.
+**Outcome:** À confirmer à l'écran avec le Deck.
+
+---
+
 ## TASK-046 — 2026-12-22
 **What:** Plus de passage toutes les 2 minutes : le manager ne contacte un client que sur événement (annonce, fin de partie, partie reçue, démarrage du manager).
 **Decisions:** Réglage oui/non `auto_push` à la place de l'intervalle ; un seul client contacté par événement.

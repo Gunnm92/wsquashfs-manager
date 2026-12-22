@@ -5,6 +5,7 @@ import { paintInitials, thumb } from "./art.js";
 import { PREFIX_SIZE_TIP, countLabel, headLabel, layoutToggle, paintTodo, plural, selectAllBox, sortHeader, toggleSelbar, todoChip } from "./collection.js";
 import { $, bigSize, cap, dotIc, el, emptyState, icon, size, stagger, state, storage, toast } from "./core.js";
 import { markCurrent, openDetail, renderDetailHeader } from "./detail/detail.js";
+import { linkOf, linkText } from "./activity.js";
 import { chosenClient, paintRefreshAgo } from "./header.js";
 import { inst, instCell, instPins, machineIcon, machineOf, missingItems, onClient } from "./install.js";
 import { uninstallMissing } from "./install-dialog.js";
@@ -269,7 +270,7 @@ function paintScope(scope) {
   const offline = scope?.status === "offline", error = scope?.status === "error";
   note.hidden = !offline && !error;
   note.replaceChildren(...(note.hidden ? [] : [icon("wifi"), el("div", { className: "body" }, el("span", {
-    textContent: offline ? `${scope.client.name} est hors ligne : liste des images installées indisponible. La liste complète reste affichée.`
+    textContent: offline ? `${scope.client.name} est ${linkText(scope.client)} : liste des images installées indisponible. La liste complète reste affichée.`
       : `État d'installation de ${scope.client.name} indisponible : la liste complète reste affichée.` }))]));
 }
 
@@ -296,7 +297,7 @@ export function renderLibrary() {
   // Au-dessus du titre : la machine affichée (pastille d'état et nom), rien pour « Tous »
   const client = chosenClient();
   $("lib-client").hidden = !client;
-  if (client) $("lib-client").replaceChildren(el("span", { className: `dot${client.ok ? " ok" : ""}`, ariaHidden: "true" }), el("span", { textContent: client.name }));
+  if (client) $("lib-client").replaceChildren(el("span", { className: `dot ${linkOf(client).key}`, ariaHidden: "true" }), el("span", { textContent: client.name }));
   // Sous la liste : le compte des lignes affichées quand un filtre en masque
   $("visible-count").textContent = visible.length === base ? "" : `${countLabel(visible.length, base)} affichés`;
   paintScope(scope);
