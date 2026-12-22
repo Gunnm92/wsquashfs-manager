@@ -548,8 +548,12 @@
           <div class="seg st-seg" id="st-autopush" role="radiogroup" aria-label="Synchronisation automatique"><span class="ind" aria-hidden="true"></span></div>
         </div>
         <div class="st-row">
-          <div class="st-txt"><b>Adresse du manager pour les clients</b><span>Adresse par laquelle les clients joignent ce manager (HTTPS). Déclarée à chaque client associé (agent version 9 ou plus) ; vide : pas de synchro automatique.</span><span class="st-fp mono" id="st-machine-fp"></span></div>
-          <input class="st-input mono" id="st-machine-url" autocomplete="off" placeholder="https://192.168.1.10:8790" aria-label="Adresse du manager pour les clients">
+          <div class="st-txt"><b>Adresse privée du manager</b><span>Celle du réseau de la maison (HTTPS), donnée à chaque client associé. Vide : pas de synchro automatique.</span><span class="st-fp mono" id="st-machine-fp"></span></div>
+          <input class="st-input mono" id="st-machine-url" autocomplete="off" placeholder="https://192.168.1.10:8790" aria-label="Adresse privée du manager">
+        </div>
+        <div class="st-row">
+          <div class="st-txt"><b>Adresse publique du manager</b><span>Facultative. Un client l'utilise quand l'adresse privée ne répond pas, par exemple un Steam Deck hors de la maison. Sur la box, ouvrir ce port vers celui de l'adresse privée. Un client la reçoit quand il est à la maison.</span></div>
+          <input class="st-input mono" id="st-public-url" autocomplete="off" placeholder="https://mon-adresse.fr:8790" aria-label="Adresse publique du manager">
         </div>
       </div>
     </section>

@@ -31,6 +31,7 @@ from app.config import (
     Settings,
     get_settings,
     save_machine_url,
+    save_public_url,
     save_saves_machines,
     save_saves_order,
     saves_client_id,
@@ -167,11 +168,14 @@ class SavesAgent(BaseHTTPRequestHandler):
                     "session_process": "emulationstation", "os": self.st["os"],
                     "games_dir": "/home/arcade/Games", "games_dir_set": False, "auto": self.st["auto"],
                     "manager": self.st["manager_fp"], "manager_ui": self.st["manager_ui"] or "",
+                    "manager_public": self.st["manager_public"] or "",
                     "build": "", "playing": [], "controllers": []}
             if self.st["manager_ui"] is None:
                 del info["manager_ui"]
+            if self.st["manager_public"] is None:
+                del info["manager_public"]
             # sans manager_ui : agent d'avant la version 10, hors du contrat courant
-            return self._send(200, json.dumps(info).encode(), contract=self.st["manager_ui"] is not None)
+            return self._send(200, json.dumps(info).encode(), contract=None not in (self.st["manager_ui"], self.st["manager_public"]))
         if url.path == "/v1/saves/list":
             if self.st.get("no_saves_routes"):         # agent v2 : route inconnue du routeur Go
                 return self._send(404, b"404 page not found\n", ctype="text/plain; charset=utf-8")
@@ -216,6 +220,8 @@ class SavesAgent(BaseHTTPRequestHandler):
             self.st["manager_fp"] = body.get("fingerprint", "")
             if self.st["manager_ui"] is not None:      # agent qui rend manager_ui dans /v1/info
                 self.st["manager_ui"] = body.get("ui", "")
+            if self.st["manager_public"] is not None:  # agent 22
+                self.st["manager_public"] = body.get("public", "")
             return self._send(200, json.dumps({"manager": body.get("fingerprint", "").upper(),
                                                "auto": self.st["auto"]}).encode())
         if url.path == "/v1/saves/dirs":
@@ -338,7 +344,7 @@ def agents(tmp_path):
               "secret": secret, "pair_open": True, "old_pair": old_pair, "pairs": [], "bound": None,
               "labels": dict(labels or {}), "dirs": list(dirs or []), "no_dirs": no_dirs,
               "dirpaths": dict(dirpaths or {}), "contents": dict(contents or {}), "appids": dict(appids or {}),
-              "measures": dict(measures or {}), "version": version, "auto": auto, "no_manager": no_manager, "manager": None, "manager_fp": "", "manager_ui": None,
+              "measures": dict(measures or {}), "version": version, "auto": auto, "no_manager": no_manager, "manager": None, "manager_fp": "", "manager_ui": None, "manager_public": None,
               "games": {name: fake_game(spec) for name, spec in (games or {}).items()}}
         handler = type("H", (SavesAgent,), {"st": st})
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -430,7 +436,7 @@ def test_association_names_the_machine_and_hides_secrets(agents, tmp_path):
     assert [r["name"] for r in rows] == ["steambox"]
     text = json.dumps({"added": added, "rows": rows})
     assert TOKEN not in text and "BEGIN CERTIFICATE" not in text
-    assert set(rows[0]) == {"id", "name", "url", "fingerprint", "kind", "removable", "icon", "manager_url"}
+    assert set(rows[0]) == {"id", "name", "url", "fingerprint", "kind", "removable", "icon"}
     assert rows[0]["icon"] is None                       # pas d'icône choisie : détection
 
 
@@ -1724,6 +1730,32 @@ def test_status_declares_again_when_the_ui_address_is_missing(agents, tmp_path):
     assert len(puts) == 2                           # association, puis une seule redéclaration
 
 
+def test_public_address_is_declared_to_every_client(agents, tmp_path):
+    """L'adresse publique part avec la privée ; un client absent au moment du réglage la reçoit à
+    l'état suivant, une seule fois ; effacée, elle l'est aussi chez lui."""
+    settings = make_settings(tmp_path, machine_url=MANAGER_URL)
+    deck = agents("steamdeck", version="22")
+    deck["st"]["manager_ui"] = deck["st"]["manager_public"] = ""
+    associate(settings, deck)
+    assert "public" not in deck["st"]["manager"]
+    puts = lambda: len([e for e in deck["st"]["log"] if e["path"] == "/v1/saves/manager"])
+    for count, public in ((2, "https://manager.example:8791"), (3, "")):
+        save_public_url(settings, public)
+        saves_status.status(settings)
+        saves_status.status(settings)
+        assert deck["st"]["manager_public"] == public and deck["st"]["manager"]["url"] == MANAGER_URL
+        assert puts() == count
+
+
+def test_public_address_is_not_redeclared_to_older_agents(agents, tmp_path):
+    settings = make_settings(tmp_path, machine_url=MANAGER_URL, public_url="https://manager.example:8791")
+    aibox = agents("aibox", version="21")
+    aibox["st"]["manager_ui"] = ""
+    associate(settings, aibox)
+    saves_status.status(settings)
+    assert len([e for e in aibox["st"]["log"] if e["path"] == "/v1/saves/manager"]) == 1
+
+
 def test_status_leaves_older_agents_alone(agents, tmp_path):
     settings = make_settings(tmp_path, machine_url=MANAGER_URL)
     steambox = agents("steambox", version="8")
@@ -1742,6 +1774,20 @@ def test_manager_url_is_checked(tmp_path):
     assert settings.machine_url == MANAGER_URL
     save_machine_url(settings, "")
     assert settings.machine_url == ""
+
+
+def test_public_url_is_checked_completed_and_kept(tmp_path):
+    settings = make_settings(tmp_path)
+    for bad in ("http://manager.example:8791", "manager.example", "https://manager.example:0", "https://a:1/x"):
+        with pytest.raises(ValueError):
+            save_public_url(settings, bad)
+    save_machine_url(settings, MANAGER_URL)
+    for given, kept in (("manager.example", "https://manager.example:8790"),
+                        ("https://manager.example/", "https://manager.example:8790"),
+                        ("203.0.113.5:8791", "https://203.0.113.5:8791"), ("", "")):
+        save_public_url(settings, given)
+        assert settings.public_url == kept
+        assert json.loads(settings.runtime_config_file.read_text())["public_url"] == kept
 
 
 def test_status_survives_a_missing_certificate(agents, tmp_path, monkeypatch):
@@ -2809,7 +2855,7 @@ class _DeclaredHost:
         self.token, self.calls, self.slow, self.lost = "", 0, slow, lost
         self.lock = threading.Lock()
 
-    def saves_manager_put(self, name, url, token, fingerprint, ui=""):
+    def saves_manager_put(self, name, url, token, fingerprint, ui="", public=""):
         with self.lock:
             self.calls += 1
             call, self.token = self.calls, token
@@ -2858,58 +2904,3 @@ def test_lost_answer_is_declared_again(tmp_path, monkeypatch):
     assert host.calls == 2 and _recognised(settings, host)
     clients.ensure_declared(settings, row, info, "AA")              # tout concorde : plus rien à envoyer
     assert host.calls == 2
-
-
-def test_client_keeps_its_own_manager_address(agents, tmp_path):
-    """Steam Deck hors de chez soi : son adresse publique passe avant l'adresse commune, survit à une
-    réassociation, et lui est redéclarée au premier état après un changement fait en son absence."""
-    settings = make_settings(tmp_path, machine_url=MANAGER_URL)
-    deck, steambox = agents("steamdeck", version="9"), agents("steambox", version="9")
-    deck_id = associate(settings, deck)["id"]
-    associate(settings, steambox)
-    assert clients.set_manager_url(settings, deck_id, " 203.0.113.7 ") == "https://203.0.113.7:8790"
-    assert deck["st"]["manager"]["url"] == MANAGER_URL              # pas encore joint
-    saves_status.status(settings)
-    assert deck["st"]["manager"]["url"] == "https://203.0.113.7:8790"
-    assert steambox["st"]["manager"]["url"] == MANAGER_URL
-    count = len([e for e in deck["st"]["log"] if e["path"] == "/v1/saves/manager"])
-    saves_status.status(settings)
-    assert len([e for e in deck["st"]["log"] if e["path"] == "/v1/saves/manager"]) == count     # une seule fois
-    clients.redeclare_manager(settings)
-    assert deck["st"]["manager"]["url"] == "https://203.0.113.7:8790"
-    associate(settings, deck)
-    assert deck["st"]["manager"]["url"] == "https://203.0.113.7:8790"
-    assert clients.set_manager_url(settings, deck_id, "") == ""
-    saves_status.status(settings)
-    assert deck["st"]["manager"]["url"] == MANAGER_URL
-
-
-def test_own_manager_address_is_checked(agents, tmp_path):
-    settings = make_settings(tmp_path)
-    deck_id = associate(settings, agents("steamdeck", version="9"))["id"]
-    with pytest.raises(ValueError, match="d'abord"):
-        clients.set_manager_url(settings, deck_id, "203.0.113.7")
-    settings.machine_url = MANAGER_URL
-    for bad in ("http://203.0.113.7:8790", "https://a b", "https://hote/chemin", "hote:0"):
-        with pytest.raises(ValueError):
-            clients.set_manager_url(settings, deck_id, bad)
-    with pytest.raises(KeyError):
-        clients.set_manager_url(settings, "absent", "203.0.113.7")
-    assert clients.set_manager_url(settings, deck_id, "https://jeux.example:443/") == "https://jeux.example:443"
-
-
-def test_api_sets_the_manager_address_of_one_client(agents, api):
-    client, settings, _ = api
-    settings.machine_url = MANAGER_URL
-    deck = agents("steamdeck", version="9")
-    deck_id = associate(settings, deck)["id"]
-    path = f"/api/saves/machines/{deck_id}/manager_url"
-    assert client.put(path, json={"url": "203.0.113.7"}).json() == {
-        "id": deck_id, "manager_url": "https://203.0.113.7:8790"}
-    deadline = time.monotonic() + 10
-    while deck["st"]["manager"]["url"] == MANAGER_URL and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert deck["st"]["manager"]["url"] == "https://203.0.113.7:8790"       # déclarée sans attendre un état
-    assert client.get("/api/saves/machines").json()["machines"][0]["manager_url"] == "https://203.0.113.7:8790"
-    assert client.put(path, json={"url": "http://203.0.113.7:8790"}).status_code == 422
-    assert client.put("/api/saves/machines/absent/manager_url", json={"url": ""}).status_code == 404

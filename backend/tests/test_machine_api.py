@@ -274,6 +274,16 @@ def test_machine_server_serves_only_the_machine_api(tmp_path, monkeypatch):
     assert machine_api.MAX_ARCHIVE == 2 << 30
 
 
+def test_public_url_setting_is_checked_and_shown(mapi):
+    _, settings, _, _ = mapi
+    client = TestClient(main.app, headers={"x-wsfs-token": ""})
+    assert client.get("/api/config").json()["public_url"] == ""
+    assert client.put("/api/config/public_url", json={"url": "http://manager.example:8791"}).status_code == 422
+    saved = client.put("/api/config/public_url", json={"url": "https://manager.example:8791/"})
+    assert saved.status_code == 200 and saved.json()["public_url"] == "https://manager.example:8791"
+    assert settings.public_url == "https://manager.example:8791"
+
+
 def test_machine_url_setting_is_checked_and_shown(mapi):
     """Réglages : adresse du manager pour les machines, validée ; l'empreinte n'est affichée
     qu'avec un certificat existant (pas créé par la lecture de la configuration)."""

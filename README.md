@@ -292,13 +292,14 @@ envoie sa partie **à la sortie d'un jeu**, quand il est joignable. Rien n'est
 récupéré automatiquement au lancement ; un manager absent ou injoignable ne
 gêne pas le jeu (une ligne d'information sur le client).
 
-- **Réglage** : Réglages → « Synchro automatique des clients » → « Adresse du manager pour les clients »
+- **Réglage** : Réglages → « Synchro automatique des clients » → « Adresse privée du manager »
   (`PUT /api/config/machine_url {"url"}`, `https://hôte:port` ou vide). Pré-remplie
   avec l'adresse de cette page et le port 8790 ; l'empreinte du certificat du
   manager est affichée à côté (`machine_fingerprint` dans `GET /api/config`).
-- **Client hors du réseau local** (Steam Deck en déplacement) : menu du client → « Adresse du manager… »
-  (`PUT /api/saves/machines/{id}/manager_url {"url"}`), l'adresse publique donnée à ce client seul. N'ouvrir
-  sur Internet que le port des clients (HTTPS, certificat épinglé, jeton), jamais celui de l'interface.
+- **Hors de la maison** : « Adresse publique du manager » (`PUT /api/config/public_url {"url"}`,
+  même forme ; un hôte seul prend le port de l'adresse privée). Donnée à chaque client avec la
+  privée ; le lanceur (agent version 22) l'essaie quand la privée ne mène pas au manager. Le port
+  est à ouvrir sur la box vers `MACHINE_PORT`, jamais celui de l'interface.
 - **Déclaration** : à l'association d'un client (agent version 9 ou plus), puis
   à chaque état de la synchro si le client ne connaît pas encore ce manager
   (`PUT /v1/saves/manager` sur l'agent). Le manager crée un jeton par client et
@@ -444,6 +445,7 @@ Variables `WSQUASHFS_MGR_*` (ou fichier `backend/.env`) :
 | `MACHINE_PORT` | `8790` | HTTPS où les clients envoient leurs sauvegardes (`0` : désactivé) ; certificat auto-signé dans `STATE_DIR/tls/` |
 | `MACHINE_HOST` | `0.0.0.0` | adresse d'écoute de ce port (les clients doivent l'atteindre) |
 | `MACHINE_URL` | — | adresse du manager vue par les clients, ex. `https://192.168.1.10:8790` ; réglée aussi dans Réglages |
+| `PUBLIC_URL` | — | adresse publique du manager, ex. `https://mon-adresse.fr:8790`, pour les clients hors du réseau local ; réglée aussi dans Réglages |
 | `UI_URL` | `http://<hôte de MACHINE_URL>:<PORT>` | adresse de l'interface donnée aux clients (« Ouvrir le manager » de `wsquashfs-launcher --tray`) ; à régler derrière un proxy |
 
 ## Personnaliser l'apparence

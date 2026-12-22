@@ -259,6 +259,7 @@ function settingsValues() {
     sgdbKey: $("st-sgdb-key").value.trim(),
     gameinfo: segValue($("st-gameinfo")),
     machine: $("st-machine-url").value.trim(),
+    publicUrl: $("st-public-url").value.trim(),
     autopush: segValue($("st-autopush")),
     trial: segValue($("st-trial-dur")),
   };
@@ -274,6 +275,7 @@ export function settingsChanges() {
   if (now.sgdb !== b.sgdb || now.sgdbKey) out.push("sgdb");
   if (now.gameinfo !== b.gameinfo) out.push("gameinfo");
   if (online && now.machine !== b.machine) out.push("machine");
+  if (online && now.publicUrl !== b.publicUrl) out.push("publicUrl");
   if (online && now.autopush !== b.autopush) out.push("autopush");
   if (now.trial !== b.trial) out.push("trial");
   return out;
@@ -439,6 +441,7 @@ function renderSettings(cfg, systems, systemsError = "") {
     : [...SYNC_CHOICES, [auto, syncLabel(auto)]].sort((a, b) => a[0] - b[0]));
   setSeg($("st-autopush"), auto);
   $("st-machine-url").value = cfg.machine_url || (cfg.machine_port ? `https://${location.hostname}:${cfg.machine_port}` : "");
+  $("st-public-url").value = cfg.public_url || "";
   $("st-machine-fp").textContent = !cfg.machine_port ? "Port des clients désactivé (WSQUASHFS_MGR_MACHINE_PORT=0)."
     : cfg.machine_fingerprint ? `Empreinte du certificat du manager : ${cfg.machine_fingerprint}` : "Certificat du manager créé au prochain démarrage.";
 
@@ -524,6 +527,7 @@ async function saveSettings() {
   try {
     if (changes.includes("mode")) state.config = await api("/api/config/mode", { method: "PUT", body: { mode: v.mode } });
     if (changes.includes("machine")) state.config = await api("/api/config/machine_url", { method: "PUT", body: { url: v.machine } });
+    if (changes.includes("publicUrl")) state.config = await api("/api/config/public_url", { method: "PUT", body: { url: v.publicUrl } });
     if (changes.includes("autopush")) state.config = await api("/api/config/auto_push", { method: "PUT", body: { seconds: Number(v.autopush) } });
     if (changes.includes("night")) {
       state.config = await api("/api/config/night", { method: "PUT", body: { start: $("st-night-start").value, end: $("st-night-end").value } });

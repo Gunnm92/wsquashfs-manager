@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-045 — 2026-12-22
+**What:** Deux adresses du manager, privée et publique, données à tous les clients.
+**Decisions:** Remplace l'adresse par client de TASK-044, retirée : l'adresse publique est la même pour tous.
+**Outcome:** Demande le lanceur agent 22 ; un client absent la reçoit à son retour.
+
+---
+
 ## TASK-002 — 2026-12-12
 **What:** Renommer une image ou un dossier .pc depuis l'onglet Images ; contexte de sauvegardes déplacé, copies installées renommées (agent 18), renommages en attente rejoués au retour des clients.
 **Decisions:** Lanceur < 18, client occupé ou hors ligne : renommage en attente (jamais un échec) ; refus si les sauvegardes sont partagées avec une autre copie ; seuls les clients ayant la copie sous ce nom exact sont renommés.

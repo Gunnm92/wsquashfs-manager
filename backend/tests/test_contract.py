@@ -92,7 +92,7 @@ def test_the_contract_version_is_the_highest_version_the_manager_knows():
 def test_info_fields_read_by_the_manager_exist_in_the_contract():
     """Champs de GET /v1/info lus par le manager (saves_status, clients, activity, trial)."""
     props = cc.contract()["components"]["schemas"]["Info"]["properties"]
-    for field in ("version", "host", "user", "os", "auto", "manager", "manager_ui", "build", "playing",
+    for field in ("version", "host", "user", "os", "auto", "manager", "manager_ui", "manager_public", "build", "playing",
                   "controllers", "session_process"):
         assert field in props, field
 
@@ -182,7 +182,7 @@ FP = hashlib.sha256(b"x").hexdigest()
 INFO = {"version": "11", "host": "steambox", "user": "arcade", "launcher": "/usr/bin/wsquashfs-launcher",
         "roms": ["/home/arcade/roms"], "session_process": "emulationstation", "os": "steamos",
         "games_dir": "/home/arcade/Games", "games_dir_set": False, "manager": FP.upper(),
-        "manager_ui": "http://10.0.0.2:8765", "auto": True, "build": "abc123def456",
+        "manager_ui": "http://10.0.0.2:8765", "manager_public": "", "auto": True, "build": "abc123def456",
         "playing": [{"game": "Jeu", "since": 1700000000}],
         "controllers": [{"kind": "dualsense", "name": "DualSense", "bus": "bluetooth"}]}
 DIRS = {"dirs": [{"name": "zelda", "path": ".local/share/zelda"}], "eden": ""}

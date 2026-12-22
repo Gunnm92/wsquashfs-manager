@@ -20,6 +20,7 @@ from ..config import (
     save_machine_url,
     save_mode,
     save_night,
+    save_public_url,
     save_roms_dirs,
     save_sgdb,
     saves_machines,
@@ -60,6 +61,7 @@ def get_config(settings: SettingsDep):
         "game_host_machine": clients_svc.game_host_machine(settings),   # client associé choisi, "" sinon
         # Manager vu par les clients (synchro automatique) : adresse réglée, port d'écoute, empreinte
         "machine_url": settings.machine_url,
+        "public_url": settings.public_url,                     # essayée par les clients quand machine_url ne répond pas
         "machine_port": settings.machine_port,
         "machine_fingerprint": clients_svc.manager_fingerprint(settings, create=False),
         "auto_push_interval": settings.auto_push_interval,     # mise à jour automatique des clients en retard
@@ -136,6 +138,17 @@ def set_machine_url(settings: SettingsDep, body: MachineUrl):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Les clients déjà déclarés gardent l'ancienne adresse : redéclaration, en arrière-plan (une
     # machine éteinte ne bloque pas l'enregistrement ; elle sera déclarée à son prochain statut).
+    threading.Thread(target=clients_svc.redeclare_manager, args=(settings,), daemon=True).start()
+    return get_config(settings)
+
+
+@router.put("/api/config/public_url")
+def set_public_url(settings: SettingsDep, body: MachineUrl):
+    """Adresse publique du manager : déclarée à chaque client associé, avec la privée (agent v22)."""
+    try:
+        save_public_url(settings, body.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     threading.Thread(target=clients_svc.redeclare_manager, args=(settings,), daemon=True).start()
     return get_config(settings)
 

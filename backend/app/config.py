@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     machine_host: str = "0.0.0.0"
     machine_port: int = 8790
     machine_url: str = ""
+    # Adresse publique (https://hôte:port), donnée aux clients avec machine_url : le lanceur l'essaie
+    # quand machine_url ne mène pas au manager (Steam Deck hors de chez soi) ; "" : aucune.
+    public_url: str = ""
     # Adresse de l'interface donnée aux clients (« Ouvrir le manager » de wsquashfs-launcher --tray) ;
     # vide : http://<hôte de machine_url>:<port>. WSQUASHFS_MGR_UI_URL derrière un proxy.
     ui_url: str = ""
@@ -322,6 +325,19 @@ def save_machine_url(settings: Settings, url: str) -> None:
     settings.machine_url = value
 
 
+def save_public_url(settings: Settings, url: str) -> None:
+    """Adresse publique du manager, ou "" pour aucune. Un hôte seul est complété par https:// et le
+    port de l'adresse privée. ValueError si elle n'a pas la forme https://hôte:port."""
+    value = (url or "").strip().rstrip("/")
+    if value and "://" not in value:
+        value = f"https://{value}"
+    if settings.machine_url and re.fullmatch(r"https://[^\s/:]+", value):
+        value = f"{value}:{settings.machine_url.rsplit(':', 1)[1]}"
+    value = check_machine_url(value)
+    _save_runtime(settings, public_url=value)
+    settings.public_url = value
+
+
 SGDB_AUTHORS_MAX = 20
 
 
@@ -424,6 +440,8 @@ def get_settings() -> Settings:
         settings.saves_game_host_icon = runtime["saves_game_host_icon"]
     if isinstance(runtime.get("machine_url"), str):
         settings.machine_url = runtime["machine_url"]
+    if isinstance(runtime.get("public_url"), str):
+        settings.public_url = runtime["public_url"]
     interval = runtime.get("auto_push_interval")
     if type(interval) is int and 0 <= interval <= AUTO_PUSH_MAX:
         settings.auto_push_interval = interval

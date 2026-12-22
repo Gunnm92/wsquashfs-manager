@@ -1,5 +1,17 @@
 # Done
 
+## TASK-045: Adresse privée et adresse publique du manager, données à tous les clients
+**Priority:** P2
+**Updated:** 2026-12-22 01:56
+
+Demande du 22/12/2026 : deux réglages, connus de chaque client ; il prend la publique si la privée ne répond pas. Remplace le réglage par client (TASK-044).
+
+### Plan
+
+- Fait : réglage `public_url` (`PUT /api/config/public_url`, page Réglages, `PUBLIC_URL`), envoyé avec l'adresse privée ; redéclaré à l'état suivant si un agent 22 en connaît une autre.
+- Adresse propre à un client retirée partout.
+
+---
 ## TASK-044: Adresse du manager propre à un client (Steam Deck hors de chez soi)
 **Priority:** P2 | **Tags:** clients, sync
 **Updated:** 2026-12-22 01:37

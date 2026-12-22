@@ -191,6 +191,7 @@ def sample_info(**override) -> dict:
     info = {"version": "11", "host": "fake", "user": "arcade", "launcher": "/usr/bin/wsquashfs-launcher",
             "roms": ["/home/arcade/roms"], "session_process": "emulationstation", "os": "linux",
             "games_dir": "/home/arcade/Games", "games_dir_set": False, "manager": "", "manager_ui": "",
+            "manager_public": "",
             "auto": False, "build": "", "playing": [], "controllers": []}
     info.update(override)
     return info

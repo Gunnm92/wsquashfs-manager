@@ -435,13 +435,17 @@ class AgentHost:
             raise self._saves_error(response)
         return response.json()
 
-    def saves_manager_put(self, name: str, url: str, token: str, fingerprint: str, ui: str = "") -> dict:
+    def saves_manager_put(self, name: str, url: str, token: str, fingerprint: str, ui: str = "",
+                          public: str = "") -> dict:
         """Déclare le manager à l'agent (version 9) : adresse, jeton propre à ce manager et
         empreinte SHA-256 (hexadécimal, sans « : ») de son certificat ; `ui` : adresse de
-        l'interface (ignorée par un agent qui ne la connaît pas). Remplace la déclaration."""
+        l'interface, `public` : adresse publique (ignorées par un agent qui ne les connaît pas).
+        Remplace la déclaration."""
         body = {"name": name, "url": url, "token": token, "fingerprint": fingerprint}
         if ui:
             body["ui"] = ui
+        if public:
+            body["public"] = public
         return self._saves_request("PUT", "/v1/saves/manager", timeout=30, json=body).json()
 
     # ---------------------------------------------------------- dossiers déclarés (agent v8)
