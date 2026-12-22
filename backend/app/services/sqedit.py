@@ -46,6 +46,7 @@ import struct
 import time
 import zlib
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -118,13 +119,13 @@ class _Superblock:
     lookup_table_start: int
 
     @classmethod
-    def parse(cls, raw: bytes) -> _Superblock:
+    def parse(cls, raw: bytes, any_compression: bool = False) -> _Superblock:
         if len(raw) < SB_SIZE:
             raise Unsupported("superbloc tronqué")
         sb = cls(*_SB.unpack(raw[:SB_SIZE]))
         if sb.magic != MAGIC or (sb.major, sb.minor) != (4, 0):
             raise Unsupported("ce n'est pas une image squashfs 4.0")
-        if sb.compression not in COMPRESSORS:
+        if sb.compression not in COMPRESSORS and not any_compression:
             raise Unsupported(f"compression {sb.compression} non lue par l'éditeur en place")
         if sb.block_size != 1 << sb.block_log or not 4096 <= sb.block_size <= 1 << 20:
             raise Unsupported("taille de bloc incohérente")
@@ -755,6 +756,37 @@ def _rollback(fd: int, raw_sb: bytes, old_size: int, sb_old: Path, sb_written: b
         os.fsync(fd)
     finally:
         sb_old.unlink(missing_ok=True)
+
+
+@contextmanager
+def restored_on_error(image: Path) -> Iterator[None]:
+    """Autour d'un ajout par mksquashfs (sans -noappend) : si le bloc échoue, l'image retrouve son
+    contenu d'origine, à l'octet près. L'ajout écrit à partir de la table des inodes et ne touche
+    avant elle que le superbloc : garder ces deux parties suffit (les données n'en font pas partie)."""
+    fd = os.open(image, os.O_RDWR)
+    try:
+        size = os.fstat(fd).st_size
+        raw_sb = _pread(fd, SB_SIZE, 0)
+        start = _Superblock.parse(raw_sb, any_compression=True).inode_table_start
+        if not SB_SIZE <= start < size:
+            raise ManagerError("image illisible : table des inodes hors du fichier")
+        tables = _pread(fd, size - start, start)
+        try:
+            yield
+        except BaseException as exc:
+            try:
+                _pwrite(fd, tables, start)
+                os.fsync(fd)
+                _write_superblock(fd, raw_sb)
+                os.ftruncate(fd, size)
+                os.fsync(fd)
+            except OSError as failed:
+                raise ManagerError(f"{exc} ; image NON remise dans son état d'origine : {failed}") from exc
+            if isinstance(exc, OSError):
+                raise ManagerError(f"{exc} ; image d'origine restaurée") from exc
+            raise
+    finally:
+        os.close(fd)
 
 
 def _read_backup(image: Path) -> dict:

@@ -657,3 +657,40 @@ def test_rebuild_embeds_cover(image: Path, settings: Settings):
     cover = _es_cover(image.parent, "Jeu")
     rebuild.rebuild(settings, image, Changes(write={"autorun.cmd": b"CMD=game.exe\r\n"}))
     assert _cat(image, rebuild.COVER) == cover.read_bytes()
+
+
+@needs_tools
+def test_edit_in_place_source_gone_during_verification_restores(image: Path, settings: Settings,
+                                                               tmp_path: Path, monkeypatch):
+    """Une erreur de disque pendant la vérification remet l'image, comme un échec de vérification."""
+    before = image.read_bytes()
+    source = tmp_path / "ajout.bin"
+    source.write_bytes(b"x" * 100)
+    real = squashfs.verify
+
+    def verify_without_source(*args):
+        source.unlink()
+        real(*args)
+
+    monkeypatch.setattr(squashfs, "verify", verify_without_source)
+    with pytest.raises(ManagerError, match="restaurée"):
+        rebuild.rebuild(settings, image, Changes(copy={"ajout.bin": source}))
+    assert image.read_bytes() == before
+    assert not sqedit.sb_old_path(image).exists()
+
+
+@needs_tools
+@pytest.mark.skipif(squashfs.stream_missing(Settings()) is not None, reason="mode flux impossible ici")
+def test_stream_keeps_exact_link_targets(image: Path, settings: Settings, tmp_path: Path):
+    targets = {"espace": " debut", "fin": "fin ", "ligne": "a\nb", "guillemet": 'a"b\\c', "normal": "../x/y"}
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    for name, target in targets.items():
+        os.symlink(target, tree / name)
+    settings = settings.model_copy(update={"rebuild_mode": "stream"})
+    result = rebuild.rebuild(settings, image, Changes(trees={"ajout": tree}, links={"Game Dir/old.dll": " cible"}))
+    assert result.mode == "stream"
+    out = tmp_path / "relu"
+    subprocess.run(["unsquashfs", "-q", "-no-xattrs", "-d", str(out), str(image)], check=True, capture_output=True)
+    assert {name: os.readlink(out / "ajout" / name) for name in targets} == targets
+    assert os.readlink(out / "Game Dir/old.dll") == " cible"

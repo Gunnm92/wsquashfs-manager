@@ -19,6 +19,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-043 — 2026-12-22
+**What:** Retouche ou ajout d'illustration en échec : l'image revient à son état d'origine, à l'octet près ; cible exacte des liens en mode flux.
+**Outcome:** Non poussé ; image Docker du manager à publier après accord.
+
+---
+
 ## TASK-042 — 2026-12-21
 **What:** Une copie nettement plus légère (moins de 90 % de la partie) ne remplace plus jamais une plus lourde, même avec une base connue : conflit (manager `decide`, lanceur `decideSync`) ; `best` pèse la partie.
 **Decisions:** Conflit plutôt que d'imposer la plus lourde (une vraie nouvelle partie n'est pas écrasée) ; garde sur la taille seule ; ancien agent sans game_size : inchangé.

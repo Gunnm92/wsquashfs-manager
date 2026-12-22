@@ -1,5 +1,16 @@
 # Done
 
+## TASK-043: Retouche ou illustration en échec : l'image revient toujours à son état d'origine
+**Priority:** P2 | **Tags:** images
+**Updated:** 2026-12-22 00:58
+
+Relecture du 22/12/2026. Une erreur de disque pendant la vérification laisse l'image retouchée ; l'ajout d'une illustration (mksquashfs en ajout) n'a aucun retour arrière si la vérification échoue ; la cible d'un lien qui commence par une espace la perd à la reconstruction en flux.
+
+### Plan
+
+Fait : `_edit_in_place` défait la retouche sur toute erreur (disque compris) ; `sqedit.restored_on_error` garde superbloc et tables avant l'ajout d'une illustration et les remet si l'ajout, la vérification ou une annulation l'interrompt (image identique à l'octet près) ; liens repris du disque (`l`) dans `pseudo_plan`, cible exacte. 6 tests, en échec sans le correctif.
+
+---
 ## TASK-042: Sauvegardes : une copie nettement plus légère ne remplace jamais une plus lourde, même avec une base connue
 **Priority:** P0 | **Tags:** saves
 **Updated:** 2026-12-21 03:09

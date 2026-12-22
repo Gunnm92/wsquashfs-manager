@@ -178,8 +178,9 @@ def pseudo_plan(changes: Changes, existing: set[str], work: Path, uid: int,
                 gid: int) -> tuple[set[str], list[str]]:
     """Changements du mode flux : chemins de l'image à retirer de la
     description (`gone`, avec tout ce qu'ils contiennent) et définitions
-    « pseudo » à ajouter. Un fichier est repris du disque par lien dur pseudo
-    (`l`), un lien symbolique recréé (`s`), un dossier nouveau créé (`d`)."""
+    « pseudo » à ajouter. Un fichier ou un lien symbolique est repris du disque
+    (`l`, lien non suivi), un dossier nouveau créé (`d`). Pas de définition `s`
+    pour les liens : mksquashfs y perd les espaces au début de la cible."""
     pseudo: list[str] = []
     defined: set[str] = set()
     gone: set[str] = set()
@@ -205,6 +206,11 @@ def pseudo_plan(changes: Changes, existing: set[str], work: Path, uid: int,
         replace(rel)
         pseudo.append(f"{pseudo_quote(rel)} l {pseudo_quote(str(source.resolve()))}")
 
+    def add_link(rel: str, source: Path) -> None:
+        replace(rel)
+        source = source.parent.resolve() / source.name      # le lien lui-même, pas sa cible
+        pseudo.append(f"{pseudo_quote(rel)} l {pseudo_quote(str(source))}")
+
     for rel in map(squashfs.safe_rel, changes.delete):
         if present(rel):
             gone.add(rel)
@@ -226,8 +232,7 @@ def pseudo_plan(changes: Changes, existing: set[str], work: Path, uid: int,
         for rel, _ in squashfs.tree_entries(source):
             target, src = f"{dest}/{rel}", source / rel
             if src.is_symlink():
-                replace(target)
-                pseudo.append(f"{pseudo_quote(target)} s 777 {uid} {gid} {os.readlink(src)}")
+                add_link(target, src)
             elif src.is_dir():
                 if not present(target) and target not in defined:
                     make_dirs(target)
@@ -235,10 +240,12 @@ def pseudo_plan(changes: Changes, existing: set[str], work: Path, uid: int,
                     defined.add(target)
             else:
                 add_file(target, src)
-    for rel, link_target in changes.links.items():
-        rel = squashfs.safe_rel(rel)
-        replace(rel)
-        pseudo.append(f"{pseudo_quote(rel)} s 777 {uid} {gid} {link_target}")
+    made = work / "links"
+    for i, (rel, link_target) in enumerate(changes.links.items()):
+        made.mkdir(exist_ok=True)
+        link = made / str(i)
+        os.symlink(link_target, link)
+        add_link(squashfs.safe_rel(rel), link)
     return gone, pseudo
 
 
@@ -495,9 +502,9 @@ def _edit_in_place(settings: Settings, image: Path, changes: Changes, job: Job,
         job.progress("vérification", 0.5)
         squashfs.verify(settings, image, expected, changes)
         job.check()
-    except ManagerError as exc:
+    except BaseException as exc:        # toute erreur (disque, source disparue…) : jamais d'image non vérifiée
         sqedit.undo(image)
-        if isinstance(exc, JobCancelled):
+        if isinstance(exc, JobCancelled) or not isinstance(exc, (ManagerError, OSError)):
             raise
         raise ManagerError(f"{exc} ; ancienne version restaurée") from exc
     job.progress("terminé", 1.0)

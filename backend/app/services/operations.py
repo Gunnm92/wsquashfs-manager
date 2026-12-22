@@ -45,6 +45,7 @@ from .links import classify, folder_links, image_links, relink_options
 from .rebuild import Changes, rebuild
 from .registry import prefix_reg, set_value
 from .scan import folder_stem  # réexporté : les appelants l'importent d'ici
+from .sqedit import restored_on_error
 from .squashfs import (
     USER_XATTRS,
     file_sizes,
@@ -411,8 +412,8 @@ def run_cover(settings: Settings, task: Task, job: Job) -> str:
     reconstruire : mksquashfs en mode ajout écrit le fichier à la suite et ne
     réécrit que les tables (instantané, contenu et attributs existants
     intacts). L'image est modifiée en place, sans .old : jamais pendant une
-    partie (vérifié juste avant) ; mksquashfs garde un fichier de reprise
-    jusqu'à la fin de l'ajout."""
+    partie (vérifié juste avant) ; un échec, même à la vérification, la remet
+    à l'octet près (sqedit.restored_on_error)."""
     from .artwork import artwork
     from .rebuild import COVER
 
@@ -454,26 +455,28 @@ def run_cover(settings: Settings, task: Task, job: Job) -> str:
     if scan.image_in_use(image):
         raise ManagerError("jeu en cours d'utilisation")
     cover = art.path.read_bytes()
-    with work_area(settings, image, "cover-") as tmp:
-        folder = tmp / "src" / COVER_DIR
-        folder.mkdir(parents=True)
-        (folder / "cover").write_bytes(cover)
-        for p in (tmp / "src", folder):
-            p.chmod(0o755)
-        (folder / "cover").chmod(0o644)
+    with restored_on_error(image):
+        with work_area(settings, image, "cover-") as tmp:
+            folder = tmp / "src" / COVER_DIR
+            folder.mkdir(parents=True)
+            (folder / "cover").write_bytes(cover)
+            for p in (tmp / "src", folder):
+                p.chmod(0o755)
+            (folder / "cover").chmod(0o644)
+            job.check()
+            run_progress([*priority_prefix(settings), settings.mksquashfs, str(tmp / "src"), str(image),
+                          "-force-uid", str(os.getuid()), "-force-gid", str(os.getgid()),
+                          *USER_XATTRS, "-percentage"],
+                         job, "ajout", 0.2, 0.9)
+        job.progress("vérification", 0.92)
+        after = scan.list_files_uncached(settings, image)
+        if after is None or set(after) != set(files) | {COVER_DIR, COVER}:
+            raise ManagerError("vérification : arborescence inattendue après l'ajout")
+        verify_out = subprocess.run([settings.unsquashfs, "-cat", str(image), COVER],
+                                    capture_output=True, timeout=60, check=False).stdout
+        if verify_out != cover:
+            raise ManagerError("vérification : illustration relue différente")
         job.check()
-        run_progress([*priority_prefix(settings), settings.mksquashfs, str(tmp / "src"), str(image),
-                      "-force-uid", str(os.getuid()), "-force-gid", str(os.getgid()),
-                      *USER_XATTRS, "-percentage"],
-                     job, "ajout", 0.2, 0.9)
-    job.progress("vérification", 0.92)
-    after = scan.list_files_uncached(settings, image)
-    if after is None or set(after) != set(files) | {COVER_DIR, COVER}:
-        raise ManagerError("vérification : arborescence inattendue après l'ajout")
-    verify_out = subprocess.run([settings.unsquashfs, "-cat", str(image), COVER],
-                                capture_output=True, timeout=60, check=False).stdout
-    if verify_out != cover:
-        raise ManagerError("vérification : illustration relue différente")
     return f"Illustration ajoutée ({'jaquette' if art.kind == 'es' else 'icône'}, {len(cover) // 1024} Kio)"
 
 

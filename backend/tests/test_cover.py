@@ -11,8 +11,9 @@ import pytest
 
 from app.config import Settings
 from app.models import Task
+from app.services import sqedit
 from app.services.errors import ManagerError
-from app.services.jobs import Job
+from app.services.jobs import Job, JobCancelled
 from app.services.operations import run_cover
 from app.services.rebuild import COVER
 
@@ -205,6 +206,8 @@ def test_replace_true_without_cover_appends(monkeypatch, tmp_path: Path):
     """Sans illustration : chemin d'ajout normal (mksquashfs en ajout), pas de reconstruction."""
     from app.services import operations
     image, calls = _replace_setup(monkeypatch, tmp_path, present=False)
+    sb = sqedit._Superblock(sqedit.MAGIC, 1, 0, 131072, 0, 6, 17, 0, 1, 4, 0, 0, 200, 0, 0, 96, 0, 0, 0)
+    image.write_bytes(sb.pack().ljust(200, b"\0"))        # superbloc lu avant l'ajout
     commands = []
     listings = iter([["Game/game.exe", "autorun.cmd"],
                      ["Game/game.exe", "autorun.cmd", ".wsquashfs", COVER]])
@@ -218,3 +221,43 @@ def test_replace_true_without_cover_appends(monkeypatch, tmp_path: Path):
     assert calls == []
     assert any(str(c).endswith("mksquashfs") for c in commands[0])
 
+
+# ------------------------------------------------------------------ retour à l'état d'origine
+
+@needs_tools
+@pytest.mark.parametrize("cause", ["arborescence", "relecture", "disque", "annulation"])
+def test_cover_failed_after_append_restores_image(tmp_path: Path, monkeypatch, cause: str):
+    """L'ajout réécrit l'image en place, sans .old : un échec ensuite la remet à l'octet près."""
+    from app.services import operations
+    image = _image(tmp_path)
+    _es_cover(image)
+    before = image.read_bytes()
+    job = Job()
+    real_progress, real_list = operations.run_progress, operations.scan.list_files_uncached
+    appended = []
+
+    def append(*args):
+        real_progress(*args)
+        assert image.read_bytes() != before              # l'ajout a bien eu lieu
+        appended.append(True)
+        if cause == "annulation":
+            job.cancel()
+
+    def listing(settings, path):
+        if appended and cause == "arborescence":
+            return None
+        if appended and cause == "disque":
+            raise OSError("lecture impossible")
+        return real_list(settings, path)
+
+    monkeypatch.setattr(operations, "run_progress", append)
+    monkeypatch.setattr(operations.scan, "list_files_uncached", listing)
+    if cause == "relecture":
+        real_run = subprocess.run
+        monkeypatch.setattr(operations.subprocess, "run", lambda cmd, *a, **k: real_run(
+            ["true"] if appended and "-cat" in cmd else cmd, *a, **k))
+    task = Task(id="c", kind="cover", image="win/Jeu", image_path=str(image))
+    with pytest.raises(JobCancelled if cause == "annulation" else ManagerError):
+        run_cover(Settings(tmp_dir=tmp_path / "tmp"), task, job)
+    assert appended
+    assert image.read_bytes() == before
