@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -29,6 +30,7 @@ from urllib.parse import urlsplit
 from ..config import (
     ICONS,
     Settings,
+    check_machine_url,
     save_game_host,
     save_saves_game_host_icon,
     save_saves_order,
@@ -68,6 +70,12 @@ def _chosen_icon(value: object) -> str | None:
     return value if isinstance(value, str) and value in ICONS else None
 
 
+def _own_address(machine: dict) -> str:
+    """Adresse du manager propre à ce client (set_manager_url) ; "" : celle de tous les clients."""
+    value = machine.get("manager_url")
+    return value if isinstance(value, str) else ""
+
+
 def machine_rows(settings: Settings) -> list[dict]:
     """Machines de la synchronisation, sans jeton ni certificat :
     {id, name, url, fingerprint, kind, removable, icon} ; `icon` est l'icône choisie
@@ -78,7 +86,8 @@ def machine_rows(settings: Settings) -> list[dict]:
         saved_urls.add(_norm(machine["url"]))
         rows.append({"id": machine["id"], "name": machine["name"], "url": machine["url"],
                      "fingerprint": _fingerprint_or_empty(machine["pem"]),
-                     "kind": "saved", "removable": True, "icon": _chosen_icon(machine.get("icon"))})
+                     "kind": "saved", "removable": True, "icon": _chosen_icon(machine.get("icon")),
+                     "manager_url": _own_address(machine)})
     if settings.game_host == "agent" and settings.agent_url and _norm(settings.agent_url) not in saved_urls:
         cert = agent_cert_path(settings)
         pem = cert.read_text() if cert.exists() else None
@@ -182,6 +191,8 @@ def add_machine(settings: Settings, code: str) -> dict:
         entry["id"] = machines[matches[0]]["id"]          # le remplacement garde l'identifiant
         if _chosen_icon(machines[matches[0]].get("icon")):
             entry["icon"] = machines[matches[0]]["icon"]  # et l'icône choisie à la main
+        if own := _own_address(machines[matches[0]]):
+            entry["manager_url"] = own                    # et son adresse du manager
         kept = [m for i, m in enumerate(machines) if i not in matches]
         kept.insert(matches[0], entry)
         machines[:] = kept
@@ -249,15 +260,17 @@ _UNSURE = "manager_token_unsure"
 
 def declare_manager(settings: Settings, machine_id: str, info: dict | None = None) -> bool:
     """Déclare le manager à un client associé (agent version 9) : un jeton neuf est envoyé
-    avec l'adresse (Réglages) et l'empreinte du certificat du manager. Seule l'empreinte
+    avec l'adresse (Réglages, ou celle propre au client) et l'empreinte du certificat du manager. Seule l'empreinte
     SHA-256 du jeton est gardée, et seulement après l'accord de l'agent ; sans réponse, le client est
     noté pour être redéclaré au relevé suivant (ensure_declared). False, sans rien
     faire, si l'adresse du manager n'est pas réglée ou si l'agent est plus ancien.
     KeyError : client inconnu ; ManagerError : refus ou client injoignable."""
     if not settings.machine_url:
         return False
-    if not any(m["id"] == machine_id for m in saves_machines(settings)):
+    machine = next((m for m in saves_machines(settings) if m["id"] == machine_id), None)
+    if machine is None:
         raise KeyError(machine_id)
+    url = _own_address(machine) or settings.machine_url
     host = open_machine(settings, machine_id, timeout=15)
     if info is None:
         info = host.info()
@@ -268,7 +281,7 @@ def declare_manager(settings: Settings, machine_id: str, info: dict | None = Non
     name = f"wsquashfs-manager ({socket.gethostname()})"[:64]
     with _declare_locks[machine_id]:
         try:
-            host.saves_manager_put(name, settings.machine_url, token, fingerprint, ui=manager_ui_url(settings))
+            host.saves_manager_put(name, url, token, fingerprint, ui=manager_ui_url(settings))
         except ManagerError:
             if not _declared_unsure(settings, machine_id):
                 set_saves_machine_field(settings, machine_id, _UNSURE, "1")
@@ -278,6 +291,33 @@ def declare_manager(settings: Settings, machine_id: str, info: dict | None = Non
         if _declared_unsure(settings, machine_id):
             set_saves_machine_field(settings, machine_id, _UNSURE, "")
     return True
+
+
+def set_manager_url(settings: Settings, machine_id: str, address: str) -> str:
+    """Adresse par laquelle ce client joint le manager, à la place de celle de tous les clients : un
+    client qui sort du réseau local reçoit l'adresse publique. "" : celle de tous. « https:// » et le
+    port (celui de l'adresse commune) se complètent. Notée à redéclarer : tout de suite si le client
+    répond (declare_manager), sinon à son retour (ensure_declared). Retourne l'adresse enregistrée.
+    KeyError : client inconnu ; ValueError : adresse invalide, ou pas d'adresse commune."""
+    if not settings.machine_url:
+        raise ValueError("régler d'abord l'adresse du manager pour les clients (Réglages › Sauvegardes)")
+    value = address.strip().rstrip("/")
+    if value and "://" not in value:
+        value = f"https://{value}"
+    if value.startswith("https://") and not re.search(r":\d+$", value):
+        value = f"{value}:{urlsplit(settings.machine_url).port}"
+    value = check_machine_url(value)
+
+    def change(machines: list[dict]) -> None:
+        machine = next((m for m in machines if m["id"] == machine_id), None)
+        if machine is None:
+            raise KeyError(machine_id)
+        if _own_address(machine) == value:
+            return
+        machine["manager_url"], machine[_UNSURE] = value, "1"
+
+    update_saves_machines(settings, change)
+    return value
 
 
 def _declared_unsure(settings: Settings, machine_id: str) -> bool:

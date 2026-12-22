@@ -303,14 +303,21 @@ def save_saves_game_host_icon(settings: Settings, icon: str | None) -> None:
 _MACHINE_URL = re.compile(r"https://[^\s/]+:(\d{1,5})")
 
 
-def save_machine_url(settings: Settings, url: str) -> None:
-    """Adresse du manager vue par les clients (https://hôte:port), ou "" pour aucune.
-    ValueError si elle n'a pas cette forme ou si le port est hors plage."""
+def check_machine_url(url: str) -> str:
+    """Adresse du manager (https://hôte:port) sans barre finale, ou "" ; ValueError si elle n'a pas
+    cette forme ou si le port est hors plage."""
     value = (url or "").strip().rstrip("/")
     if value:
         match = _MACHINE_URL.fullmatch(value)
         if not match or not 1 <= int(match.group(1)) <= 65535:
             raise ValueError("adresse du manager : https://hôte:port (ex. https://192.168.1.10:8790), ou vide")
+    return value
+
+
+def save_machine_url(settings: Settings, url: str) -> None:
+    """Adresse du manager vue par les clients (https://hôte:port), ou "" pour aucune.
+    ValueError si elle n'a pas cette forme ou si le port est hors plage."""
+    value = check_machine_url(url)
     _save_runtime(settings, machine_url=value)
     settings.machine_url = value
 

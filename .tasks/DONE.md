@@ -1,5 +1,16 @@
 # Done
 
+## TASK-044: Adresse du manager propre à un client (Steam Deck hors de chez soi)
+**Priority:** P2 | **Tags:** clients, sync
+**Updated:** 2026-12-22 01:37
+
+Le Deck en déplacement joint le manager par l'adresse publique ; il fallait la mettre à la main dans son sync.json (sed), et une redéclaration la remplaçait par l'adresse locale. Demande du 22/12/2026 : ne plus avoir de commande à retenir.
+
+### Plan
+
+Fait : champ `manager_url` par client (config.json), prioritaire sur l'adresse commune, gardé à la réassociation ; menu du client → « Adresse du manager… », `PUT /api/saves/machines/{id}/manager_url` ; https:// et port complétés ; redéclaré tout de suite, ou au retour du client. Aucun changement du lanceur.
+
+---
 ## TASK-043: Retouche ou illustration en échec : l'image revient toujours à son état d'origine
 **Priority:** P2 | **Tags:** images
 **Updated:** 2026-12-22 00:58

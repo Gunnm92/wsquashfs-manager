@@ -19,6 +19,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-044 — 2026-12-22
+**What:** Adresse du manager propre à un client (menu du client), pour le Deck hors de chez soi ; plus de sync.json à modifier à la main.
+**Decisions:** Réglage par client plutôt qu'une seconde adresse pour tous : aucun changement du lanceur, SteamBox et AIBox restent en local.
+
+---
+
 ## TASK-043 — 2026-12-22
 **What:** Retouche ou ajout d'illustration en échec : l'image revient à son état d'origine, à l'octet près ; cible exacte des liens en mode flux.
 **Outcome:** Non poussé ; image Docker du manager à publier après accord.

@@ -20,6 +20,7 @@ export function machineMenu(m) {
     choice(`Détectée (${({ linux: "Linux", steamos: "SteamOS", batocera: "Batocera" })[m.os] || m.os || "Linux"})`, m.icon || "linux", !m.icon_set, () => setMachineIcon(m, null)),
     ...OS_ICONS.map((key) => choice(OS_LABELS[key], key, m.icon_set && m.icon === key, () => setMachineIcon(m, key))));
   if (m.ok) nodes.push(menuItem("Dossiers synchronisés…", "folder", openDirs));
+  if (m.kind === "saved") nodes.push(menuItem("Adresse du manager…", "link", () => setManagerUrl(m)));
   // Agent 11 : mise à jour du lanceur à distance (binaire vérifié par son empreinte, agent relancé)
   if (m.ok && Number(m.agent) >= 11) nodes.push(menuItem("Mettre à jour le lanceur…", "refresh", () => updateLauncher(m)));
   if (m.removable) nodes.push(menuItem("Oublier ce client", "trash", () => forgetMachine(m), { danger: true }));
@@ -45,6 +46,17 @@ export function menuItem(label, iconName, action, { checked = null, danger = fal
 async function setMachineIcon(m, key) {
   try {
     await api(`/api/saves/machines/${encodeURIComponent(m.id)}`, { method: "PATCH", body: { icon: key } });
+    loadSaves();
+  } catch (error) { toast(error.message, "alert", true); }
+}
+
+// Adresse du manager propre à ce client (Steam Deck en déplacement : l'adresse publique)
+async function setManagerUrl(m) {
+  const address = prompt(`Adresse par laquelle « ${m.name} » joint ce manager. Pour un client qui sort de chez toi : ton adresse publique (IP ou nom de domaine).\n\nVide : la même que les autres clients.`, m.manager_url || "");
+  if (address === null) return;
+  try {
+    const saved = await api(`/api/saves/machines/${encodeURIComponent(m.id)}/manager_url`, { method: "PUT", body: { url: address } });
+    toast(`${m.name} : ${saved.manager_url || "adresse commune"}${m.ok ? "" : " (envoyée à son retour)"}`);
     loadSaves();
   } catch (error) { toast(error.message, "alert", true); }
 }

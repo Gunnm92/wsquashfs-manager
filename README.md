@@ -296,6 +296,9 @@ gêne pas le jeu (une ligne d'information sur le client).
   (`PUT /api/config/machine_url {"url"}`, `https://hôte:port` ou vide). Pré-remplie
   avec l'adresse de cette page et le port 8790 ; l'empreinte du certificat du
   manager est affichée à côté (`machine_fingerprint` dans `GET /api/config`).
+- **Client hors du réseau local** (Steam Deck en déplacement) : menu du client → « Adresse du manager… »
+  (`PUT /api/saves/machines/{id}/manager_url {"url"}`), l'adresse publique donnée à ce client seul. N'ouvrir
+  sur Internet que le port des clients (HTTPS, certificat épinglé, jeton), jamais celui de l'interface.
 - **Déclaration** : à l'association d'un client (agent version 9 ou plus), puis
   à chaque état de la synchro si le client ne connaît pas encore ce manager
   (`PUT /v1/saves/manager` sur l'agent). Le manager crée un jeton par client et

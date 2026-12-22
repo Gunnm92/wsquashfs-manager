@@ -430,7 +430,7 @@ def test_association_names_the_machine_and_hides_secrets(agents, tmp_path):
     assert [r["name"] for r in rows] == ["steambox"]
     text = json.dumps({"added": added, "rows": rows})
     assert TOKEN not in text and "BEGIN CERTIFICATE" not in text
-    assert set(rows[0]) == {"id", "name", "url", "fingerprint", "kind", "removable", "icon"}
+    assert set(rows[0]) == {"id", "name", "url", "fingerprint", "kind", "removable", "icon", "manager_url"}
     assert rows[0]["icon"] is None                       # pas d'icône choisie : détection
 
 
@@ -2858,3 +2858,58 @@ def test_lost_answer_is_declared_again(tmp_path, monkeypatch):
     assert host.calls == 2 and _recognised(settings, host)
     clients.ensure_declared(settings, row, info, "AA")              # tout concorde : plus rien à envoyer
     assert host.calls == 2
+
+
+def test_client_keeps_its_own_manager_address(agents, tmp_path):
+    """Steam Deck hors de chez soi : son adresse publique passe avant l'adresse commune, survit à une
+    réassociation, et lui est redéclarée au premier état après un changement fait en son absence."""
+    settings = make_settings(tmp_path, machine_url=MANAGER_URL)
+    deck, steambox = agents("steamdeck", version="9"), agents("steambox", version="9")
+    deck_id = associate(settings, deck)["id"]
+    associate(settings, steambox)
+    assert clients.set_manager_url(settings, deck_id, " 203.0.113.7 ") == "https://203.0.113.7:8790"
+    assert deck["st"]["manager"]["url"] == MANAGER_URL              # pas encore joint
+    saves_status.status(settings)
+    assert deck["st"]["manager"]["url"] == "https://203.0.113.7:8790"
+    assert steambox["st"]["manager"]["url"] == MANAGER_URL
+    count = len([e for e in deck["st"]["log"] if e["path"] == "/v1/saves/manager"])
+    saves_status.status(settings)
+    assert len([e for e in deck["st"]["log"] if e["path"] == "/v1/saves/manager"]) == count     # une seule fois
+    clients.redeclare_manager(settings)
+    assert deck["st"]["manager"]["url"] == "https://203.0.113.7:8790"
+    associate(settings, deck)
+    assert deck["st"]["manager"]["url"] == "https://203.0.113.7:8790"
+    assert clients.set_manager_url(settings, deck_id, "") == ""
+    saves_status.status(settings)
+    assert deck["st"]["manager"]["url"] == MANAGER_URL
+
+
+def test_own_manager_address_is_checked(agents, tmp_path):
+    settings = make_settings(tmp_path)
+    deck_id = associate(settings, agents("steamdeck", version="9"))["id"]
+    with pytest.raises(ValueError, match="d'abord"):
+        clients.set_manager_url(settings, deck_id, "203.0.113.7")
+    settings.machine_url = MANAGER_URL
+    for bad in ("http://203.0.113.7:8790", "https://a b", "https://hote/chemin", "hote:0"):
+        with pytest.raises(ValueError):
+            clients.set_manager_url(settings, deck_id, bad)
+    with pytest.raises(KeyError):
+        clients.set_manager_url(settings, "absent", "203.0.113.7")
+    assert clients.set_manager_url(settings, deck_id, "https://jeux.example:443/") == "https://jeux.example:443"
+
+
+def test_api_sets_the_manager_address_of_one_client(agents, api):
+    client, settings, _ = api
+    settings.machine_url = MANAGER_URL
+    deck = agents("steamdeck", version="9")
+    deck_id = associate(settings, deck)["id"]
+    path = f"/api/saves/machines/{deck_id}/manager_url"
+    assert client.put(path, json={"url": "203.0.113.7"}).json() == {
+        "id": deck_id, "manager_url": "https://203.0.113.7:8790"}
+    deadline = time.monotonic() + 10
+    while deck["st"]["manager"]["url"] == MANAGER_URL and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert deck["st"]["manager"]["url"] == "https://203.0.113.7:8790"       # déclarée sans attendre un état
+    assert client.get("/api/saves/machines").json()["machines"][0]["manager_url"] == "https://203.0.113.7:8790"
+    assert client.put(path, json={"url": "http://203.0.113.7:8790"}).status_code == 422
+    assert client.put("/api/saves/machines/absent/manager_url", json={"url": ""}).status_code == 404

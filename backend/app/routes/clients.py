@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -129,6 +131,30 @@ def saves_machine_icon(settings: SettingsDep, machine_id: str, body: SavesMachin
         raise HTTPException(status_code=404, detail=f"client inconnu : {machine_id}") from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class ManagerAddress(BaseModel):
+    url: str = Field(default="", max_length=200)    # https://hôte:port, ou l'hôte seul ; "" : celle de tous
+
+
+def _declare_quietly(settings: Settings, machine_id: str) -> None:
+    try:
+        clients_svc.declare_manager(settings, machine_id)
+    except (ManagerError, OSError, KeyError):
+        pass                        # hors ligne : redéclaré à son retour (ensure_declared)
+
+
+@router.put("/api/saves/machines/{machine_id}/manager_url")
+def saves_machine_manager_url(settings: SettingsDep, machine_id: str, body: ManagerAddress):
+    """Adresse du manager propre à un client (hors du réseau local) ; déclarée en arrière-plan."""
+    try:
+        url = clients_svc.set_manager_url(settings, machine_id, body.url)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"client inconnu : {machine_id}") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    threading.Thread(target=_declare_quietly, args=(settings, machine_id), daemon=True).start()
+    return {"id": machine_id, "manager_url": url}
 
 
 @router.get("/api/clients/activity")
