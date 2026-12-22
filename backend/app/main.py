@@ -55,16 +55,14 @@ async def lifespan(_app: FastAPI):
     purge.start()
     with machines.machine_lock:
         machines.sync_machine_listener()
-    auto_push = threading.Thread(target=background.auto_push_loop, name="synchro-auto-boucle", daemon=True)
-    auto_push.start()
     archive_watch.start(lambda: deps.settings, background.submit_archive)
+    threading.Thread(target=background.catch_up_clients, name="synchro-auto", daemon=True).start()
     yield
     archive_watch.stop()
     background.background_stop.set()
     with machines.machine_lock:
         if machines.machine_server is not None:
             machines.machine_server.should_exit = True
-    auto_push.join(timeout=10)
     purge.join(timeout=10)
     deps.queue.stop()
 

@@ -1,4 +1,4 @@
-"""Tâches de fond : synchronisation automatique des clients en retard et purge des
+"""Tâches de fond : rattrapage des clients au démarrage et purge des
 
 anciennes versions (.old). Arrêtées à l'extinction (lifespan dans main.py)."""
 
@@ -8,7 +8,7 @@ import logging
 import threading
 
 from . import deps, library_index
-from .services import saves_keys, saves_sync
+from .services import saves_keys, sync_events
 from .services.errors import ManagerError
 from .services.rebuild import purge_backups
 
@@ -18,20 +18,12 @@ logger = logging.getLogger("wsquashfs-manager")
 background_stop = threading.Event()     # arrêt des tâches de fond à l'extinction
 
 
-AUTO_PUSH_IDLE = 5                      # secondes entre deux tours quand la synchro auto est désactivée
-
-
-def auto_push_loop() -> None:
-    """Mise à jour automatique des clients en retard (services/saves_sync.py sync_auto), toutes les
-    `auto_push_interval` secondes ; 0 : désactivée (tours vides). Relu à chaque tour : un réglage
-    prend effet tout de suite."""
-    while not background_stop.wait(deps.settings.auto_push_interval or AUTO_PUSH_IDLE):
-        if not deps.settings.auto_push_interval or deps.settings.mode == "autonome":
-            continue
-        try:
-            saves_sync.sync_auto(deps.settings)
-        except Exception:  # tâche de fond : une erreur ne tue pas la boucle
-            logger.exception("mise à jour automatique des clients impossible")
+def catch_up_clients() -> None:
+    """Au démarrage : clients contactés une fois (événements manqués), voir services/sync_events.py."""
+    try:
+        sync_events.catch_up_all(deps.settings)
+    except Exception:  # tâche de fond : le prochain événement réessaiera
+        logger.exception("synchro automatique au démarrage impossible")
 
 
 PURGE_INTERVAL = 86400                  # secondes entre deux purges des .old

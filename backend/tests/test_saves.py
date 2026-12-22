@@ -26,7 +26,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app import background, deps, library_index, machines, main
+from app import deps, library_index, machines, main
 from app.config import (
     Settings,
     get_settings,
@@ -49,6 +49,7 @@ from app.services import (
     saves_status,
     saves_store,
     saves_sync,
+    sync_events,
 )
 from app.services.agent import (
     OLD_AGENT_MESSAGE,
@@ -1971,24 +1972,28 @@ def test_behind_records_a_machine_that_already_has_the_version(agents, tmp_path)
     assert not writes(b) and saves_store.machine_state(settings, "jeu", bid) == current
 
 
-def test_behind_skips_a_pass_while_another_one_runs(agents, tmp_path):
+def test_a_pass_waits_for_the_one_in_progress(agents, tmp_path):
+    """Sans contrôle périodique, une demande sautée serait perdue : elle attend son tour."""
     b = agents("b-machine", games={"Jeu": (gz("v1"), None, 100)}, auto=True)
     settings = make_settings(tmp_path)
     associate(settings, b)
-    b["st"]["log"].clear()
+    store_manager_version(settings, "jeu", gz("v1"))
+    saves_store.record_state(settings, "jeu", machine_ids(settings)["b-machine"], fp_of(gz("v1")))
     store_manager_version(settings, "jeu", gz("v2"))
-    saves_sync.BEHIND_LOCK.acquire()
-    try:
-        assert saves_sync.sync_auto(settings) == []
-    finally:
-        saves_sync.BEHIND_LOCK.release()
-    assert not writes(b)
+    b["st"]["log"].clear()
+    with saves_sync.BEHIND_LOCK:
+        thread = threading.Thread(target=saves_sync.sync_auto, args=(settings,))
+        thread.start()
+        time.sleep(0.2)
+        assert not b["st"]["log"]
+    thread.join(20)
+    assert writes(b)
 
 
 def test_put_from_a_pushes_to_b_but_not_back_to_a(agents, tmp_path, monkeypatch):
     a = agents("a-machine", games={"Jeu": (gz("a-old"), None, 100)}, auto=True)
     b = agents("b-machine", games={"Jeu": (gz("b-old"), None, 100)}, auto=True)
-    settings = make_settings(tmp_path)
+    settings = make_settings(tmp_path, mode="connecte")
     monkeypatch.setattr(deps, "settings", settings)
     monkeypatch.setattr(machine_api, "_background", lambda target, *args, **kwargs: target(*args, **kwargs))
     monkeypatch.setattr(machine_api, "GZIP_MAGIC", b"GZ")          # les faux agents ne connaissent que « GZ »
@@ -2013,57 +2018,31 @@ def test_put_from_a_pushes_to_b_but_not_back_to_a(agents, tmp_path, monkeypatch)
     assert not [e for e in a["st"]["log"] if e["path"] == "/v1/saves/list" or e["method"] == "PUT"]
 
 
-def test_auto_push_interval_is_checked_saved_and_read_back(tmp_path, monkeypatch):
+def test_auto_push_is_saved_read_back_and_catches_up_once(tmp_path, monkeypatch):
     settings = make_settings(tmp_path)
     monkeypatch.setattr(deps, "settings", settings)
+    calls = []
+    monkeypatch.setattr(sync_events, "catch_up_all", lambda s: calls.append(s))
     client = TestClient(main.app, headers={"x-wsfs-token": ""})
-    assert client.get("/api/config").json()["auto_push_interval"] == 120
-    for bad in (-1, 86401):
-        assert client.put("/api/config/auto_push", json={"seconds": bad}).status_code == 422
-    assert client.put("/api/config/auto_push", json={"seconds": 0}).json()["auto_push_interval"] == 0
-    assert json.loads(settings.runtime_config_file.read_text())["auto_push_interval"] == 0
+    assert client.get("/api/config").json()["auto_push"] is True
+    assert client.put("/api/config/auto_push", json={"seconds": 600}).status_code == 422
+    assert client.put("/api/config/auto_push", json={"enabled": False}).json()["auto_push"] is False
+    assert json.loads(settings.runtime_config_file.read_text())["auto_push"] is False
     monkeypatch.setenv("WSQUASHFS_MGR_RUNTIME_CONFIG_FILE", str(settings.runtime_config_file))
-    assert get_settings().auto_push_interval == 0
-
-
-def test_auto_push_loop_runs_each_interval_until_shutdown(tmp_path, monkeypatch):
-    settings = make_settings(tmp_path)
-    settings.auto_push_interval = 1
-    settings.mode = "connecte"
-    monkeypatch.setattr(deps, "settings", settings)
-    monkeypatch.setattr(background, "background_stop", threading.Event())
-    calls = []
-    monkeypatch.setattr(saves_sync, "sync_auto", lambda s, *a, **k: calls.append(s) or [])
-    thread = threading.Thread(target=background.auto_push_loop, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 10
-    while not calls and time.monotonic() < deadline:
-        time.sleep(0.05)
-    background.background_stop.set()
-    thread.join(timeout=5)
-    assert calls == [settings] and not thread.is_alive()
-
-
-def test_auto_push_loop_does_nothing_when_disabled(tmp_path, monkeypatch):
-    settings = make_settings(tmp_path)
-    settings.auto_push_interval = 0
-    monkeypatch.setattr(deps, "settings", settings)
-    monkeypatch.setattr(background, "background_stop", threading.Event())
-    monkeypatch.setattr(background, "AUTO_PUSH_IDLE", 0.02)
-    calls = []
-    monkeypatch.setattr(saves_sync, "sync_auto", lambda s, *a, **k: calls.append(s) or [])
-    thread = threading.Thread(target=background.auto_push_loop, daemon=True)
-    thread.start()
-    time.sleep(0.3)
-    background.background_stop.set()
-    thread.join(timeout=5)
-    assert calls == [] and not thread.is_alive()
+    assert get_settings().auto_push is False
+    assert calls == []
+    for _ in range(2):                                          # déjà activée : pas de second rattrapage
+        assert client.put("/api/config/auto_push", json={"enabled": True}).json()["auto_push"] is True
+    for thread in threading.enumerate():
+        if thread.name == "synchro-auto":
+            thread.join(10)
+    assert calls == [settings]
 
 
 def test_put_does_not_push_when_auto_push_is_off(agents, tmp_path, monkeypatch):
     a = agents("a-machine", auto=True)
     b = agents("b-machine", games={"Jeu": (gz("b-old"), None, 100)}, auto=True)
-    settings = make_settings(tmp_path, auto_push_interval=0)
+    settings = make_settings(tmp_path, auto_push=False)
     monkeypatch.setattr(deps, "settings", settings)
     monkeypatch.setattr(machine_api, "_background", lambda target, *args, **kwargs: target(*args, **kwargs))
     monkeypatch.setattr(machine_api, "GZIP_MAGIC", b"GZ")
@@ -2151,7 +2130,7 @@ def store_v(settings, game, text, newest=900, content=""):
 
 def one_auto(agents, tmp_path, games, **kw):
     b = agents("b-machine", games=games, auto=True, **kw)
-    settings = make_settings(tmp_path)
+    settings = make_settings(tmp_path, mode="connecte")
     associate(settings, b)
     return b, settings, machine_ids(settings)["b-machine"]
 
@@ -2265,7 +2244,7 @@ def test_agent_upload_behind_replaces_nothing_and_triggers_a_push(agents, tmp_pa
     manager = store_v(settings, "jeu", "manager")
     archives_before = saves_store.archives(settings, "jeu")
     a["st"]["log"].clear()
-    settings.auto_push_interval = 0                                # synchro lancée à la main plus bas
+    settings.auto_push = False                                # synchro lancée à la main plus bas
     response = agent_put(settings, monkeypatch, aid, gz("ancien"))
     assert response.status_code == 200 and response.json() == {"fingerprint": manager, "archived": "", "behind": True}
     d = saves_store.reserve_dir(settings, "jeu")
@@ -2274,11 +2253,11 @@ def test_agent_upload_behind_replaces_nothing_and_triggers_a_push(agents, tmp_pa
     [kept] = [n for n in saves_store.archives(settings, "jeu") if n not in archives_before]
     assert (d / f"{kept}.tar.gz").read_bytes() == gz("ancien")
     assert saves_store.conflict_versions(settings, "jeu") == []
-    settings.auto_push_interval = 120
+    settings.auto_push = True
     calls = []
     monkeypatch.setattr(saves_sync, "sync_auto", lambda *args, **kw: calls.append((args[1:], kw)) or [])
     agent_put(settings, monkeypatch, aid, gz("ancien"))
-    assert calls == [((['jeu'],), {})]                            # lancée sans exclure ce client
+    assert calls == [((['jeu'], set()), {"only": ""})]                            # lancée sans exclure ce client
 
 
 def test_agent_upload_same_content_writes_nothing_but_the_base(agents, tmp_path, monkeypatch):

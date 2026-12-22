@@ -1,5 +1,19 @@
 # Done
 
+## TASK-046: Synchro par événements : plus de passage périodique vers les clients
+**Priority:** P1
+**Updated:** 2026-12-22 02:34
+
+Demande du 22/12/2026 : aucun appel systématique du manager vers les clients (toutes les 2 min depuis le 16/11).
+
+### Plan
+
+- Fait : boucle retirée ; services/sync_events.py réagit à `online`, `exit`, à une partie reçue, au démarrage du manager et à l'activation du réglage. Un seul client contacté, les autres seulement s'il a remonté une partie.
+- Fait : `auto_push` oui/non, `/v1/info` avec les deux adresses, page Réglages, aide, README, contrat 23.
+- Une demande faite pendant un passage attend son tour ; jeu occupé : un seul nouvel essai après 30 s.
+- Vérifié : toute la suite, dont tests/test_sync_events.py.
+
+---
 ## TASK-045: Adresse privée et adresse publique du manager, données à tous les clients
 **Priority:** P2
 **Updated:** 2026-12-22 01:56

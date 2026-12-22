@@ -14,7 +14,7 @@ from .. import library_index, machines
 from ..config import (
     Settings,
     in_night,
-    save_auto_push_interval,
+    save_auto_push,
     save_game_host,
     save_game_info,
     save_machine_url,
@@ -28,6 +28,7 @@ from ..config import (
 from ..deps import SettingsDep
 from ..services import clients as clients_svc
 from ..services import machine_config as mc
+from ..services import sync_events
 from ..services import trial as trial_svc
 from ..services.agent import agent_cert_path, fingerprint_pem
 from ..services.sgdb import tester_cle
@@ -64,7 +65,7 @@ def get_config(settings: SettingsDep):
         "public_url": settings.public_url,                     # essayée par les clients quand machine_url ne répond pas
         "machine_port": settings.machine_port,
         "machine_fingerprint": clients_svc.manager_fingerprint(settings, create=False),
-        "auto_push_interval": settings.auto_push_interval,     # mise à jour automatique des clients en retard
+        "auto_push": settings.auto_push,                       # synchro automatique des clients, sur événement
         # Icônes et jaquettes SteamGridDB : la clé n'est jamais renvoyée, seulement son existence
         "sgdb_configured": bool(settings.sgdb_api_key),
         "sgdb_authors": settings.sgdb_authors,
@@ -192,17 +193,17 @@ def test_sgdb(settings: SettingsDep, body: SgdbTest | None = None):
     return {"ok": ok, "message": message}
 
 
-class AutoPushInterval(BaseModel):
-    seconds: int = Field(ge=0, le=86400)        # 0 : désactivée
+class AutoPush(BaseModel):
+    enabled: bool
 
 
 @router.put("/api/config/auto_push")
-def set_auto_push(settings: SettingsDep, body: AutoPushInterval):
-    """Intervalle de la mise à jour automatique des clients en retard (0 : désactivée)."""
-    try:
-        save_auto_push_interval(settings, body.seconds)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+def set_auto_push(settings: SettingsDep, body: AutoPush):
+    """Synchro automatique des clients ; activée, les clients sont rattrapés une fois, en arrière-plan."""
+    was = settings.auto_push
+    save_auto_push(settings, body.enabled)
+    if body.enabled and not was:
+        threading.Thread(target=sync_events.catch_up_all, args=(settings,), name="synchro-auto", daemon=True).start()
     return get_config(settings)
 
 

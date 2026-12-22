@@ -544,7 +544,7 @@
       <div class="st-head"><h2>Sauvegardes</h2><p>Partage des sauvegardes de jeu entre clients.</p></div>
       <div class="st-card">
         <div class="st-row">
-          <div class="st-txt"><b>Synchronisation automatique</b><span>Les clients dont la synchro auto est activée et qui sont en retard reçoivent la version du manager, à cet intervalle.</span></div>
+          <div class="st-txt"><b>Synchronisation automatique</b><span>Un client dont la synchro auto est activée est mis à jour quand il revient (démarrage, sortie de veille), quand il termine un jeu, et quand un autre envoie une partie. Rien n'est vérifié à intervalle régulier.</span></div>
           <div class="seg st-seg" id="st-autopush" role="radiogroup" aria-label="Synchronisation automatique"><span class="ind" aria-hidden="true"></span></div>
         </div>
         <div class="st-row">
@@ -851,7 +851,7 @@
     <button class="iconbtn" data-close title="Fermer" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>
   <p class="dlg-intro">La version choisie redevient la copie du manager ; l'actuelle est archivée, tu peux y revenir. Un client qui a joué depuis sa dernière synchro passe en conflit au lieu d'être écrasé.</p>
   <div class="rs-cands" id="rv-cands"></div>
-  <label class="rs-push"><input type="checkbox" id="rv-push" checked><span>Envoyer ensuite aux clients en retard (les clients en synchro auto la reçoivent de toute façon au prochain passage)</span></label>
+  <label class="rs-push"><input type="checkbox" id="rv-push" checked><span>Envoyer ensuite aux clients en retard (les clients en synchro auto la reçoivent de toute façon à leur prochain retour)</span></label>
   <div class="dlg-foot"><span class="spacer"></span>
     <button class="btn secondary" data-close>Annuler</button></div>
 </dialog>

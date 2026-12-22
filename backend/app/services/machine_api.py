@@ -15,7 +15,7 @@ POST /v1/saves/state. Les états par machine sont dans meta.json de la réserve 
 d'un client (clé d'un lanceur 17, nom de son dossier pour un plus ancien) désigne le contexte de sa
 clé (saves_keys.resolve_game).
 Après un envoi réussi, les autres clients en retard (synchro auto) reçoivent la version du
-manager (saves.sync_auto, en arrière-plan).
+manager (sync_events.request, en arrière-plan).
 """
 
 import hashlib
@@ -36,7 +36,15 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from ..config import Settings, saves_machines
-from . import activity, saves_archive, saves_keys, saves_measure, saves_store, saves_sync
+from . import (
+    activity,
+    saves_archive,
+    saves_keys,
+    saves_measure,
+    saves_store,
+    saves_sync,
+    sync_events,
+)
 from . import saves as saves_svc
 
 MAX_ARCHIVE = 2 << 30               # 2 Gio, comme les envois vers l'agent
@@ -51,9 +59,10 @@ def _background(target, *args, **kwargs) -> None:
 
 
 class EventBody(BaseModel):
-    """Activité envoyée par le lanceur (agent 11) : partie lancée ou terminée."""
-    event: Literal["start", "exit"]
-    game: str = Field(min_length=1, max_length=200)
+    """Envoyé par le lanceur : partie lancée ou terminée (agent 11), client de retour (`online`,
+    agent 23, sans jeu)."""
+    event: Literal["start", "exit", "online"]
+    game: str = Field(default="", max_length=200)
     at: int | None = None
     started: int | None = None
     code: int | None = None
@@ -115,13 +124,21 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
 
     @router.get("/v1/info")
     def info(machine: Machine):
-        return {"host": socket.gethostname(), "version": "manager"}
+        # Adresses du manager : un client qui n'a pas d'agent en marche les relit ici (réveil)
+        settings = settings_of()
+        return {"host": socket.gethostname(), "version": "manager", "url": settings.machine_url,
+                "public": settings.public_url}
 
     @router.post("/v1/events")
     def events(machine: Machine, body: Annotated[EventBody, body_of(EventBody)]):
-        """Partie lancée ou terminée sur ce client (activity.py) ; l'interface la lit ensuite."""
-        _check_game(body.game)
-        activity.record(settings_of(), machine, body.model_dump())
+        """Partie lancée ou terminée sur ce client (activity.py) ; l'interface la lit ensuite. Client de
+        retour ou partie finie : ce client est mis à jour en arrière-plan (sync_events.py)."""
+        settings = settings_of()
+        if body.event != "online":
+            _check_game(body.game)
+            activity.record(settings, machine, body.model_dump())
+        if body.event != "start":
+            _background(sync_events.catch_up, settings, machine["id"])
         return {"ok": True}
 
     @router.get("/v1/saves/list")
@@ -270,8 +287,8 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
             raise HTTPException(status_code=500, detail=f"écriture dans le manager impossible : {exc}") from exc
         finally:
             part.unlink(missing_ok=True)
-        if push is not None and settings.auto_push_interval:     # sans retarder la réponse
-            _background(saves_sync.sync_auto, settings, [game], **push)
+        if push is not None:                                    # sans retarder la réponse
+            _background(sync_events.request, settings, [game], **push)
         return response
 
     @router.post("/v1/saves/state")

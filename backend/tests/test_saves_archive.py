@@ -436,9 +436,15 @@ def test_background_sync_skips_while_a_game_is_archived(agents, settings, roms, 
     worker = threading.Thread(target=saves_sync.archive, args=(settings, [KEY], "manuel"))
     worker.start()
     assert inside.wait(10)
-    assert saves_sync.sync_auto(settings) == []               # passage sauté : l'archivage est en cours
+    results = []
+    sync = threading.Thread(target=lambda: results.append(saves_sync.sync_auto(settings)))
+    sync.start()
+    sync.join(0.3)
+    assert sync.is_alive() and results == []                  # il attend la fin de l'archivage
     release.set()
     worker.join(10)
+    sync.join(10)
+    assert results == [[]]                                    # jeu archivé : rien n'est remonté
     assert saves_archive.is_archived(settings, KEY) and saves_store.reserve_games(settings) == []
 
 

@@ -111,9 +111,8 @@ class Settings(BaseSettings):
     # Adresse de l'interface donnée aux clients (« Ouvrir le manager » de wsquashfs-launcher --tray) ;
     # vide : http://<hôte de machine_url>:<port>. WSQUASHFS_MGR_UI_URL derrière un proxy.
     ui_url: str = ""
-    # Mise à jour automatique des clients en retard (services/saves_sync.py sync_auto) : intervalle
-    # en secondes entre deux passages ; 0 : désactivée. Modifiable dans Réglages.
-    auto_push_interval: int = 120
+    # Synchro automatique des clients, sur événement (services/sync_events.py). Modifiable dans Réglages.
+    auto_push: bool = True
 
     # Icônes et jaquettes SteamGridDB (services/sgdb.py) : clé API (config.json, jamais exposée),
     # auteurs préférés (ordre de priorité), seuil de rondeur des icônes (0 à 1). Modifiables dans Réglages.
@@ -371,9 +370,6 @@ def save_game_info(settings: Settings, online: bool) -> None:
     settings.game_info_online = online
 
 
-AUTO_PUSH_MAX = 86400               # un passage au moins par jour, au plus
-
-
 MODES = ("autonome", "connecte")
 
 
@@ -385,12 +381,10 @@ def save_mode(settings: Settings, mode: str) -> None:
     settings.mode = mode  # type: ignore[assignment]  # vérifié ci-dessus : mode in MODES
 
 
-def save_auto_push_interval(settings: Settings, seconds: int) -> None:
-    """Intervalle de la mise à jour automatique (0 : désactivée). ValueError hors de 0..AUTO_PUSH_MAX."""
-    if not 0 <= seconds <= AUTO_PUSH_MAX:
-        raise ValueError(f"intervalle de mise à jour automatique : 0 (désactivée) à {AUTO_PUSH_MAX} secondes")
-    _save_runtime(settings, auto_push_interval=seconds)
-    settings.auto_push_interval = seconds
+def save_auto_push(settings: Settings, enabled: bool) -> None:
+    """Synchro automatique des clients, activée ou non."""
+    _save_runtime(settings, auto_push=enabled)
+    settings.auto_push = enabled
 
 
 def set_saves_machine_field(settings: Settings, machine_id: str, key: str, value: str) -> None:
@@ -442,9 +436,8 @@ def get_settings() -> Settings:
         settings.machine_url = runtime["machine_url"]
     if isinstance(runtime.get("public_url"), str):
         settings.public_url = runtime["public_url"]
-    interval = runtime.get("auto_push_interval")
-    if type(interval) is int and 0 <= interval <= AUTO_PUSH_MAX:
-        settings.auto_push_interval = interval
+    if isinstance(runtime.get("auto_push"), bool):
+        settings.auto_push = runtime["auto_push"]
     if isinstance(runtime.get("sgdb_api_key"), str):
         settings.sgdb_api_key = runtime["sgdb_api_key"]
     authors = runtime.get("sgdb_authors")

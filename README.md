@@ -288,9 +288,11 @@ vide : 422. Le jeu d'une image est son nom sans `.wsquashfs` ni `.pc`.
 
 Le manager écoute en HTTPS sur le port 8790 (`MACHINE_PORT`) et parle le même
 protocole que l'agent de wsquashfs-launcher : un client qui le connaît lui
-envoie sa partie **à la sortie d'un jeu**, quand il est joignable. Rien n'est
-récupéré automatiquement au lancement ; un manager absent ou injoignable ne
-gêne pas le jeu (une ligne d'information sur le client).
+envoie sa partie **à la sortie d'un jeu**, quand il est joignable. Au **premier
+lancement** d'un jeu sur un client (prefix tout juste créé, agent version 23), le client
+récupère la sauvegarde du manager s'il en a une ; aux lancements suivants, rien n'est
+récupéré. Un manager absent ou injoignable ne gêne pas le jeu (une ligne d'information
+sur le client).
 
 - **Réglage** : Réglages → « Synchro automatique des clients » → « Adresse privée du manager »
   (`PUT /api/config/machine_url {"url"}`, `https://hôte:port` ou vide). Pré-remplie
@@ -307,28 +309,30 @@ gêne pas le jeu (une ligne d'information sur le client).
   Un client plus ancien n'est pas déclaré.
 - **Client** : `wsquashfs-launcher --sync auto on` (persistant, à faire une fois
   par client) ; `--sync auto off` l'arrête. La carte du client porte alors la
-  pastille « auto ».
+  pastille « auto ». Steam Deck : `wsquashfs-launcher --sync wake on` ajoute une synchro à chaque
+  sortie de veille, sans agent permanent.
 - **Ce que reçoit le manager** : la partie, archivée comme une version
   précédente (3 gardées). Pendant cet envoi, le manager ne renvoie rien à la
   client ; l'état de chaque client (dernière empreinte échangée) est dans
   `meta.json` de la réserve du jeu (`states`).
-- **Mise à jour automatique** : toutes les `auto_push_interval` secondes (Réglages
-  → Synchro automatique des clients, 120 par défaut, 0 : désactivée ; `config.json`), et juste après un
-  envoi, le manager pousse sa version vers les clients dont la synchro auto est
+- **Mise à jour automatique**, sur événement seulement (`services/sync_events.py`, `auto_push` dans
+  `config.json`, Réglages → Sauvegardes) : quand un client s'annonce (`online` : agent démarré, sortie
+  de veille) ou termine une partie (`exit`), quand un client envoie une partie, et une fois au
+  démarrage du manager. Aucun client n'est interrogé à intervalle régulier. Le manager pousse sa version vers les clients dont la synchro auto est
   activée (`auto` de `GET /v1/info`) et qui sont en retard : celles dont l'état
   enregistré correspond encore à leur empreinte actuelle. Sans dernier échange
   connu, sans dernier état commun, la copie qui contient une partie gagne sur une copie sans partie, sinon la plus lourde (à moins de 10 % d'écart, la plus récente) ; taille inconnue : conflit à départager, jamais la date seule. La taille, la date et le contenu sont ceux de la partie, sans journaux ni caches (contract/cases/save-noise.yaml). Avant chaque poussée, la copie du client est
   gardée dans l'historique du manager (« gardée avant une mise à jour » dans
   Restaurer). Un client modifié
   depuis son dernier échange est « à départager » et n'est pas touchée ; une
-  client occupé (jeu en cours) est retentée au passage suivant. Chaque
+  client occupé (jeu en cours) est retentée à la fin du jeu. Chaque
   poussée va au journal des tâches (« mise à jour auto »). Les clients dont la
   synchro auto est activée reçoivent donc aussi la version la plus récente du
   manager ; leur agent doit être lancé.
 - **Routes du client** (port 8790 seulement, jamais l'interface) : `GET /v1/info`,
   `POST /v1/events`, `GET /v1/saves/list`, `GET|PUT /v1/saves/tar?game=`, `POST /v1/saves/state`.
 - **Activité des clients** (agent 11, `services/activity.py`) : le lanceur signale
-  ses parties au manager déclaré (`POST /v1/events` : `{event: "start"|"exit", game,
+  ses parties au manager déclaré (`POST /v1/events` : `{event: "start"|"exit"|"online", game,
   at, started?, code?, controllers?}`, deux requêtes par partie, rien d'autre) ; la
   relecture des sauvegardes lit aussi `playing`, `controllers` et `build` dans
   `GET /v1/info` (aucune requête de plus). L'interface lit l'état ici, sans contacter

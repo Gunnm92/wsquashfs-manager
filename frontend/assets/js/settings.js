@@ -28,10 +28,6 @@ const sgdbAuthors = (text) => [...new Set(text.split(/[\n,]+/).map((a) => a.trim
 const countText = (images, folders) => [images && `${images} image${images > 1 ? "s" : ""}`,
   folders && `${folders} dossier${folders > 1 ? "s" : ""}`].filter(Boolean).join(" · ") || "vide";
 
-const SYNC_CHOICES = [[0, "Jamais"], [600, "10 min"], [3600, "1 h"], [21600, "6 h"]];
-
-const syncLabel = (s) => s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
-
 const MODE_HINTS = {
   autonome: "Construire et maintenir les images, sans client ni sauvegardes.",
   connecte: "Active en plus : sauvegardes entre clients, configuration des machines, installation et lancement d'essai.",
@@ -435,11 +431,7 @@ function renderSettings(cfg, systems, systemsError = "") {
   renderLibrarySection(cfg, systems, systemsError);
 
   setSeg($("st-mode-seg"), cfg.mode);
-  // Intervalle actuel hors des choix proposés : ajouté comme choix
-  const auto = cfg.auto_push_interval ?? 120;
-  buildSeg($("st-autopush"), SYNC_CHOICES.some(([v]) => v === auto) ? SYNC_CHOICES
-    : [...SYNC_CHOICES, [auto, syncLabel(auto)]].sort((a, b) => a[0] - b[0]));
-  setSeg($("st-autopush"), auto);
+  setSeg($("st-autopush"), cfg.auto_push === false ? "off" : "on");
   $("st-machine-url").value = cfg.machine_url || (cfg.machine_port ? `https://${location.hostname}:${cfg.machine_port}` : "");
   $("st-public-url").value = cfg.public_url || "";
   $("st-machine-fp").textContent = !cfg.machine_port ? "Port des clients désactivé (WSQUASHFS_MGR_MACHINE_PORT=0)."
@@ -528,7 +520,7 @@ async function saveSettings() {
     if (changes.includes("mode")) state.config = await api("/api/config/mode", { method: "PUT", body: { mode: v.mode } });
     if (changes.includes("machine")) state.config = await api("/api/config/machine_url", { method: "PUT", body: { url: v.machine } });
     if (changes.includes("publicUrl")) state.config = await api("/api/config/public_url", { method: "PUT", body: { url: v.publicUrl } });
-    if (changes.includes("autopush")) state.config = await api("/api/config/auto_push", { method: "PUT", body: { seconds: Number(v.autopush) } });
+    if (changes.includes("autopush")) state.config = await api("/api/config/auto_push", { method: "PUT", body: { enabled: v.autopush === "on" } });
     if (changes.includes("night")) {
       state.config = await api("/api/config/night", { method: "PUT", body: { start: $("st-night-start").value, end: $("st-night-end").value } });
     }
@@ -596,6 +588,7 @@ async function saveSettings() {
 export function init() {
   buildSeg($("st-trial-dur"), TRIAL_DURS);
   bindSeg($("st-mode-seg"), onModeChoice);
+  buildSeg($("st-autopush"), [["on", "Oui"], ["off", "Non"]]);
   bindSeg($("st-autopush"), () => paintSettingsBar());
   bindSeg($("st-trial-dur"), () => paintSettingsBar());
   buildSeg($("st-gameinfo"), [["on", "Oui"], ["off", "Non"]]);

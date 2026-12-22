@@ -150,7 +150,7 @@ def test_autonomous_still_serves_art_and_construction(client, monkeypatch, tmp_p
     assert client.get("/api/saves/art", params={"game": "PC:Jeu"}).status_code == 404   # pas 409
     assert client.get("/api/config/systems").status_code == 200
     assert client.put("/api/config/night", json={"start": "01:00", "end": "07:00"}).status_code == 200
-    assert client.put("/api/config/auto_push", json={"seconds": 0}).status_code == 200
+    assert client.put("/api/config/auto_push", json={"enabled": False}).status_code == 200
 
 
 def test_autonomous_image_links_does_not_ask_the_game_host(client, monkeypatch):

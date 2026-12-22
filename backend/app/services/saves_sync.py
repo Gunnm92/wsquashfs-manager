@@ -449,24 +449,20 @@ def decide(base: str, client: str, manager: str, *, client_newest: int, manager_
 
 
 def sync_auto(settings: Settings, games: list[str] | None = None,
-              exclude: set[str] | None = None) -> list[dict]:
+              exclude: set[str] | None = None, *, only: str = "") -> list[dict]:
     """Synchronisation automatique des clients qui ont la synchro auto activée (`auto` de
     /v1/info), par comparaison à trois points (decide). Par jeu et par client, d'abord toutes les
     remontées (client en avance → manager ; un jeu absent du manager mais présent chez un client
     aussi), puis les descentes (manager → clients en retard) : une remontée peut rendre les autres
     clients « en retard » dans le même passage. Un vrai conflit range la copie du client sur le
     manager (store_conflict) sans rien remplacer. `games` : None pour toute la réserve et les jeux des
-    clients ; `exclude` : clients à ne pas viser (celui qui vient d'envoyer). Un client sans auto ou
-    injoignable n'est pas touché. Un seul passage à la fois : si un passage tourne, celui-ci est
-    sauté (liste vide). Résultats : {game, machine, machine_id, ok, message, archived, fingerprint,
+    clients ; `exclude` : clients à ne pas viser (celui qui vient d'envoyer) ; `only` : ce client
+    seulement. Un client sans auto ou injoignable n'est pas touché. Un seul passage à la fois : si un
+    passage ou un archivage est en cours, celui-ci attend son tour. Résultats : {game, machine, machine_id, ok, message, archived, fingerprint,
     busy, action} avec action « remontée », « poussée », « conflit », « échec » ou « jeu en cours » ;
     tout sauf « jeu en cours » va au journal des tâches (un conflit déjà rangé, une seule fois)."""
-    if not BEHIND_LOCK.acquire(blocking=False):
-        return []
-    try:
-        return _sync_auto(settings, games, set(exclude or ()))
-    finally:
-        BEHIND_LOCK.release()
+    with BEHIND_LOCK:
+        return _sync_auto(settings, games, set(exclude or ()), only)
 
 
 def _result(game: str, row: dict, **kw) -> dict:
@@ -529,10 +525,10 @@ def _decision(settings: Settings, game: str, row: dict, entry: dict | None,
     return decide_for(settings, game, row["id"], entry, measure=measure)
 
 
-def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -> list[dict]:
+def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str], only: str) -> list[dict]:
     raw = []
     for row in machine_rows(settings):
-        if row["id"] in exclude:
+        if row["id"] in exclude or (only and row["id"] != only):
             continue
         try:
             host = open_machine(settings, row["id"], timeout=15)
@@ -580,7 +576,7 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
                     except SavesBusy:
                         results.append(_finish(settings, _result(
                             game, row, action="jeu en cours", busy=True,
-                            message=f"jeu en cours sur {row['name']} : synchro retentée au prochain passage")))
+                            message=f"jeu en cours sur {row['name']} : synchro retentée à la fin du jeu")))
                         continue
                     except (ManagerError, OSError) as exc:
                         results.append(_finish(settings, _result(
@@ -620,13 +616,13 @@ def _sync_auto(settings: Settings, games: list[str] | None, exclude: set[str]) -
             if result["ok"]:
                 # Empreinte du manager, pas celle que renvoie le client : si elles différaient (fichier
                 # hors du profil…), le client paraîtrait encore en retard et recevrait la même version
-                # à chaque passage ; elle apparaît « à départager » à la place.
+                # à chaque événement ; elle apparaît « à départager » à la place.
                 with STORE_LOCK:
                     record_state(settings, game, row["id"], current)
                 out.update(action="poussée", message=f"mise à jour auto : {result['message']}")
             elif result["busy"]:
                 out.update(action="jeu en cours", message=f"jeu en cours sur {row['name']} : "
-                                                          "mise à jour retentée au prochain passage")
+                                                          "mise à jour retentée à la fin du jeu")
             else:
                 out.update(action="échec", message=f"mise à jour auto : {result['message']}")
             results.append(_finish(settings, out))
@@ -648,7 +644,7 @@ def _keep_before_push(settings: Settings, host: AgentHost, row: dict, game: str,
         got = download(settings, host, game, name, row["id"])
     except SavesBusy:
         return _result(game, row, action="jeu en cours", busy=True,
-                       message=f"jeu en cours sur {row['name']} : mise à jour retentée au prochain passage")
+                       message=f"jeu en cours sur {row['name']} : mise à jour retentée à la fin du jeu")
     except (ManagerError, OSError) as exc:
         return _result(game, row, action="échec",
                        message=f"mise à jour auto : copie de {row['name']} non gardée, rien remplacé : {exc}")
@@ -667,7 +663,7 @@ def _keep_before_push(settings: Settings, host: AgentHost, row: dict, game: str,
 
 
 def _finish(settings: Settings, result: dict) -> dict:
-    """Journalise le résultat (sauf « jeu en cours », retenté au prochain passage) et le rend."""
+    """Journalise le résultat (sauf « jeu en cours », retenté à la fin du jeu) et le rend."""
     if result["action"] != "jeu en cours":
         log.info("%s : %s", result["game"], result["message"])
         _journal_behind(settings, result)

@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-046 — 2026-12-22
+**What:** Plus de passage toutes les 2 minutes : le manager ne contacte un client que sur événement (annonce, fin de partie, partie reçue, démarrage du manager).
+**Decisions:** Réglage oui/non `auto_push` à la place de l'intervalle ; un seul client contacté par événement.
+**Outcome:** Demande la version 23 de l'agent pour l'annonce et le réveil ; les anciens agents gardent la fin de partie.
+
+---
+
 ## TASK-045 — 2026-12-22
 **What:** Deux adresses du manager, privée et publique, données à tous les clients.
 **Decisions:** Remplace l'adresse par client de TASK-044, retirée : l'adresse publique est la même pour tous.
