@@ -448,6 +448,8 @@ ENV=GAMEID=umu-monjeu</pre>
         <div>Wine intégré à l'image (<code>runners/&lt;nom&gt;/</code>), sinon <code>/opt/wine-&lt;nom&gt;/bin/wine</code> ou un runner installé. <code>system</code> : le Wine WoW64 du système, utile aux vieux jeux 32 bits. Introuvable : erreur.</div></details>
       <details class="key" id="hk-PROTON" data-f><summary><code>PROTON</code><span>Imposer une version de Proton</span><code class="ex">GE-Proton9-20</code></summary>
         <div>Proton intégré à l'image, sinon un Proton de Heroic ou Steam (nom du dossier ou version). Introuvable : erreur, pas de repli sur un autre Proton.</div></details>
+      <details class="key" id="hk-PROTON_DEFAULT" data-f><summary><code>PROTON_DEFAULT</code><span>La famille de Proton préférée d'un client</span><code class="ex">défaut GE-Proton</code></summary>
+        <div>À régler sur la <b>machine</b>, pas dans l'image : <code>GE-Proton</code>, <code>proton-cachyos</code> ou <code>UMU-Proton</code>, dans sa version la plus récente installée. Sur le client, l'icône le propose aussi (Settings). <code>PROTON</code>, <code>WINE</code> et un runner intégré à l'image l'emportent ; famille absente : un autre Proton est pris, avec un avertissement. En changer recalcule les shaders des jeux.</div></details>
       <details class="key" id="hk-RUNNER" data-f><summary><code>RUNNER</code><span>Le chemin complet d'un Wine du client</span><code class="ex">/opt/wine-custom/bin/wine</code></summary>
         <div>Chemin <b>absolu</b> uniquement. Un runner intégré à l'image passe par <code>PROTON</code> ou <code>WINE</code>.</div></details>
       <details class="key" id="hk-ARCH" data-f><summary><code>ARCH</code><span>Prefix 32 ou 64 bits</span><code class="ex">win32</code></summary>
@@ -542,8 +544,8 @@ HIDRAW=1</pre>
     <details class="more" id="h-ar-choice" data-f><summary>Choix automatique du runner</summary>
       <p>Sans <code>WINE</code>, <code>PROTON</code>, <code>RUNNER</code>, runner intégré ni <code>--wine</code> :</p>
       <ul>
-        <li><b>Prefix proton</b> : la même version de Proton (Heroic, Steam, <code>/usr/share/steam/compatibilitytools.d</code>), sinon proton-cachyos, puis l'UMU-Proton le plus récent, puis GE-Proton, puis n'importe quel Proton. Lancé via umu, comme Heroic ; sans umu, le Wine du Proton est lancé directement (<code>WSQUASHFS_UMU=0</code> force ce mode).</li>
-        <li><b>Aucun prefix (jeu seul)</b> : proton-cachyos, sinon UMU-Proton, sinon GE-Proton. Les deux premiers gèrent la DualSense en manette Xbox avec vibrations ; GE-Proton la force en hidraw.</li>
+        <li><b>Prefix proton</b> : la même version de Proton (Heroic, Steam, <code>/usr/share/steam/compatibilitytools.d</code>), sinon la famille de <code>PROTON_DEFAULT</code>, puis GE-Proton, puis la famille du prefix, proton-cachyos, UMU-Proton, enfin n'importe quel Proton. Lancé via umu, comme Heroic ; sans umu, le Wine du Proton est lancé directement (<code>WSQUASHFS_UMU=0</code> force ce mode).</li>
+        <li><b>Aucun prefix (jeu seul)</b> : la famille de <code>PROTON_DEFAULT</code>, sinon GE-Proton, sinon proton-cachyos, sinon UMU-Proton. GE-Proton force la DualSense en hidraw, sans vibrations en mode manette Xbox ; les deux autres les gardent.</li>
         <li><b>Autres prefixes</b> (arcade Batocera) : wine-tkg, puis wine-ge/lutris, puis wine-proton, puis le Wine du système.</li>
       </ul>
       <p class="muted">Les DLL que Proton copie d'ordinaire dans chaque prefix (~190 Mo par jeu) y sont des liens ; <code>ENV=PROTON_DLL_COPY=&lt;motifs&gt;</code> pour un jeu qui doit les remplacer. Le lanceur ramène la pile à 8 Mo si elle est illimitée (Docker sur Unraid), sans quoi proton-cachyos ne démarre pas.</p>

@@ -15,7 +15,7 @@ from app.services import clients as clients_svc
 from app.services import machine_config as mc
 from app.services import scan
 from app.services.agent import AgentHost, ConfigConflict
-from app.services.autorun import KEY_HELP
+from app.services.autorun import KEY_HELP, Autorun
 
 # Extrait du modèle OptiScaler.ini (forme réelle des commentaires)
 TEMPLATE = """\
@@ -177,6 +177,14 @@ def test_guide_covers_every_form_key_with_valid_values():
     item = next(k for g in mc.keys_payload()["groups"] for k in g["keys"] if k["key"] == "NVAPI")
     assert item["label"] and item["default"] == "auto" and item["graphic"] is True
     assert item["values"]["auto"] and item["help"] and item["choices"][-1] == "0"
+
+
+def test_proton_default_is_a_form_key_with_launcher_families():
+    """PROTON_DEFAULT (lanceur, runners.go) : mêmes noms de famille que protonFamilyLatest."""
+    item = next(k for g in mc.keys_payload()["groups"] for k in g["keys"] if k["key"] == "PROTON_DEFAULT")
+    assert list(item["values"]) == ["GE-Proton", "proton-cachyos", "UMU-Proton"]
+    assert item["default"] == "GE-Proton" and item["advanced"] is False
+    assert Autorun.parse("PROTON_DEFAULT=UMU-Proton\n").unknown_keys() == []
 
 
 def test_presets_with_deck_recommend_portable_and_fsync_when_known():

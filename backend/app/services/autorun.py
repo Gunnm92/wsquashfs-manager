@@ -25,7 +25,7 @@ from pathlib import Path
 
 # Clés connues du lanceur / Batocera (SPEC § 2.2).
 KNOWN_KEYS = {
-    "CMD", "DIR", "GAME_VERSION", "WINE", "PROTON", "RUNNER", "ARCH", "HIDRAW",
+    "CMD", "DIR", "GAME_VERSION", "WINE", "PROTON", "PROTON_DEFAULT", "RUNNER", "ARCH", "HIDRAW",
     "DXVK", "VKD3D", "D7VK", "NVAPI", "VKREFLEX", "FSR", "FSR4", "OPTISCALER", "ESYNC", "FSYNC",
     "GXVK", "VIRTUAL_DESKTOP", "FPS_LIMIT", "DXVK_HUD", "WAYLAND", "LANG",
     "ENV", "SAVEDIR", "SAVEFILES", "PRE", "ATTACH", "ATTACH_PROCESS",
@@ -43,6 +43,9 @@ KEY_HELP: dict[str, tuple[str, list[str]]] = {
              ["tkg", "system"]),
     "PROTON": (("Proton imposé (prefix Proton ou jeu seul) : runners/<nom> intégré à "
                 "l'image d'abord, puis Heroic/Steam ; introuvable : erreur."), []),
+    "PROTON_DEFAULT": (("Famille de Proton préférée quand le jeu n'impose rien, dans sa version la plus "
+                        "récente installée. Réglage de la machine, pas de l'image."),
+                       ["GE-Proton", "proton-cachyos", "UMU-Proton"]),
     "RUNNER": (("Chemin absolu d'un binaire wine du client. Runner intégré au jeu : "
                 "runners/<nom>/ et PROTON= ou WINE=."), []),
     "ARCH": ("Architecture du prefix créé.", ["win32", "win64"]),

@@ -27,7 +27,7 @@ export const trialPrefs = { seconds: 60 };   // réglé dans la page Réglages
 
 // Clés de l'autorun, en français (le nom technique reste en dessous)
 export const KEY_LABELS = { DIR: "Dossier du jeu", CMD: "Exécutable", GAME_VERSION: "Version du jeu", PRE: "Commande avant le jeu",
-  ATTACH: "Commande pendant le jeu", ATTACH_PROCESS: "Processus attaché", WINE: "Version de Wine", PROTON: "Version de Proton",
+  ATTACH: "Commande pendant le jeu", ATTACH_PROCESS: "Processus attaché", WINE: "Version de Wine", PROTON: "Version de Proton", PROTON_DEFAULT: "Proton par défaut",
   RUNNER: "Runner", ARCH: "Architecture", LANG: "Langue", ENV: "Variables d'environnement", HIDRAW: "Manettes en accès direct",
   SAVEDIR: "Dossier des sauvegardes", SAVEFILES: "Fichiers de sauvegarde", DXVK: "DXVK", VKD3D: "VKD3D", D7VK: "D7VK",
   VIRTUAL_DESKTOP: "Bureau virtuel", NVAPI: "NVAPI", VKREFLEX: "VKReflex", FSR: "FSR", FSR4: "FSR 4", OPTISCALER: "OptiScaler",

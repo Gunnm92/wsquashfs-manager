@@ -36,7 +36,7 @@ GROUPS: list[tuple[str, list[str]]] = [
     ("Synchronisation", ["ESYNC", "FSYNC"]),
     ("Affichage", ["VIRTUAL_DESKTOP", "FPS_LIMIT", "DXVK_HUD", "WAYLAND"]),
     ("Manettes", ["HIDRAW"]),
-    ("Runner", ["WINE", "PROTON", "RUNNER", "ARCH", "LANG"]),
+    ("Runner", ["PROTON_DEFAULT", "WINE", "PROTON", "RUNNER", "ARCH", "LANG"]),
     ("Environnement", ["ENV"]),
 ]
 # Clés qu'une variable WSQUASHFS_<CLÉ> du client remplace (keyEnvVar du lanceur, layers.go) ;
@@ -163,6 +163,15 @@ GUIDE: dict[str, dict] = {
         "when": "Seulement pour un jeu qui gère la DualSense nativement. « Bluetooth » si la manette n'est pas "
                 "branchée en USB.",
         "default": "0", "values": {"1": "Activé (USB)", "bt": "Activé (Bluetooth)", "0": "Désactivé"},
+        "advanced": False, "graphic": False,
+    },
+    "PROTON_DEFAULT": {
+        "label": "Proton par défaut",
+        "what": "Famille de Proton des jeux qui n'en imposent pas, toujours dans sa version la plus récente installée.",
+        "when": "GE-Proton convient à presque tout. En changer recalcule les shaders de chaque jeu ; "
+                "Proton-CachyOS est remplacé en Big Picture sur le Steam Deck (écran noir).",
+        "default": "GE-Proton", "values": {"GE-Proton": "GE-Proton", "proton-cachyos": "Proton-CachyOS",
+                                           "UMU-Proton": "UMU-Proton"},
         "advanced": False, "graphic": False,
     },
     "WINE": {
