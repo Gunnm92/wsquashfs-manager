@@ -6,6 +6,8 @@
 <title>wsquashfs-manager</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='%236d87f5'/><g fill='none' stroke='%230a0b0e' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' transform='translate(4 4)'><path d='m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z'/><path d='m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65'/><path d='m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65'/></g></svg>">
 <meta name="theme-color" content="#0a0b0e">
+<!-- Thème retenu sur ce navigateur (js/theme.js), posé avant le premier affichage : pas d'éclair de l'autre thème -->
+<script>try { const t = localStorage.getItem("wsfs-theme"); if (t) document.documentElement.dataset.theme = t; } catch { /* navigation privée */ }</script>
 <link rel="preload" href="assets/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/app.css">
 <link rel="stylesheet" href="custom.css">
@@ -49,6 +51,7 @@
 <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></symbol>
 <symbol id="i-chev" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"></path></symbol>
 <symbol id="i-chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5"></circle><circle cx="17.5" cy="10.5" r=".5"></circle><circle cx="8.5" cy="7.5" r=".5"></circle><circle cx="6.5" cy="12.5" r=".5"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.56-2.5 5.56-5.55C21.97 6.01 17.46 2 12 2z"></path></symbol>
 <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></symbol>
 <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></symbol>
@@ -513,6 +516,7 @@
 <main id="settings-main" class="settings" hidden data-pending="autonome">
   <nav class="settings-toc" aria-label="Sommaire des réglages">
     <a href="#st-mode" data-st="mode"><svg class="ico"><use href="#i-cpu"/></svg>Mode</a>
+    <a href="#st-look" data-st="look"><svg class="ico"><use href="#i-palette"/></svg>Apparence</a>
     <a href="#st-saves" data-st="saves" data-cfg-conn><svg class="ico"><use href="#i-save"/></svg>Sauvegardes</a>
     <a href="#st-clients" data-st="clients" data-cfg-conn><svg class="ico"><use href="#i-server"/></svg>Clients</a>
     <a href="#st-syncdirs" data-st="syncdirs" data-cfg-conn><svg class="ico"><use href="#i-folder"/></svg>Dossiers synchronisés</a>
@@ -538,6 +542,11 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="st-sec" id="st-look" data-st="look">
+      <div class="st-head"><h2>Apparence</h2><p>Thème de l'interface : appliqué tout de suite, et retenu sur ce navigateur seulement.</p></div>
+      <div class="st-themes" id="st-themes" role="radiogroup" aria-label="Thème de l'interface"></div>
     </section>
 
     <section class="st-sec" id="st-saves" data-st="saves" data-cfg-conn>

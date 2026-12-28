@@ -2,7 +2,7 @@
 /* Une seule barre, collante, sur toute la largeur : logo et vues à gauche ; machine affichée, espace libre,
    puis Tâches, Réglages et Aide à droite (maquette de refonte, docs/design/ui-refonte) */
 header.top { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 10px 32px;
-  background: rgba(18, 20, 25, .92); backdrop-filter: blur(14px); border-bottom: 1px solid var(--divider); }
+  background: var(--surface-a92); backdrop-filter: blur(14px); border-bottom: 1px solid var(--divider); }
 .brand { display: flex; align-items: center; gap: 10px; flex: none; }
 .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accent-600); color: #fff; display: grid; place-items: center; }
 .brand .logo .ico { width: 18px; height: 18px; }
@@ -35,7 +35,7 @@ nav.views > button.on > .count { background: var(--s2); }
 .cli-ico { position: relative; display: inline-grid; place-items: center; width: 26px; height: 16px; flex: none; }
 .cli-ico > .ico { width: 16px; height: 16px; }
 .clients .seg > button.off .cli-ico > .ico { opacity: .45; }
-.cli-ico > .dot { position: absolute; right: 0; bottom: -1px; width: 6px; height: 6px; background: #4a505c; box-shadow: 0 0 0 2px var(--s2); }
+.cli-ico > .dot { position: absolute; right: 0; bottom: -1px; width: 6px; height: 6px; background: var(--off); box-shadow: 0 0 0 2px var(--s2); }
 .cli-ico > .dot.ok { background: var(--accent-400); }
 .cli-ico > .dot.away { background: var(--warn); }
 .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--faint); }

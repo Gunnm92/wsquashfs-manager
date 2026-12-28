@@ -1,5 +1,20 @@
 # Done
 
+## TASK-048: Thèmes de l'interface, choisis dans les Réglages
+**Priority:** P2
+**Updated:** 2026-12-28 22:11
+
+Demande du 28/12/2026 : gérer le thème de l'interface depuis les Réglages. Décisions : une galerie de thèmes complets (Nuit, Noir OLED, Clair, Nord, Rétro, Prune), choix retenu par navigateur. Pas de thème vert : Forêt retiré après essai, remplacé par Prune.
+
+### Plan
+
+- Fait : section Apparence des Réglages (`js/theme.js`), appliquée au clic, retenue par navigateur (`wsfs-theme`) ; script de tête contre le flash au chargement.
+- Fait : `css/themes.css`, un bloc de couleurs de base par thème, nuances calculées ; `tokens.css` déduit opacités, filets et ombres ; plus de couleur en dur dans les vues. `custom.css` l'emporte toujours.
+- Vérifié : toute la suite, dont tests/theme.test.mjs (choix, contrastes, couleurs en dur) ; captures des six thèmes, Nuit sans différence visible.
+- Reste à voir avec les vraies jaquettes, surtout en Clair ; fenêtres d'installation et de Steam, journaux du lanceur non capturés.
+- Conception : docs/superpowers/specs/2026-12-28-themes-design.md
+
+---
 ## TASK-047: Client hors de la maison affiché « hors ligne » alors qu'il parle au manager
 **Priority:** P1
 **Updated:** 2026-12-22 02:45

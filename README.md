@@ -454,12 +454,21 @@ Variables `WSQUASHFS_MGR_*` (ou fichier `backend/.env`) :
 
 ## Personnaliser l'apparence
 
+Réglages › Apparence propose six thèmes : Nuit (par défaut), Noir OLED, Clair, Nord, Rétro et Prune. Le choix
+s'applique au clic et reste dans le navigateur (`localStorage`, clé `wsfs-theme`) : chaque appareil a le sien.
+
+Un thème est un bloc `[data-theme="…"]` de `assets/css/themes.css`, qui ne donne que les couleurs de base ; les
+nuances et les opacités en sont déduites. Pour en ajouter un : ce bloc, et une ligne dans `THEMES`
+(`assets/js/theme.js`). `npm test` contrôle la lisibilité de chaque palette.
+
+### Feuille personnelle : `custom.css`
+
 L'interface charge `assets/app.css` (qui importe les feuilles de `assets/css/`, par couche), puis `custom.css` si ce fichier existe dans le dossier d'état
 (`STATE_DIR` : `~/.local/state/wsquashfs-manager`, ou `WSQUASHFS_MGR_STATE_DIR`). Il est relu à chaque
 chargement de la page : un rechargement suffit après modification.
 
 Les règles de `custom.css` ne sont dans aucune couche CSS : elles l'emportent sur l'interface, quelle que
-soit la spécificité. Exemple :
+soit la spécificité et le thème choisi. Exemple :
 
 ```css
 /* custom.css : accent rose et boutons carrés */
@@ -467,15 +476,21 @@ soit la spécificité. Exemple :
   --accent: #e04f8a;
   --radius-pill: 12px;
 }
+
+/* Seulement avec le thème Nord (Nuit : `:root:not([data-theme])`) */
+:root[data-theme="nord"] {
+  --accent: #a3be8c;
+}
 ```
 
 Jetons principaux, définis dans `:root` (`assets/css/tokens.css`, couche `tokens`) :
 
-- couleurs : `--accent`, `--accent2` (second accent), `--err`, `--bg`, `--surface`, `--s2`, `--s3`, `--text`, `--muted`, `--faint`
+- couleurs : `--accent`, `--accent2` (second accent), `--accent-600` (fond des boutons à texte blanc), `--bg`, `--surface`, `--s2`, `--s3`, `--text`, `--muted`, `--faint`
+- états : `--ok`, `--warn`, `--err`, `--edit`, `--off` ; journal du lanceur : `--ansi-1` à `--ansi-6`
 - rayons : `--radius-xs` à `--radius-xl`, `--radius-panel` (fenêtres), `--radius-pill` (boutons, pilules)
 - transitions : `--dur-fast`, `--dur-base`, `--dur-med`, `--dur-slow`, `--ease-out`, `--ease-spring`
 - tons des pastilles (classes `.t-*`) : `--tone-violet-bg/fg`, `--tone-accent-bg/fg`, `--tone-err-bg/fg`, `--tone-ok-bg/fg`, `--tone-warn-bg/fg`, `--tone-neutral-bg/fg`
-- opacités : `--accent-a25`, `--bg-a75`, `--text-a10`… (couleur d'un jeton à une opacité, sans `rgba()` dans les vues)
+- opacités : `--accent-a25`, `--bg-a75`, `--text-a10`… (calculées depuis la couleur du jeton : elles la suivent)
 - icônes : `--ico-xs`, `--ico-sm`, `--ico`, `--ico-lg`
 
 ## Création : dossiers → images

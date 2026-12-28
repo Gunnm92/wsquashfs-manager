@@ -22,9 +22,9 @@ main.images.with-detail { grid-template-columns: minmax(0, 1fr) minmax(360px, 44
 .sqbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 12px;
   border: 0; border-radius: 12px; background: var(--s3); color: var(--text); font-weight: 600; font-size: 14px; white-space: nowrap;
   box-shadow: inset 0 0 0 1px var(--line2); transition: background var(--dur-base), box-shadow var(--dur-base); }
-.sqbtn:hover, .sqbtn:focus-visible { background: #2b303b; }
+.sqbtn:hover, .sqbtn:focus-visible { background: var(--s3-hover); }
 .sqbtn.primary, .sqbtn.on { background: var(--accent-600); color: #fff; box-shadow: none; }
-.sqbtn.primary:hover, .sqbtn.on:hover { background: var(--accent); }
+.sqbtn.primary:hover, .sqbtn.on:hover { background: var(--accent-600-hover); }
 .sqbtn .ico, .sqbtn .aico { width: 18px; height: 18px; }
 #btn-refresh .ico { transition: transform var(--dur-slow) var(--ease-spring); }
 @media (prefers-reduced-motion: no-preference) { .sqbtn.is-busy .ico { animation: spin 1s linear infinite; } }
@@ -85,7 +85,7 @@ body:not([data-mode="connecte"]) #main .ilist { --col-inst: ; --list-min: 680px;
 .ilist .grow:hover > input[type=checkbox], .ilist .grow > input[type=checkbox]:focus-visible, .ilist .grow > input[type=checkbox]:checked,
 main.images:is(.selecting, .has-selection) .ilist .grow > input[type=checkbox] { opacity: 1; }
 
-.ilist .thumb { width: 44px; height: 44px; border-radius: 8px; font-size: 13px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.ilist .thumb { width: 44px; height: 44px; border-radius: 8px; font-size: 13px; box-shadow: inset 0 0 0 1px var(--text-a08); }
 .iname { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .iname .t { display: flex; flex-direction: column; gap: 3px; min-width: 0; line-height: 1.3; }
 .iname .n { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

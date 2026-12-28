@@ -1,0 +1,68 @@
+/* ------------------------------------------------------------------ thèmes */
+/* Un thème = un bloc [data-theme="…"] : fonds, textes, deux accents, états. js/theme.js le propose dans
+   Réglages › Apparence (liste THEMES) et le pose sur <html> ; sans attribut, c'est Nuit (tokens.css).
+   tests/theme.test.mjs vérifie que chaque palette reste lisible. */
+
+/* Nuances déduites. -100 à -400 vont vers le texte et -700 à -900 vers le fond : l'échelle s'inverse donc
+   d'elle-même sur fond clair. --tint : force des fonds teintés. */
+[data-theme]:where(:not([data-theme="nuit"])) {
+  --tint: 18%;
+  --accent-100: color-mix(in srgb, var(--accent) 15%, var(--text)); --accent-200: color-mix(in srgb, var(--accent) 35%, var(--text));
+  --accent-300: color-mix(in srgb, var(--accent) 65%, var(--text)); --accent-400: color-mix(in srgb, var(--accent) 82%, var(--text));
+  --accent-500: var(--accent); --accent-600-hover: color-mix(in srgb, var(--accent-600) 88%, var(--bg));
+  --accent-700: color-mix(in srgb, var(--accent) 50%, var(--bg)); --accent-800: color-mix(in srgb, var(--accent) 32%, var(--bg));
+  --accent-900: color-mix(in srgb, var(--accent) var(--tint), var(--bg));
+  --accent2-100: color-mix(in srgb, var(--accent2) 15%, var(--text)); --accent2-200: color-mix(in srgb, var(--accent2) 35%, var(--text));
+  --accent2-300: color-mix(in srgb, var(--accent2) 65%, var(--text)); --accent2-400: color-mix(in srgb, var(--accent2) 82%, var(--text));
+  --accent2-500: var(--accent2); --accent2-600: color-mix(in srgb, var(--accent2) 75%, var(--bg));
+  --accent2-700: color-mix(in srgb, var(--accent2) 50%, var(--bg)); --accent2-800: color-mix(in srgb, var(--accent2) 32%, var(--bg));
+  --accent2-900: color-mix(in srgb, var(--accent2) var(--tint), var(--bg));
+  --ok-900: color-mix(in srgb, var(--ok) var(--tint), var(--bg)); --warn-900: color-mix(in srgb, var(--warn) var(--tint), var(--bg));
+  --err-900: color-mix(in srgb, var(--err) var(--tint), var(--bg)); --edit-900: color-mix(in srgb, var(--edit) var(--tint), var(--bg));
+  --err-200: color-mix(in srgb, var(--err) 35%, var(--text)); --err-soft: color-mix(in srgb, var(--err) 12%, transparent);
+  --s3-hover: color-mix(in srgb, var(--s3) 93%, var(--text)); --off: color-mix(in srgb, var(--faint) 55%, var(--bg));
+}
+
+/* Noir pur : les pixels du fond restent éteints sur un écran OLED */
+[data-theme="oled"] {
+  --bg: #000000; --surface: #0a0a0c; --s2: #131316; --s3: #1f1f24;
+  --text: #f2f3f5; --muted: #9a9ea8; --faint: #858a95;
+  --accent: #4cc2ff; --accent-600: #0b72a8; --accent2: #a78bfa;
+}
+
+[data-theme="clair"] {
+  color-scheme: light;
+  --tint: 12%;
+  --bg: #f3f4f7; --surface: #ffffff; --s2: #eceef3; --s3: #e0e3ea;
+  --text: #1b1e26; --muted: #505767; --faint: #5b6272;
+  --accent: #3f58cf; --accent-600: #3f58cf; --accent2: #6f4bc4;
+  --accent-600-hover: color-mix(in srgb, var(--accent-600) 88%, var(--text));
+  --ok: #0f6b45; --warn: #8f4a0c; --err: #b3262b; --edit: #7a5310;
+  --ansi-1: #b3262b; --ansi-2: #0f6b45; --ansi-3: #7a5310; --ansi-4: #3f58cf; --ansi-5: #6f4bc4; --ansi-6: #0b6675;
+  --hover-bright: .95;
+  --shade-float: rgba(27, 30, 38, .14); --shade-md: rgba(27, 30, 38, .14); --shade-lg: rgba(27, 30, 38, .22); --black-a60: rgba(27, 30, 38, .35);
+}
+
+[data-theme="nord"] {
+  --bg: #242933; --surface: #2e3440; --s2: #353c4a; --s3: #3f4859;
+  --text: #eceff4; --muted: #b4bdcd; --faint: #a9b3c5;
+  --accent: #88c0d0; --accent-600: #47698f; --accent2: #c9a5c3;
+  --ok: #a3be8c; --warn: #e2a78f; --err: #eba0a7; --edit: #ebcb8b;
+  --shade-float: rgba(0, 0, 0, .3); --shade-md: rgba(0, 0, 0, .35); --shade-lg: rgba(0, 0, 0, .45);
+}
+
+/* Ambre sur brun, comme un vieux moniteur ; angles plus carrés */
+[data-theme="retro"] {
+  --bg: #14100a; --surface: #1d1710; --s2: #272017; --s3: #352b1f;
+  --text: #f6e7c8; --muted: #b9a27c; --faint: #a8926e;
+  --accent: #f5a524; --accent-600: #9a5a00; --accent2: #e8794a;
+  --ok: #9ccc65; --warn: #ffc04d; --err: #ff8066; --edit: #ffd27a;
+  --radius-xs: 3px; --radius-sm: 5px; --radius-md: 7px; --radius-lg: 8px; --radius-xl: 10px; --radius-panel: 12px; --radius-pill: 8px;
+}
+
+/* Aubergine, rose et pêche */
+[data-theme="prune"] {
+  --bg: #140d16; --surface: #1d1420; --s2: #271b2b; --s3: #35263a;
+  --text: #f3e8f3; --muted: #b39fb5; --faint: #a592a8;
+  --accent: #f08cc0; --accent-600: #a83a77; --accent2: #f0a88a;
+}

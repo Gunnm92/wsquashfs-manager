@@ -6,7 +6,7 @@ aside.panel { position: sticky; top: calc(var(--top-h) + 19px); z-index: 25; max
 .detail-head > .iconbtn:hover { background: var(--s3); color: var(--text); }
 .cover-wrap { flex: none; }
 .cover { width: 72px; height: 72px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-xl);
-  font-size: 26px; font-weight: 700; color: var(--text); border: 0; padding: 0; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
+  font-size: 26px; font-weight: 700; border: 0; padding: 0; cursor: pointer; transition: transform var(--dur-fast) var(--ease-out); }
 .cover:hover { transform: scale(1.04); }
 .detail-head .t { flex: 1; min-width: 0; }
 .detail-head h2 { margin: 2px 0 4px; font-size: 22px; }
@@ -247,7 +247,7 @@ aside.panel { padding: 20px; border-radius: 20px; box-shadow: inset 0 0 0 1px va
 .pill .ico { width: 12px; height: 12px; }
 .pill .pdot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pill.ok { color: var(--muted); background: var(--s3); }
-.pill.warn { color: var(--warn); background: rgba(240, 166, 108, .12); }
+.pill.warn { color: var(--warn); background: var(--warn-a12); }
 .pill.accent { color: var(--accent-300); background: var(--accent-900); }
 .pill.mono { font-family: var(--mono); font-weight: 500; color: var(--muted); }
 .d-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--faint); }
@@ -259,7 +259,7 @@ aside.panel { padding: 20px; border-radius: 20px; box-shadow: inset 0 0 0 1px va
 #detail .dactions .split > button { height: 44px; font-weight: 600; }
 #detail .dactions .split > button:first-child { padding: 0 12px 0 16px; }
 #detail .dactions .split > button.chev { padding: 0 10px; border-left: 1px solid rgba(255, 255, 255, .18); }
-#detail .dactions .split > button:hover { background: var(--accent); }
+#detail .dactions .split > button:hover { background: var(--accent-600-hover); }
 #detail .dactions .split:has(> button:first-child:disabled) { background: var(--s3); color: var(--muted); }
 #detail .dactions .sqbtn[hidden] { display: none; }
 #detail .dactions .sqbtn:disabled { opacity: .45; cursor: not-allowed; }
@@ -311,8 +311,8 @@ aside.panel { padding: 20px; border-radius: 20px; box-shadow: inset 0 0 0 1px va
 .saveband { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; padding: 10px 14px; border: 0; border-radius: 12px;
   background: var(--s2); color: var(--text); text-align: left; font: inherit; cursor: pointer; transition: background var(--dur-base); }
 .saveband:hover, .saveband:focus-visible { background: var(--s3); }
-.saveband.ok { background: rgba(95, 209, 160, .08); }
-.saveband.ok:hover { background: rgba(95, 209, 160, .14); }
+.saveband.ok { background: var(--ok-a08); }
+.saveband.ok:hover { background: var(--ok-a14); }
 .saveband.conflict { background: var(--warn-a14); }
 .saveband .savecell { flex-direction: row; align-items: center; gap: 12px; }
 .saveband .savecell .sv-size { font-weight: 600; }

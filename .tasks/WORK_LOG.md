@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-048 — 2026-12-28
+**What:** Galerie de thèmes dans Réglages › Apparence : Nuit, Noir OLED, Clair, Nord, Rétro, Prune.
+**Decisions:** Choix retenu par navigateur, appliqué au clic sans « Enregistrer » ; un thème = un bloc de couleurs de base, le reste en est déduit. Pas de thème vert (Forêt remplacé par Prune).
+**Outcome:** À voir avec les vraies jaquettes, surtout en Clair ; image du manager à publier.
+
+---
+
 ## TASK-047 — 2026-12-22
 **What:** Un client hors de la maison est affiché « à distance, vu il y a X » au lieu de « hors ligne ».
 **Decisions:** Date du dernier appel reçu de lui, venu d'Internet ; une heure au plus. Aucun contact supplémentaire.
