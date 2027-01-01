@@ -8,6 +8,7 @@ Deux sources, sans interrogation périodique des clients :
 Chaque requête reconnue d'un client est aussi datée (`contact`) : hors de la maison, il parle au
 manager par l'adresse publique alors que le manager ne peut pas le joindre.
 
+Le manager n'interroge jamais un client à intervalle régulier (SPEC § 1).
 L'interface lit l'état et les nouveaux événements ici (GET /api/clients/activity), sans contacter
 les clients. Les événements de fin de partie sont aussi gardés dans activity.jsonl (historique borné).
 """
@@ -37,6 +38,7 @@ _live: dict[str, dict[str, int]] = {}            # client → {jeu: début (s)}
 _controllers: dict[str, list[dict]] = {}         # client → manettes au dernier relevé
 _events: deque[dict] = deque(maxlen=MAX_EVENTS)
 _seq = 0
+_changes = 0                                      # événements de clients entièrement traités (voir `changed`)
 _contacts: dict[str, dict] | None = None         # client → {at, away} ; None : pas encore lu
 
 
@@ -102,6 +104,14 @@ def from_info(machine_id: str, info: dict) -> None:
         _controllers[machine_id] = clean_controllers(info.get("controllers"))
 
 
+def changed() -> None:
+    """Un événement de client a fini d'être traité (rattrapage, partie reçue) : l'état des clients est à relire.
+    L'interface compare ce compteur au dernier qu'elle a vu ; sans lui, elle devrait interroger les clients."""
+    global _changes
+    with _lock:
+        _changes += 1
+
+
 def forget(machine_id: str) -> None:
     with _lock:
         _live.pop(machine_id, None)
@@ -160,6 +170,7 @@ def snapshot(settings: Settings, since: int = -1) -> dict:
     with _lock:
         return {
             "seq": _seq,
+            "changes": _changes,
             "contacts": {mid: dict(c) for mid, c in _load_contacts(settings).items()},
             "live": {mid: [{"game": g, "since": s} for g, s in sorted(games.items(), key=lambda x: x[1])]
                      for mid, games in _live.items()},
@@ -170,10 +181,10 @@ def snapshot(settings: Settings, since: int = -1) -> dict:
 
 def reset() -> None:
     """Remise à zéro (tests)."""
-    global _seq, _contacts
+    global _seq, _contacts, _changes
     with _lock:
         _contacts = None
         _live.clear()
         _controllers.clear()
         _events.clear()
-        _seq = 0
+        _seq = _changes = 0

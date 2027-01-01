@@ -7,7 +7,7 @@ import { coverFolders, deleteFolders, openPack, selectedFolders, toPack } from "
 import { openImageDelete } from "./image-delete.js";
 import { busy, saveGameOf } from "./saves.js";
 import { openSteam, steamTargets } from "./steam-dialog.js";
-import { syncGames, syncMoves } from "./saves-ops.js";
+import { syncGames, syncPlan } from "./saves-ops.js";
 
 // Jeux des sauvegardes des images sélectionnées (mode connecté, état lu)
 const selectedSaveGames = () => [...new Map(selectedImages().map(saveGameOf).filter(Boolean).map((g) => [g.game, g])).values()];
@@ -25,11 +25,11 @@ export function paintSelectionActions() {
   setUnavailable($("btn-folder-delete"), folders.some((f) => f.image_exists) ? "" : "Aucun dossier sélectionné n'a encore son image .wsquashfs");
   setUnavailable($("btn-mass-validate"), images.some((i) => i.has_old) ? "" : "Aucune image sélectionnée n'a d'ancienne version (.old)");
   setUnavailable($("btn-mass-commit"), images.some((i) => (i.override || []).length) ? "" : "Aucune image sélectionnée n'a de surcharge à inscrire");
-  // Synchro des sauvegardes : la version la plus avancée vers les clients joignables en retard
+  // Synchro des sauvegardes : la version la plus avancée vers les clients joignables en retard, et vers le manager
   const saveGames = selectedSaveGames();
   setUnavailable($("btn-sync"), busy() ? "Une opération sur les sauvegardes est déjà en cours"
     : !saveGames.length ? "Aucune sauvegarde partagée pour la sélection"
-    : syncMoves(saveGames).length ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée");
+    : syncPlan(saveGames).count ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée");
   setUnavailable($("btn-saves-reset"), images.some((i) => i.saves_present) ? "" : "Aucune image sélectionnée n'a de sauvegardes");
 
   const wsq = images.filter(isWsq);

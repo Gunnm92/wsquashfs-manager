@@ -1,20 +1,22 @@
 // activity.js — Activité des clients (agent 11) : jeux en cours, manettes branchées, événements de
 // partie (lancée, terminée, plantée) et mise à jour du lanceur d'un client.
 // L'interface lit le manager (GET /api/clients/activity) toutes les POLL ms quand l'onglet est
-// visible : jamais les clients eux-mêmes (ils envoient leurs événements au manager).
+// visible : jamais les clients eux-mêmes (ils envoient leurs événements au manager). Quand le manager a
+// fini de traiter un événement (`changes`), sauvegardes et installations sont relues, une fois.
 
 import { api } from "./api.js";
 import { ago, toast } from "./core.js";
 import { paintClients } from "./header.js";
+import { refreshInstall } from "./install.js";
 import { connected } from "./mode.js";
-import { loadSaves } from "./saves.js";
+import { loadSaves, refreshSaves } from "./saves.js";
 import { paintSettingsClients } from "./settings.js";
 
 const POLL = 20000;
 
 const AWAY_FOR = 3600;      // s : au-delà, un client à distance qui ne dit plus rien est « hors ligne »
 
-export const act = { live: {}, controllers: {}, contacts: {}, seq: null };
+export const act = { live: {}, controllers: {}, contacts: {}, seq: null, changes: null };
 
 // État de liaison d'un client ({id, ok}) : { key, label, seen }. « à distance » : le manager ne peut pas le
 // joindre, mais lui a appelé depuis Internet il y a moins d'une heure (sortie de jeu, réveil, --sync).
@@ -58,6 +60,15 @@ function notify(ev) {
 
 let busy = false;
 
+// Ce qu'il reste à relire après un événement : gardé jusqu'à une lecture faite (menu ou dialogue ouvert,
+// opération en cours : au passage suivant)
+const stale = { saves: false, install: false };
+
+async function readAgain() {
+  if (stale.saves) { stale.saves = false; if (!await refreshSaves()) stale.saves = true; }
+  if (stale.install) { stale.install = false; if (!await refreshInstall()) stale.install = true; }
+}
+
 // Relit l'activité ; les événements arrivés depuis la dernière lecture deviennent des messages
 // (pas à la première lecture : ce sont des événements anciens).
 export async function loadActivity() {
@@ -71,11 +82,14 @@ export async function loadActivity() {
     act.contacts = r.contacts || {};
     if (!first) (r.events || []).forEach(notify);
     act.seq = r.seq;
+    if (act.changes !== null && r.changes !== act.changes) stale.saves = stale.install = true;
+    act.changes = r.changes;
     paintClients();
     paintSettingsClients();
   } catch { /* manager momentanément injoignable : prochaine lecture */ } finally {
     busy = false;
   }
+  await readAgain();
 }
 
 const stripAnsi = (text) => String(text || "").replace(/\x1b\[[0-9;]*m/g, "");

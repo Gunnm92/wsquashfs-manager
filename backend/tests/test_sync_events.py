@@ -7,7 +7,7 @@ import threading
 import pytest
 
 from app import background, deps
-from app.services import archive_watch, machine_api, saves_store, saves_sync, sync_events
+from app.services import activity, archive_watch, machine_api, saves_store, saves_sync, sync_events
 from app.services.clients import ManagerError
 from tests.test_machine_api import mapi  # noqa: F401
 from tests.test_saves import (  # noqa: F401
@@ -174,3 +174,48 @@ def test_startup_catches_every_client_up_once(two, monkeypatch):
     assert data_of(deck) == data_of(steambox) == gz("v2")
 
 
+
+
+def test_a_handled_event_tells_the_page_to_read_again(two, monkeypatch):
+    """L'interface relit quand `changes` avance : jamais avant la fin du rattrapage, et aussi pour un client
+    qui n'a pas répondu (son état a changé)."""
+    settings, _deck, _steambox, ids = two
+    activity.reset()
+    seen = []
+    monkeypatch.setattr(saves_sync, "sync_auto", lambda *a, **kw: seen.append(activity.snapshot(settings)["changes"]) or [])
+    sync_events.catch_up(settings, ids["deck"])
+    assert seen == [0] and activity.snapshot(settings)["changes"] == 1
+
+    def down(*a, **kw):
+        raise ManagerError("injoignable")
+
+    monkeypatch.setattr(sync_events, "open_machine", down)
+    sync_events.catch_up(settings, ids["deck"])
+    assert activity.snapshot(settings)["changes"] == 2
+    sync_events.catch_up(settings, "inconnu")
+    assert activity.snapshot(settings)["changes"] == 2
+
+
+def test_an_event_corrects_the_running_games(two, monkeypatch):
+    """Fin de partie perdue (lanceur tué) : l'état lu à l'événement suivant du client la remplace."""
+    settings, _deck, _steambox, ids = two
+    activity.reset()
+    activity.from_info(ids["deck"], {"playing": [{"game": "Jeu", "since": 5}]})
+    monkeypatch.setattr(saves_sync, "sync_auto", lambda *a, **kw: [])
+    monkeypatch.setattr(sync_events, "ensure_declared", lambda *a, **kw: None)
+
+    class Host:
+        def info(self):
+            return {"version": "23", "playing": [], "controllers": []}
+
+    monkeypatch.setattr(sync_events, "open_machine", lambda *a, **kw: Host())
+    sync_events.catch_up(settings, ids["deck"])
+    assert activity.snapshot(settings)["live"][ids["deck"]] == []
+
+
+def test_a_received_save_tells_the_page_to_read_again(tmp_path, monkeypatch):
+    settings = make_settings(tmp_path, mode="connecte")
+    activity.reset()
+    monkeypatch.setattr(saves_sync, "sync_auto", lambda *a, **kw: [])
+    sync_events.received(settings, "jeu", exclude={"a"})
+    assert activity.snapshot(settings)["changes"] == 1

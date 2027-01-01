@@ -15,7 +15,7 @@ POST /v1/saves/state. Les états par machine sont dans meta.json de la réserve 
 d'un client (clé d'un lanceur 17, nom de son dossier pour un plus ancien) désigne le contexte de sa
 clé (saves_keys.resolve_game).
 Après un envoi réussi, les autres clients en retard (synchro auto) reçoivent la version du
-manager (sync_events.request, en arrière-plan).
+manager (sync_events.received, en arrière-plan).
 """
 
 import hashlib
@@ -289,7 +289,7 @@ def build_router(settings_of: Callable[[], Settings]) -> APIRouter:
         finally:
             part.unlink(missing_ok=True)
         if push is not None:                                    # sans retarder la réponse
-            _background(sync_events.request, settings, [game], **push)
+            _background(sync_events.received, settings, game, **push)
         return response
 
     @router.post("/v1/saves/state")

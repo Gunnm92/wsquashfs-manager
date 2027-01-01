@@ -8,7 +8,7 @@ import { restartReason, steamState } from "./install-steam.js";
 import { isOutdated, versionVerdict } from "./install-version.js";
 import { renderLibrary } from "./library.js";
 import { connected } from "./mode.js";
-import { OS_ICONS, sv } from "./saves.js";
+import { OS_ICONS, loadSaves, sv } from "./saves.js";
 import { paintSettingsClients } from "./settings.js";
 import { restartSteam } from "./steam-dialog.js";
 
@@ -117,7 +117,11 @@ export function instPlan(m, images) {
 
 export const canInstallOn = (m, plan) => m.ok && plan.todo.length > 0 && plan.fits;
 
-export async function loadInstall() {
+// Un client joint par une lecture et pas par l'autre (installation, sauvegardes) : l'en-tête et la vue se
+// contrediraient. La liste la plus ancienne est relue, une fois (`chained` : pas de relecture en retour).
+export const linksDiffer = (a, b) => a.some((m) => { const o = b.find((x) => x.id === m.id); return o && Boolean(o.ok) !== Boolean(m.ok); });
+
+export async function loadInstall({ chained = false } = {}) {
   if (!connected()) return;
   const seq = ++inst.seq;
   inst.loading = true;
@@ -136,6 +140,7 @@ export async function loadInstall() {
   }
   paintInstall();
   paintSettingsClients();
+  if (!chained && !inst.error && sv.loaded && linksDiffer(inst.machines, sv.machines)) loadSaves({ refresh: true, chained: true });
 }
 
 export function paintInstall() {
@@ -207,21 +212,20 @@ export function renderInstBox() {
   setUnavailable($("d-inst-uninstall"), removableFrom(i).length ? "" : ids.length ? "Hors du dossier d'installation du client" : "Pas installée sur un client joignable");
 }
 
-// Relecture périodique de l'état des clients, dans toutes les vues : un client qui se connecte (ou
-// s'éteint) apparaît dans l'en-tête sans recharger la page. Page visible, aucune lecture en cours ni
-// dialogue d'installation ouvert ; la vue n'est repeinte que si un client a changé. Les autres systèmes
-// des clients ne sont relus qu'au retour sur l'onglet (refresh).
-const CLIENTS_POLL_MS = 20000;
+// Relecture discrète de l'état des clients, dans toutes les vues : après un événement d'un client
+// (activity.js) ou au retour sur l'onglet, jamais à intervalle régulier (SPEC § 1). Page visible, aucune
+// lecture en cours ni dialogue d'installation ouvert (faux : à refaire) ; la vue n'est repeinte que si un client a changé.
 const machinesSig = (machines) => JSON.stringify(machines.map((m) => [m.id, m.name, m.ok, m.free, m.games.length, m.parts.length, (m.folders || []).length, m.system, m.others, m.hidden,
   m.versions, m.sizes, m.known?.at, m.steam, m.steam_waiting]));
 
-async function pollClients(refresh = false) {
-  if (!connected() || document.hidden || inst.loading || instDialog.current) return;
+export async function refreshInstall() {
+  if (!connected()) return true;
+  if (document.hidden || inst.loading || instDialog.current) return false;
   const seq = ++inst.seq;
   inst.loading = true;
   try {
-    const status = await api(`/api/install/status${refresh ? "?refresh=true" : ""}`, { timeout: 60000 });
-    if (seq !== inst.seq) return;
+    const status = await api("/api/install/status?refresh=true", { timeout: 60000 });
+    if (seq !== inst.seq) return true;
     const changed = !inst.loaded || machinesSig(status.machines) !== machinesSig(inst.machines);
     inst.machines = status.machines;
     inst.loaded = true;
@@ -230,12 +234,13 @@ async function pollClients(refresh = false) {
       paintInstall();
       paintSettingsClients();
     }
-  } catch { /* manager momentanément injoignable : prochaine lecture */ } finally {
+  } catch { /* manager momentanément injoignable : prochain événement, ou retour sur l'onglet */ } finally {
     if (seq === inst.seq) inst.loading = false;
   }
+  if (sv.loaded && linksDiffer(inst.machines, sv.machines)) loadSaves({ refresh: true, chained: true });
+  return true;
 }
 
 export function init() {
-  setInterval(pollClients, CLIENTS_POLL_MS);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollClients(true); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshInstall(); });
 }

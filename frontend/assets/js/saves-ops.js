@@ -251,24 +251,69 @@ export function pushSelection() {
   runSaveOp("/api/saves/push", body);
 }
 
-// Synchro depuis Images (barre de sélection, fiche) : chaque jeu depuis sa version la plus avancée vers les
-// clients joignables qui l'ont en retard (règle de « La plus avancée » dans Sauvegardes). Les clients sans le
-// jeu ne sont pas touchés ; source et cibles manuelles restent dans Sauvegardes.
-export const syncMoves = (games) => games.map((g) => ({ g, from: suggestedOf(g), to: lateIn(g).filter((id) => reachableIds().includes(id)) }))
+// Synchro depuis Images (barre de sélection, fiche) et « Tout synchroniser » : chaque jeu depuis sa version la
+// plus avancée vers les clients joignables qui l'ont en retard (règle de « La plus avancée »). Les clients sans
+// le jeu ne sont pas touchés ; source et cibles manuelles restent dans Sauvegardes.
+const syncMoves = (games) => games.map((g) => ({ g, from: suggestedOf(g), to: lateIn(g).filter((id) => reachableIds().includes(id)) }))
   .filter((x) => x.from && x.to.length);
+
+export const NOTHING_TO_SYNC = "Rien à synchroniser : le manager et les clients joignables ont déjà la version la plus avancée";
+
+// Tout ce que « Synchroniser » doit faire : copies entre clients (moves), puis pour les autres jeux ce que le
+// backend a décidé (`action`) : envoi au manager (ups), réception du manager (downs). Un conflit se départage à la main.
+export function syncPlan(games) {
+  const moves = syncMoves(games), moved = new Set(moves.map((m) => m.g.game));
+  const ups = [], downs = [];
+  for (const g of games) {
+    if (moved.has(g.game)) continue;
+    const here = g.machines.filter((s) => reachableIds().includes(s.id));
+    if (g.conflicts?.length || here.some((s) => s.action === "conflit")) continue;
+    const from = here.filter((s) => s.action === "remonter").sort((a, b) => (b.newest || 0) - (a.newest || 0))[0];
+    const to = here.filter((s) => s.action === "descendre").map((s) => s.id);
+    if (from) ups.push({ g, from });
+    else if (to.length) downs.push({ g, to });
+  }
+  return { moves, ups, downs, count: moves.length + ups.length + downs.length };
+}
+
+// Opérations d'un plan : une par source (envois au manager) et par groupe de cibles (réceptions)
+function planSteps({ moves, ups, downs }) {
+  const group = (list, key) => {
+    const out = new Map();
+    for (const x of list) out.set(key(x), [...(out.get(key(x)) || []), x]);
+    return [...out.values()];
+  };
+  const idsOf = (list) => list.map((x) => x.g.game);
+  return [
+    ...group(ups, (x) => x.from.id).map((list) => ["/api/saves/pull", { source: list[0].from.id, games: idsOf(list) }]),
+    ...group(downs, (x) => x.to.join()).map((list) => ["/api/saves/push", { targets: list[0].to, games: idsOf(list) }]),
+    ...(moves.length ? [["/api/saves/push", { source: AUTO, targets: reachableIds(), games: idsOf(moves) }]] : []),
+  ];
+}
 
 export function syncGames(games) {
   if (busy()) { toast("Une opération sur les sauvegardes est déjà en cours.", "alert", true); return; }
-  const moves = syncMoves(games);
-  if (!moves.length) { toast("Rien à synchroniser : les clients joignables ont déjà la version la plus avancée.", "info"); return; }
-  const lines = moves.slice(0, 12).map(({ g, from, to }) => `« ${gameLabel(g)} » : ${from.name} → ${names(to)}`);
-  if (moves.length > 12) lines.push(`… et ${moves.length - 12} autre(s)`);
-  if (!confirm(`Synchroniser ${moves.length > 1 ? `${moves.length} jeux` : "ce jeu"} (version la plus avancée) :\n${lines.join("\n")}\n\n${ARCHIVED}`)) return;
+  const plan = syncPlan(games);
+  if (!plan.count) { toast(`${NOTHING_TO_SYNC}.`, "info"); return; }
+  const all = [...plan.ups.map(({ g, from }) => `« ${gameLabel(g)} » : ${from.name} → Manager`),
+    ...plan.downs.map(({ g, to }) => `« ${gameLabel(g)} » : Manager → ${names(to)}`),
+    ...plan.moves.map(({ g, from, to }) => `« ${gameLabel(g)} » : ${from.name} → ${names(to)}`)];
+  const lines = all.slice(0, 12);
+  if (all.length > 12) lines.push(`… et ${all.length - 12} autre(s)`);
+  if (!confirm(`Synchroniser ${plan.count > 1 ? `${plan.count} jeux` : "ce jeu"} (version la plus avancée) :\n${lines.join("\n")}\n\nChaque version remplacée est gardée.`)) return;
   toast("Synchronisation lancée : suivie dans les tâches");
-  runSaveOp("/api/saves/push", { source: AUTO, targets: reachableIds(), games: moves.map((m) => m.g.game) }, (task, error) => {
-    if (error) toast(`Synchronisation : ${error}`, "alert", true);
+  const steps = planSteps(plan), failures = [];
+  const next = () => {                       // une opération à la fois : la suivante part à la fin de la précédente
+    const step = steps.shift();
+    if (step) {
+      runSaveOp(...step, (task, error) => {
+        if (error || task?.status !== "done") failures.push(error || task?.error || "opération non terminée");
+        next();
+      });
+    } else if (failures.length) toast(`Synchronisation : ${failures.join(" ; ")}`, "alert", true);
     else toast("Synchronisation terminée", "check");
-  });
+  };
+  next();
 }
 
 // Ouvre l'onglet filtré sur un jeu (liste des images, fiche)

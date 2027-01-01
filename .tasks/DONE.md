@@ -1,5 +1,24 @@
 # Done
 
+## TASK-050: Interface figée : fin de partie, état des clients et Synchroniser, par événements seulement
+**Priority:** P1 | **Tags:** sync, ui
+**Updated:** 2027-01-01 19:04
+
+L'interface garde « En jeu » après la fin d'un jeu, dit SteamBox hors ligne alors que l'en-tête le dit en ligne, et « Synchroniser » ignore les sauvegardes à envoyer au manager.
+
+Règle de l'utilisateur : on fonctionne par événements, jamais par polling des clients (à inscrire dans SPEC.md).
+
+### Plan
+
+- Règle « par événements, jamais par polling des clients » écrite dans SPEC § 1 ; les deux relectures des clients toutes les 20 s (install.js, saves.js) retirées.
+- Manager : compteur `changes` (activity.py) avancé quand un événement de client est traité ; l'interface relit alors sauvegardes et installations, une fois. Jeux en cours corrigés par /v1/info au même moment.
+- États de liaison divergents : la liste la plus ancienne relue une fois (linksDiffer).
+- « Synchroniser » (syncPlan) : aussi client → manager et manager → client.
+- Lanceur : `exit` sans code sur signal (reportGameEnd) ; lanceur tué : l'agent le voit par inotify sur le verrou (session_watch.go).
+- Vérifié : suites manager, interface et lanceur (Go, lint) ; interface rejouée en navigateur avec les données réelles. Scénarios FUSE du lanceur non lancés ici (pas de /dev/fuse) : CI.
+- Reste : commit et publication (lanceur et image du manager), accord de l'utilisateur ; un client qui s'éteint n'envoie pas d'événement.
+
+---
 ## TASK-049: Sauvegardes : base connue, seuil de la règle de la taille à 50 % (faux conflit des sauvegardes automatiques tournantes)
 **Priority:** P1 | **Tags:** saves, lanceur
 **Updated:** 2027-01-01 13:28

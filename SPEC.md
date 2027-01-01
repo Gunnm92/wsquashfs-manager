@@ -23,6 +23,21 @@ le manager s'appuie sur lui et sur les mêmes conventions.
 6. **Ne jamais abîmer un original** : nouvelle image construite à côté,
    vérifiée, puis échangée ; ancienne gardée jusqu'à validation.
 
+7. **Fonctionner par événements, jamais par polling des clients** : le manager
+   n'interroge aucun client à intervalle régulier, même quand l'interface est
+   ouverte. Un client est contacté seulement :
+   - quand il envoie un événement : agent démarré ou sortie de veille
+     (`online`), fin de partie (`exit`), partie reçue ; un jeu encore occupé à
+     la fin d'une partie est réessayé une seule fois, 30 s après ;
+   - au démarrage du manager ou à l'activation de la synchro, une fois ;
+   - sur une action de l'utilisateur : page ouverte ou retrouvée, Actualiser,
+     opération demandée.
+
+   L'interface, elle, lit le manager (`GET /api/clients/activity`), qui répond
+   sans contacter les clients ; elle relit l'état des clients quand `changes`
+   avance. Un état qui manque se corrige à la source, par un événement de plus
+   (lanceur ou agent), jamais par une vérification régulière du manager.
+
 Hors périmètre (v1) : lancer les jeux (c'est le rôle du lanceur et d'ES),
 gérer les jaquettes/gamelists (RomM, ES), éditer le registre Wine.
 

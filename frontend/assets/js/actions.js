@@ -16,7 +16,7 @@ import { openMenuNode } from "./menu.js";
 import { connected, hostName, hostOn, stripAnsi } from "./mode.js";
 import { SYNC_TEXT, busy as savesBusy, saveGameOf, saveRowsOf, syncOfItem } from "./saves.js";
 import { menuItem } from "./saves-machines.js";
-import { openSavesFor, syncGames, syncMoves } from "./saves-ops.js";
+import { openSavesFor, syncGames, syncPlan } from "./saves-ops.js";
 import { coverOf, coversWritten, deleteFolders, folderOf, openPack, toPack } from "./pack.js";
 import { queued } from "./tasks.js";
 import { whenButton, whenOf } from "./when.js";
@@ -101,7 +101,7 @@ export function paintSyncButtons() {
   if (!i) return;
   const g = syncOfItem(i)?.g;
   const reason = !g ? "Aucune sauvegarde partagée pour ce jeu" : savesBusy() ? "Une opération sur les sauvegardes est déjà en cours"
-    : syncMoves([g]).length ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée";
+    : syncPlan([g]).count ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée";
   for (const id of ["s-sync-btn", "d-sync"]) setUnavailable($(id), reason);
 }
 

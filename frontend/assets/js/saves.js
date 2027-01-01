@@ -11,11 +11,12 @@ import { paintClients, showView } from "./header.js";
 import { renderLibrary } from "./library.js";
 import { filterDropdown, menus, openMenuNode } from "./menu.js";
 import { linkOf, linkText, loadActivity, playingOn } from "./activity.js";
+import { inst, linksDiffer, loadInstall } from "./install.js";
 import { busyIcons } from "./aicons.js";
 import { connected } from "./mode.js";
 import { menuItem, onMachine } from "./saves-machines.js";
 import { openResolve, openRestore } from "./saves-resolve.js";
-import { deleteArchive, openSaveArchive, openSaveDelete, pullGames, pushFrom, pushManager, pushReserve, pushSelection, reachManagerTargets, syncGames, syncMoves, syncResultNode } from "./saves-ops.js";
+import { NOTHING_TO_SYNC, deleteArchive, openSaveArchive, openSaveDelete, pullGames, pushFrom, pushManager, pushReserve, pushSelection, reachManagerTargets, syncGames, syncPlan, syncResultNode } from "./saves-ops.js";
 import { paintSettingsClients } from "./settings.js";
 
 // Onglet « Sauvegardes » (services/saves.py via /api/saves/*) : bandeau des clients,
@@ -169,12 +170,13 @@ const pullNeeded = (g, source) => {
 
 export const osIcon = (key, cls = "") => icon(OS_ICONS.includes(key) || key === "server" ? key : "linux", cls);
 
-export async function loadSaves() {
+// `refresh` : interroge aussi un client resté muet il y a moins de 30 s
+export async function loadSaves({ refresh = false, chained = false } = {}) {
   if (!connected()) return;
   const seq = ++sv.seq;               // seule la dernière lecture compte
   paintSavesView();
   try {
-    const [status, listed, archived] = await Promise.all([api("/api/saves/status"), api("/api/saves/machines"),
+    const [status, listed, archived] = await Promise.all([api(`/api/saves/status${refresh ? "?refresh=true" : ""}`), api("/api/saves/machines"),
       api("/api/saves/archives").catch(() => null)]);
     if (seq !== sv.seq) return;
     if (archived) sv.archives = archived.archives;
@@ -194,6 +196,7 @@ export async function loadSaves() {
   if (!$("main").hidden) renderLibrary();      // colonne Synchro et pastilles des images
   if (state.current && state.tab === "saves") paintSaves();   // fiche ouverte sur l'onglet Sauveg.
   loadActivity();                              // jeux en cours et manettes relus chez les agents
+  if (!chained && !sv.error && inst.loaded && linksDiffer(sv.machines, inst.machines)) loadInstall({ chained: true });
 }
 
 // Vue Sauvegardes : le client choisi en haut de page (state.client), ou « Toutes », filtre la liste.
@@ -325,7 +328,7 @@ function paintSvList() {
   paintBand(base, conflicts, syncs);
   if (sv.todo === "sync" && !syncs) sv.todo = "";
   paintSeg(base.length, conflicts, syncs);
-  setUnavailable($("sv-sync-all"), busy() ? BUSY : syncMoves(base.map((r) => r.g)).length ? "" : "Rien à synchroniser : les clients joignables ont déjà la version la plus avancée");
+  setUnavailable($("sv-sync-all"), busy() ? BUSY : syncPlan(base.map((r) => r.g)).count ? "" : NOTHING_TO_SYNC);
   const archivesView = sv.todo === "archives";
   $("s-list").hidden = archivesView || sv.layout === "grid";
   $("s-grid").hidden = archivesView || sv.layout !== "grid";
@@ -734,10 +737,10 @@ function paintSaveDetail() {
     b.onclick = fn;
     return b;
   };
-  const syncMovesHere = syncMoves([g]).length;
+  const syncHere = syncPlan([g]).count;
   const primary = sync.button ? sqbtn(sync.kind === "conflict" ? "alert" : "sync", sync.button, () => { sv.opAct = "primary"; sync.act(); }, "primary")
     : sqbtn("sync", "Synchroniser : la version la plus avancée vers les clients joignables en retard", () => syncGames([g]), "primary");
-  setUnavailable(primary, busy() ? BUSY : sync.button || syncMovesHere ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée");
+  setUnavailable(primary, busy() ? BUSY : sync.button || syncHere ? "" : "Déjà à jour : les clients joignables ont la version la plus avancée");
   working(primary, "primary");
   const restore = sqbtn("history", "Restaurer une copie : une version précédente gardée par le manager", () => openRestore(g));
   setUnavailable(restore, busy() ? BUSY : g.reserve?.archives ? "" : "Aucune version précédente gardée par le manager");
@@ -911,18 +914,17 @@ function paintSelection() {
   setUnavailable($("s-delete"), busy() ? BUSY : "");
 }
 
-// Rafraîchissement automatique de l'onglet Sauvegardes : un client qui lance son agent (ou
-// l'arrête) change d'état sans recharger la page. Seulement onglet affiché et page visible, sans
-// opération en cours, menu ni dialogue ouvert, et jamais deux lectures à la fois.
-const SAVES_POLL_MS = 20000;
+// Relecture des sauvegardes après un événement d'un client (activity.js) ou au retour sur l'onglet,
+// jamais à intervalle régulier (SPEC § 1). Toutes les vues s'en servent (colonne Synchro, fiche). Pas
+// pendant une opération, ni avec un menu ou un dialogue ouvert (faux : à refaire), ni deux à la fois.
+let savesReading = false;
 
-let savesPolling = false;
-
-async function pollSaves() {
-  if (savesPolling || !connected() || document.hidden || document.body.dataset.view !== "saves" || !sv.loaded
-    || busy() || menus.open || document.querySelector("dialog[open]")) return;
-  savesPolling = true;
-  try { await loadSaves(); } finally { savesPolling = false; }
+export async function refreshSaves() {
+  if (!connected()) return true;
+  if (savesReading || document.hidden || busy() || menus.open || document.querySelector("dialog[open]")) return false;
+  savesReading = true;
+  try { await loadSaves({ refresh: true, chained: true }); } finally { savesReading = false; }
+  return true;
 }
 
 export function init() {
@@ -942,8 +944,7 @@ export function init() {
   $("sv-sync-all").onclick = () => syncGames(svBase(scopeMachine()).map((r) => r.g));
   // Dossiers synchronisés : section des Réglages (tous les clients à la fois)
   $("sv-dirs").onclick = () => { $("btn-config").click(); requestAnimationFrame(() => $("st-syncdirs")?.scrollIntoView({ block: "start" })); };
-  setInterval(pollSaves, SAVES_POLL_MS);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollSaves(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSaves(); });
   $("s-clear").onclick = () => { sv.selected.clear(); paintSvList(); paintSelection(); };
   $("s-push").onclick = () => pushSelection();
   $("s-pull").onclick = () => pullGames(sv.games.filter((g) => sv.selected.has(g.game) && pullNeeded(g, sv.source)), sv.source);

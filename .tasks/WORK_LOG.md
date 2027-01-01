@@ -12,6 +12,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-050 — 2027-01-01
+**What:** Interface tenue à jour par les événements des clients : fin de partie, état de liaison, « Synchroniser » complet (manager compris).
+**Decisions:** Jamais de polling des clients (SPEC § 1) : les deux relectures toutes les 20 s retirées, compteur `changes` à la place.
+**Outcome:** Va avec la TASK-061 du lanceur. Un client qui s'éteint n'envoie pas encore d'événement.
+
+---
+
 ## TASK-048 — 2026-12-28
 **What:** Galerie de thèmes dans Réglages › Apparence : Nuit, Noir OLED, Clair, Nord, Rétro, Prune.
 **Decisions:** Choix retenu par navigateur, appliqué au clic sans « Enregistrer » ; un thème = un bloc de couleurs de base, le reste en est déduit. Pas de thème vert (Forêt remplacé par Prune).

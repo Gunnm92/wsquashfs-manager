@@ -3,7 +3,7 @@
 Le manager contacte un client seulement quand il se passe quelque chose :
 - le client s'annonce (`online` : agent démarré, sortie de veille) ou termine une partie (`exit`,
   POST /v1/events) : `catch_up`, ce client seul, puis les autres s'il a remonté des parties ;
-- un client envoie une partie (PUT /v1/saves/tar) : `request`, les autres clients, ce jeu ;
+- un client envoie une partie (PUT /v1/saves/tar) : `received`, les autres clients, ce jeu ;
 - le manager démarre, ou la synchro auto est activée dans les Réglages : `catch_up_all`, une fois.
 
 Ces fonctions attendent leur tour (un seul passage à la fois) : les appeler en arrière-plan."""
@@ -15,7 +15,7 @@ import threading
 from collections.abc import Iterable
 
 from ..config import Settings
-from . import archive_watch, saves_sync
+from . import activity, archive_watch, saves_sync
 from .clients import ensure_declared, machine_rows, manager_fingerprint, open_machine
 from .errors import ManagerError
 
@@ -64,7 +64,9 @@ def _contact(settings: Settings, row: dict) -> bool:
     except ManagerError as exc:
         log.warning("%s", exc)
         manager_fp = ""
-    ensure_declared(settings, row, info if isinstance(info, dict) else {}, manager_fp)
+    info = info if isinstance(info, dict) else {}
+    activity.from_info(row["id"], info)             # jeux en cours : rattrape une fin de partie perdue
+    ensure_declared(settings, row, info, manager_fp)
     return True
 
 
@@ -73,7 +75,17 @@ def catch_up(settings: Settings, machine_id: str, retry: bool = True) -> None:
     if settings.mode == "autonome":
         return
     row = next((r for r in machine_rows(settings) if r["id"] == machine_id), None)
-    if row is None or not _contact(settings, row):
+    if row is None:
+        return
+    try:
+        _catch_up(settings, row, retry)
+    finally:
+        activity.changed()          # même injoignable : son état a changé, l'interface relit
+
+
+def _catch_up(settings: Settings, row: dict, retry: bool) -> None:
+    machine_id = row["id"]
+    if not _contact(settings, row):
         return
     results = request(settings, only=machine_id)
     pulled = [r["game"] for r in results if r["ok"] and r["action"] == "remontée"]
@@ -85,6 +97,14 @@ def catch_up(settings: Settings, machine_id: str, retry: bool = True) -> None:
         timer.start()
 
 
+def received(settings: Settings, game: str, exclude: Iterable[str] = ()) -> None:
+    """Partie reçue d'un client : les autres sont mis à jour, puis l'interface relit."""
+    try:
+        request(settings, [game], exclude=exclude)
+    finally:
+        activity.changed()
+
+
 def catch_up_all(settings: Settings) -> None:
     """Tous les clients, une fois : événements manqués pendant que le manager (ou la synchro) était arrêté."""
     if settings.mode == "autonome":
@@ -92,3 +112,4 @@ def catch_up_all(settings: Settings) -> None:
     for row in machine_rows(settings):
         _contact(settings, row)
     request(settings)
+    activity.changed()

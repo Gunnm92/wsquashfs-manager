@@ -335,9 +335,12 @@ sur le client).
   ses parties au manager déclaré (`POST /v1/events` : `{event: "start"|"exit"|"online", game,
   at, started?, code?, controllers?}`, deux requêtes par partie, rien d'autre) ; la
   relecture des sauvegardes lit aussi `playing`, `controllers` et `build` dans
-  `GET /v1/info` (aucune requête de plus). L'interface lit l'état ici, sans contacter
-  les clients : `GET /api/clients/activity?since=<n>` → `{seq, live: {client: [{game,
-  since}]}, controllers: {client: [{kind, name, bus}]}, events: [...]}`. Une sortie
+  `GET /v1/info` (aucune requête de plus). Un lanceur arrêté par un signal envoie `exit` sans
+  `code` ; tué, c'est l'agent du client qui l'envoie. L'interface lit l'état ici, sans contacter
+  les clients : `GET /api/clients/activity?since=<n>` → `{seq, changes, live: {client: [{game,
+  since}]}, controllers: {client: [{kind, name, bus}]}, events: [...]}`. `changes` avance quand un
+  événement a fini d'être traité : l'interface relit alors sauvegardes et installations, une fois
+  (jamais à intervalle régulier, SPEC § 1). Une sortie
   en erreur en moins de 60 s est marquée `crash`. Les fins de partie sont gardées
   dans `activity.jsonl` (dossier d'état, 2000 lignes au plus).
   Authentification : `Authorization: Bearer <jeton>` (sinon 401) et en-tête
