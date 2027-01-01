@@ -69,8 +69,8 @@ def _progress(job: Job | None, phase: str, done: int, total: int) -> None:
 
 
 def _shown(settings: Settings, game: str, entries: list[dict] | None = None) -> str:
-    """Nom affiché d'une clé dans l'avancement d'une tâche (jamais la clé) ; dossier:/switch: tels quels."""
-    if game.startswith((DIR_PREFIX, SWITCH_PREFIX)) or not valid_game(game):
+    """Nom affiché d'une clé dans l'avancement d'une tâche (jamais la clé) ; dossier: tel quel."""
+    if not valid_game(game):
         return game
     return key_label(settings, game, entries)
 

@@ -33,6 +33,9 @@ button.n.sv-open { display: block; max-width: 100%; padding: 0; border: 0; backg
 button.n.sv-open:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 button.n.sv-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
 .sv-thumb.sv-open { cursor: pointer; }
+/* Console d'un jeu Switch, à côté de son nom : icône, suivie de « 2 » pour la Switch 2 */
+.sv-console { display: inline-flex; align-items: center; gap: 2px; flex: none; color: var(--muted); font-size: 12px; line-height: 1; }
+.sv-console .ico { width: 17px; height: 17px; }
 .sv-thumb.sv-open:hover { box-shadow: 0 0 0 2px var(--accent); }
 
 /* Écrans étroits : la date, la taille et le contenu passent après le nom et l'état */

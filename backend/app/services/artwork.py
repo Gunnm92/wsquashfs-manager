@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 import stat
 import struct
 import subprocess
@@ -60,7 +59,7 @@ class Artwork:
 
 # ------------------------------------------------------------------ ES
 
-def _es_media(system_dir: Path, rel: str) -> Artwork | None:
+def es_media(system_dir: Path, rel: str) -> Artwork | None:
     """Média d'ES (chemin relatif au dossier du système, qu'il ne doit pas quitter)."""
     cand = (system_dir / rel).resolve()
     media = _IMAGE_EXT.get(cand.suffix.lower())
@@ -69,11 +68,16 @@ def _es_media(system_dir: Path, rel: str) -> Artwork | None:
     return None
 
 
+def es_entry_art(game: ET.Element) -> list[str]:
+    """Médias d'une fiche de gamelist.xml (chemins tels qu'écrits), du préféré au dernier recours."""
+    return [rel for tag in _ES_TAGS if (rel := (game.findtext(tag) or "").strip())]
+
+
 def es_artwork(image: Path) -> Artwork | None:
     system_dir = image.parent.resolve()
 
     def usable(rel: str) -> Artwork | None:
-        return _es_media(system_dir, rel)
+        return es_media(system_dir, rel)
 
     gamelist = system_dir / "gamelist.xml"
     if gamelist.is_file():
@@ -85,52 +89,14 @@ def es_artwork(image: Path) -> Artwork | None:
         for game in root.iter("game") if root is not None else ():
             if normalize_path(game.findtext("path") or "") != target:
                 continue
-            for tag in _ES_TAGS:
-                rel = (game.findtext(tag) or "").strip()
-                if rel and (art := usable(rel)):
+            for rel in es_entry_art(game):
+                if art := usable(rel):
                     return art
             break
     for suffix in _ES_SUFFIXES:
         for ext in _IMAGE_EXT:
             if art := usable(f"images/{image.stem}{suffix}{ext}"):
                 return art
-    return None
-
-
-# ------------------------------------------------------------------ jeux Switch (onglet Sauvegardes)
-
-_TITLE_IN_PATH = re.compile(r"\[([0-9A-Fa-f]{16})\]")
-SWITCH_SYSTEMS = ("switch", "switch2")
-
-
-def switch_artwork(roots: list[str], title_id: str) -> Artwork | None:
-    """Jaquette d'un jeu Switch d'après son TitleID (celui des sauvegardes Eden, jeu de base) :
-    fiche des gamelist.xml de switch/ et switch2/ sous chaque dossier roms/ dont le chemin porte
-    [TitleID] (ou celui d'une mise à jour, …800), mêmes médias que la fiche d'une image."""
-    want = title_id.upper()
-    if not re.fullmatch(r"[0-9A-F]{16}", want):
-        return None
-    for root in roots:
-        for system in SWITCH_SYSTEMS:
-            system_dir = Path(root) / system
-            if root.rstrip("/").endswith("/" + system):
-                system_dir = Path(root)
-            gamelist = system_dir / "gamelist.xml"
-            if not gamelist.is_file():
-                continue
-            try:
-                games = ET.parse(gamelist).getroot().iter("game")
-            except (ET.ParseError, OSError):
-                continue
-            system_dir = system_dir.resolve()
-            for game in games:
-                ids = [m.upper() for m in _TITLE_IN_PATH.findall(game.findtext("path") or "")]
-                if not any(i == want or i[:13] + "000" == want for i in ids):
-                    continue
-                for tag in _ES_TAGS:
-                    rel = (game.findtext(tag) or "").strip()
-                    if rel and (art := _es_media(system_dir, rel)):
-                        return art
     return None
 
 

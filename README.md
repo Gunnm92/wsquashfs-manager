@@ -197,8 +197,9 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
   être arrêté. Rien à supprimer sur un client : réussite sans effet.
 - **Dossiers déclarés et jeux Switch** (agent v8) : en plus des jeux, les agents
   listent des dossiers déclarés (`dossier:<nom>`) et les sauvegardes Eden, jeu par
-  jeu (`switch:<TitleID>`) ; `status` leur donne `label` (nom lisible venu du
-  client, sinon déduit) et `kind` (`dossier`, `switch` ou `jeu`). Pull, push,
+  jeu (`switch:<TitleID>`) ; `status` leur donne `label` (jeu Switch : nom de
+  sa fiche dans la ludothèque du manager, que ses clients soient joignables ou
+  non ; sinon le nom venu du client, sinon déduit) et `kind` (`dossier`, `switch` ou `jeu`). Pull, push,
   suppression et copie du manager les traitent comme des jeux. Les dossiers se
   déclarent par client (menu de la carte → « Dossiers synchronisés… ») :
   Un dossier se propage comme une sauvegarde : le manager garde son chemin (champ
@@ -224,7 +225,7 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
     (dossier sous `roms/` qui contient `<jeu>.wsquashfs` ou `.squashfs` ; à
     défaut un nom rapproché, sans casse ni suffixe entre parenthèses, s'il ne
     désigne qu'un système) — Jeux PC (`win`) d'abord, puis Arcade PC, Taito
-    Type X²…, Switch, Dossiers, et « Autres (image introuvable) ». Champ
+    Type X²…, Switch, Switch 2, Dossiers, et « Autres (image introuvable) ». Champ
     `system` du statut ; parcours de `roms/` gardé 5 min. Titres seulement s'il
     y a plusieurs sections ; lignes triées par nom lisible. Un clic sur le titre replie ou
     rouvre la section (mémorisé dans le navigateur) ; « Tout sélectionner » ne
@@ -232,6 +233,9 @@ client **source** (celle qui est la plus avancée) vers les autres clients.
     pour un jeu PC de la bibliothèque ; pour un jeu Switch, la jaquette de la
     fiche du `gamelist.xml` de `roms/switch` ou `roms/switch2` qui porte son
     TitleID (`GET /api/saves/art?game=switch:<TitleID>`) ; sinon les initiales.
+    Édition Switch 2 sans fiche (`04…001`) : nom et jaquette du jeu Switch
+    d'origine (`01…000`). `system` vaut alors `switch` ou `switch2` : icône de
+    console à côté du nom, et filtre de plateforme.
   - Un client injoignable (éteint, en veille) n'a pas de colonne ; sa carte
     reste dans le bandeau, en rouge.
   - Tableau jeux × clients : ★ plus avancée, identique, en retard, — absente,

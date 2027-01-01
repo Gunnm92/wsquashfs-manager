@@ -11,9 +11,8 @@ from .. import deps, library_index
 from ..deps import QueueDep, SettingsDep
 from ..services import clients as clients_svc
 from ..services import saves as saves_svc
-from ..services import saves_archive, saves_keys, saves_store, scan
+from ..services import saves_archive, saves_keys, saves_store, scan, switch_games
 from ..services import saves_status as status_service
-from ..services.artwork import switch_artwork
 
 router = APIRouter()
 
@@ -23,9 +22,7 @@ def saves_art(settings: SettingsDep, game: str):
     """Jaquette d'un jeu Switch de l'onglet Sauvegardes (« switch:<TitleID> »), d'après les
     gamelist.xml de switch/ et switch2/ des dossiers roms/. Les jeux PC prennent celle de leur image
     (/api/image/art) ; un dossier déclaré n'en a pas : 404."""
-    if not game.startswith(saves_svc.SWITCH_PREFIX):
-        raise HTTPException(status_code=404, detail="aucune illustration")
-    art = switch_artwork(settings.roms_roots or settings.roms_dirs, game[len(saves_svc.SWITCH_PREFIX):])
+    art = switch_games.artwork_of(settings, game)
     if art is None:
         raise HTTPException(status_code=404, detail="aucune illustration")
     return FileResponse(art.path, media_type=art.media_type,

@@ -41,19 +41,27 @@ export const labelOfKey = (game) => {
 };
 
 // Plateformes (filtre de la barre) : une par système Batocera de l'image du jeu (dossier sous roms/), puis
-// Switch, Dossiers, et « Autres » (aucune image trouvée). Ordre : Jeux PC, autres systèmes, Switch, Dossiers, Autres.
+// Switch, Switch 2, Dossiers, et « Autres » (aucune image trouvée). Ordre : Jeux PC, autres systèmes, Switch, Switch 2,
+// Dossiers, Autres.
 const SYSTEM_LABELS = { win: "Jeux PC", arcadepc: "Arcade PC", "type-x": "Taito Type X", "type-x2": "Taito Type X²",
   nesicax: "NESiCAxLive", nesicax2: "NESiCAxLive 2", exaarcadia: "exA-Arcadia", adrenaline: "Adrenaline", unis: "UNIS",
   segaalls: "Sega ALLS", segaer: "Sega Europa-R", seganu: "Sega Nu", segare: "Sega RingEdge", segarw: "Sega RingWide",
   konamipc: "Konami PC", rawthrills: "Raw Thrills", globalvr: "Global VR", namcoes3: "Namco ES3", namco2x6: "Namco System 2x6",
   ps3: "PlayStation 3" };
 
-const sectionOf = (g) => g.kind === "switch" ? "switch" : g.kind === "dossier" ? "dossier" : `sys:${g.system || ""}`;
+const sectionOf = (g) => g.kind === "switch" ? (g.system === "switch2" ? "switch2" : "switch") : g.kind === "dossier" ? "dossier" : `sys:${g.system || ""}`;
 
-const sectionTitle = (key) => key === "switch" ? "Switch" : key === "dossier" ? "Dossiers" : key === "sys:" ? "Autres (image introuvable)"
+const sectionTitle = (key) => key === "switch" ? "Switch" : key === "switch2" ? "Switch 2" : key === "dossier" ? "Dossiers" : key === "sys:" ? "Autres (image introuvable)"
   : SYSTEM_LABELS[key.slice(4)] || key.slice(4);
 
-const sectionRank = (key) => key === "sys:win" ? 0 : key === "switch" ? 2 : key === "dossier" ? 3 : key === "sys:" ? 4 : 1;
+const sectionRank = (key) => key === "sys:win" ? 0 : key === "switch" ? 2 : key === "switch2" ? 3 : key === "dossier" ? 4 : key === "sys:" ? 5 : 1;
+
+// Console d'un jeu Switch : son icône, suivie de « 2 » pour la Switch 2 ; rien pour les autres jeux
+export function consoleMark(g) {
+  if (g.kind !== "switch") return [];
+  const two = g.system === "switch2", label = `Nintendo Switch${two ? " 2" : ""}`;
+  return [el("span", { className: "sv-console", title: label, role: "img", ariaLabel: label }, icon("switch", "sm"), ...(two ? [el("b", { textContent: "2" })] : []))];
+}
 
 // Filtre de plateforme et tri des colonnes, mémorisés dans le navigateur (relus par init : core.js
 // n'est pas encore initialisé quand ce module est évalué)
@@ -440,7 +448,7 @@ function svListRow({ g, sync, copy, synced }, enter, images) {
   const on = presentIn(g).filter((st) => sv.machines.some((m) => m.id === st.id));
   const row = el("div", { className: `grow item${selected ? " selected" : ""}${enter ? " enter" : ""}` },
     box,
-    el("div", { className: "iname" }, thumb, el("div", { className: "t" }, nameNode)),
+    el("div", { className: "iname" }, thumb, el("div", { className: "t" }, nameNode), ...consoleMark(g)),
     el("span", { className: `sv-state c-state ${sync.kind}`, title: `${SYNC_LABEL[sync.kind]} : ${stateTip}`, role: "img", ariaLabel: SYNC_LABEL[sync.kind] },
       icon(SYNC_ICON[sync.kind], "sm")),
     el("span", { className: "gsize c-size", textContent: copy ? size(copy.size) : "", title: whenText ? `Dernière partie : ${whenText}` : "" }),
@@ -478,7 +486,7 @@ function svCard({ g, sync, synced }, images) {
     el("div", { className: "gart" }, saveThumb(g, img, "gcover", "poster"), box, badge),
     el("div", { className: "meta" }, el("div", { className: "n", textContent: gameLabel(g), title: gameLabel(g) }),
       el("div", { className: "sub" }, el("span", { className: `sync-mini ${sync.kind}`, textContent: SYNC_LABEL[sync.kind] }),
-        el("span", { textContent: synced ? ago(synced) : "jamais", title: synced ? `Dernière synchro le ${when(synced)}` : "Jamais synchronisé" }))));
+        ...consoleMark(g), el("span", { textContent: synced ? ago(synced) : "jamais", title: synced ? `Dernière synchro le ${when(synced)}` : "Jamais synchronisé" }))));
   card.dataset.id = g.game;
   card.onclick = () => openSave(g.game);
   return card;
@@ -728,7 +736,7 @@ function paintSaveDetail() {
   const PILL = { ok: "ok", conflict: "warn", send: "accent", get: "accent" };
   $("svd-status").replaceChildren(
     el("span", { className: `pill ${PILL[sync.kind] ?? ""}`, title: sync.title }, el("span", { className: "pdot", ariaHidden: "true" }), el("span", { textContent: SYNC_LABEL[sync.kind] })),
-    ...(copy ? [el("span", { className: "svd-size", textContent: size(copy.size) })] : []));
+    ...(copy ? [el("span", { className: "svd-size", textContent: size(copy.size) })] : []), ...consoleMark(g));
   $("svd-status").title = synced ? `Dernière synchro le ${when(synced)}` : "Jamais synchronisé";
 
   // Actions en icônes : celle que propose la synchro (ou Synchroniser), restaurer une copie, la fiche de l'image

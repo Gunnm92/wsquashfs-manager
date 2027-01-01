@@ -1,5 +1,19 @@
 # Done
 
+## TASK-051: Sauvegardes Switch : nom, jaquette et icône Switch / Switch 2 trouvés par le manager
+**Priority:** P2 | **Tags:** saves, ui
+**Updated:** 2027-01-01 19:59
+
+L'onglet Sauvegardes affiche le TitleID au lieu du nom quand le client qui connaît le jeu est hors ligne (Bayonetta 3, Dragon Ball Xenoverse 2, Fire Emblem Fortune's Weave : Steam Deck), ou qu'aucun client ne sait le nommer (Super Mario Bros. Wonder, édition Switch 2). Le manager a pourtant ces noms et jaquettes dans roms/switch et roms/switch2. Demande aussi : montrer l'icône du jeu, Switch ou Switch 2.
+
+### Plan
+
+- Cause : le nom ne venait que des clients ; Steam Deck hors ligne = TitleID affiché.
+- `services/switch_games.py` : nom, système et jaquette par TitleID, lus dans roms/switch et roms/switch2 (relus seulement si le dossier change) ; édition Switch 2 rattachée au jeu d'origine.
+- Nom de la ludothèque d'abord, partout (liste, avancement et journal des tâches) ; icône de console et filtre Switch 2.
+- Vérifié : suite complète (1354 tests backend, 85 frontend), 16 jeux réels tous nommés, page affichée avec ces données.
+
+---
 ## TASK-050: Interface figée : fin de partie, état des clients et Synchroniser, par événements seulement
 **Priority:** P1 | **Tags:** sync, ui
 **Updated:** 2027-01-01 19:04

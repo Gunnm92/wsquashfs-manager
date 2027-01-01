@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ..config import ICONS, Settings
-from . import activity, archive_watch, saves_archive
+from . import activity, archive_watch, saves_archive, switch_games
 from .clients import ensure_declared, machine_rows, manager_fingerprint, open_machine
 from .errors import ManagerError
 from .saves import DIR_PREFIX, SWITCH_PREFIX, dedupe, game_name, key_system, tech_name, valid_game
@@ -92,10 +92,13 @@ def kind_of(game: str) -> str:
 SWITCH_LABEL = "Switch · "      # préfixe du nom donné par l'agent : inutile ici (section Switch)
 
 
-def label_of(game: str, listings: list[dict | None]) -> str:
-    """Nom lisible : celui que donne un client (nom du dossier, nom du jeu Switch, sans le préfixe
+def label_of(game: str, listings: list[dict | None], known: str = "") -> str:
+    """Nom lisible : `known`, le nom d'un jeu Switch dans la ludothèque du manager (le même que les
+    clients soient joignables ou non), sinon celui que donne un client (nom du dossier, nom du jeu Switch, sans le préfixe
     « Switch · » puisque le tableau a sa section Switch), sinon déduit du nom (TitleID d'un jeu
     Switch) ; un jeu Windows garde son nom."""
+    if known:
+        return known
     for listing in listings:
         label = str(((listing or {}).get(game) or {}).get("label") or "").strip()
         if label.startswith(SWITCH_LABEL):
@@ -351,10 +354,13 @@ def status(settings: Settings, games: list[str] | None = None, refresh: bool = F
             state["synced"] = synced.get(state["id"], 0)
         kind = kind_of(game)
         label = (key_label(settings, game, list(entries.values()), images) if kind == "jeu"
-                 else label_of(game, [listing for listing, _, _, _ in fetched]))
+                 else label_of(game, [listing for listing, _, _, _ in fetched],
+                               switch_games.name_of(settings, game)))
+        system = (system_of(settings, game) if kind == "jeu"
+                  else switch_games.system_of(settings, game) if kind == "switch" else "")
         # `game` : la clé (identifiant des appels de l'interface) ; `label` : le nom affiché
         out.append({"game": game, "synced_at": synced_at, "label": label,
-                    "kind": kind, "system": system_of(settings, game) if kind == "jeu" else "",
+                    "kind": kind, "system": system,
                     # image du jeu dans la bibliothèque (règle du lanceur) : l'interface s'en sert
                     "image": kind == "jeu" and has_image(settings, game, ttl=IMAGE_TTL),
                     "reserve": _reserve_summary(settings, game), "machines": states,

@@ -15,6 +15,7 @@ Les noms `dossier:` et `switch:` ne changent jamais.
 from __future__ import annotations
 
 from ..config import Settings
+from . import switch_games
 from .agent import AgentHost
 from .errors import ManagerError
 from .saves import DIR_PREFIX, SWITCH_PREFIX, tech_name, valid_game
@@ -239,7 +240,10 @@ def client_name(settings: Settings, machine: dict | None, key: str, listing: dic
 def label(settings: Settings, key: str, entries: list[dict] | None = None,
           names: dict[str, str] | None = None) -> str:
     """Nom affiché d'une clé : celui de son image, sinon le nom d'affichage enregistré (réserve,
-    puis archive), sinon celui que donne un client (`label`, puis son nom), sinon la clé."""
+    puis archive), sinon celui que donne un client (`label`, puis son nom), sinon la clé. Un jeu
+    Switch : son nom dans la ludothèque ; un dossier déclaré : tel quel."""
+    if key.startswith((DIR_PREFIX, SWITCH_PREFIX)):
+        return switch_games.name_of(settings, key) or key
     from .saves_archive import archive_info  # import ici : saves_archive importe saves_store
 
     found = (names if names is not None else image_names(settings)).get(key)

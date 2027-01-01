@@ -1626,7 +1626,7 @@ def test_api_switch_artwork_from_batocera_gamelist(api, tmp_path):
 def test_status_gives_the_batocera_system_of_each_game(agents, api, tmp_path):
     """Chaque jeu porte le système (dossier sous roms/) de son image .wsquashfs ou .squashfs, pour
     ranger l'onglet par plateforme ; « win » d'abord si le nom est dans plusieurs systèmes ; sans
-    image trouvée : "" ; un jeu Switch ou un dossier n'en a pas."""
+    image trouvée : "" ; un jeu Switch a toujours le sien (ici d'après son TitleID)."""
     client, settings, _ = api
     roms = tmp_path / "roms"
     for rel in ("win/Tekken 8.wsquashfs", "type-x2/Chase H.Q. 2.squashfs", "arcadepc/DCOP (demul).wsquashfs",
@@ -1645,7 +1645,7 @@ def test_status_gives_the_batocera_system_of_each_game(agents, api, tmp_path):
     # technique (DCOP, After Dark) ; deux clés possibles (Doublon) : la sienne, sans système. Système :
     # celui de la clé, sinon nom rapproché s'il ne désigne qu'un système (Chase H.Q. 2, Battle Fantasia)
     assert systems == {"tekken8": "win", "chasehq2": "type-x2", "arcadepcdcop": "arcadepc",
-                       "inconnu": "", "mario": "", "switch:0100F2C0115B6000": "", "unisafterdark": "unis",
+                       "inconnu": "", "mario": "", "switch:0100F2C0115B6000": "switch", "unisafterdark": "unis",
                        "battlefantasia": "nesicax", "doublon": ""}
 
 

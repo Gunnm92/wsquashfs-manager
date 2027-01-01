@@ -37,6 +37,8 @@ ICONS = {
     "steamdeck": ("local:steamdeckFront", None),        # Steam Deck, de face : trait dessiné au survol, teinte du thème
     "batocera":  ("lucide:joystick", None),
     "server":    ("lucide:server", None),
+    # console d'un jeu Switch (le « 2 » de la Switch 2 est du texte, voir consoleMark dans saves.js)
+    "switch":    ("tabler:device-nintendo", None),
     # manettes : la vraie forme de la manette
     "xbox":      ("fluent-mdl2:xbox-controller", None),
     "dualsense": ("iconoir:playstation-gamepad", None),

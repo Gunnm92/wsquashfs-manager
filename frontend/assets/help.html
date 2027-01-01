@@ -257,9 +257,9 @@
     </ul>
 
     <h2>Lire la liste</h2>
-    <p data-f>Une ligne par jeu, en sections par plateforme : <b>Jeux PC</b>, puis les autres systèmes Batocera où se trouve l'image (Arcade PC, Taito Type X²…), <b>Switch</b>, <b>Dossiers</b>, et <b>Autres (image introuvable)</b>. Un clic sur le titre d'une section la replie ou la rouvre. Chaque ligne donne :</p>
+    <p data-f>Une ligne par jeu, en sections par plateforme : <b>Jeux PC</b>, puis les autres systèmes Batocera où se trouve l'image (Arcade PC, Taito Type X²…), <b>Switch</b>, <b>Switch 2</b>, <b>Dossiers</b>, et <b>Autres (image introuvable)</b>. Un clic sur le titre d'une section la replie ou la rouvre. Chaque ligne donne :</p>
     <dl class="glossary">
-      <div data-f><dt>Jeu</dt><dd>Le nom (avec sa vignette). Les dossiers déclarés et les jeux Switch portent leur nom de synchro.</dd></div>
+      <div data-f><dt>Jeu</dt><dd>Le nom (avec sa vignette). Un jeu Switch porte le nom et la jaquette de sa fiche dans <code>roms/switch</code> ou <code>roms/switch2</code>, même si ses clients sont éteints, et une icône de console (suivie de « 2 » pour la Switch 2). Un dossier déclaré porte son nom de synchro.</dd></div>
       <div data-f><dt>Taille</dt><dd>Taille de la sauvegarde la plus récente, sur le client choisi ou sur le manager.</dd></div>
       <div data-f><dt>Dernière partie</dt><dd>Date de cette sauvegarde, et l'endroit où elle se trouve (« sur le manager », nom du client).</dd></div>
       <div data-f><dt>À jour</dt><dd>Toutes les copies présentes sont à jour : rien à faire.</dd></div>
@@ -292,7 +292,7 @@
     <h2>Autres sauvegardes : dossiers et Switch</h2>
     <ul data-f>
       <li><b>Dossier déclaré</b> : un dossier quelconque (sauvegardes d'un autre émulateur, d'un jeu Linux…) synchronisé comme un jeu. Le déclarer sur un client : menu du client → <b>Dossiers synchronisés…</b>, ou <code>wsquashfs-launcher --sync dir add &lt;nom&gt; &lt;chemin&gt;</code> sur le client (chemin à partir du dossier personnel, ex. <code>.local/share/hookshot/save</code>). Il se propage ensuite comme une sauvegarde, au même chemin chez les autres clients qui le déclarent.</li>
-      <li><b>Jeux Switch (Eden)</b> : rien à déclarer. Les sauvegardes d'Eden sont synchronisées jeu par jeu (section Switch) ; chaque client les reçoit dans son propre profil Eden. Eden doit être fermé pendant la synchro. Sur un client neuf, lancer Eden une fois avant de recevoir.</li>
+      <li><b>Jeux Switch (Eden)</b> : rien à déclarer. Les sauvegardes d'Eden sont synchronisées jeu par jeu (plateformes Switch et Switch 2) ; chaque client les reçoit dans son propre profil Eden. Eden doit être fermé pendant la synchro. Sur un client neuf, lancer Eden une fois avant de recevoir.</li>
     </ul>
 
     <h2>Renommer une image</h2>

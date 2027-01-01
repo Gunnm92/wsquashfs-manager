@@ -12,6 +12,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-051 — 2027-01-01
+**What:** Sauvegardes Switch : nom et jaquette lus dans la ludothèque du manager, icône de console Switch / Switch 2.
+**Decisions:** Nom de la ludothèque avant celui des clients (stable, clients éteints compris) ; édition Switch 2 sans fiche (`04…001`) : fiche du jeu d'origine.
+**Outcome:** Xenoblade Chronicles 2 garde le nom erroné de sa fiche gamelist.xml (« Xenoblade Chronicles 3: DLC Wave 2 »), à corriger dans Batocera.
+
+---
+
 ## TASK-050 — 2027-01-01
 **What:** Interface tenue à jour par les événements des clients : fin de partie, état de liaison, « Synchroniser » complet (manager compris).
 **Decisions:** Jamais de polling des clients (SPEC § 1) : les deux relectures toutes les 20 s retirées, compteur `changes` à la place.

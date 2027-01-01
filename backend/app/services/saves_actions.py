@@ -17,7 +17,7 @@ from .clients import find_machine, open_machine
 from .durable import fsync_dir, publish_new, swap_keep_old, write_atomic
 from .errors import ManagerError
 from .jobs import Job
-from .saves import DIR_PREFIX, SWITCH_PREFIX, check_game, clean_dir, dedupe
+from .saves import DIR_PREFIX, check_game, clean_dir, dedupe
 from .saves_keys import client_name, client_view, resolve_game
 from .saves_keys import label as key_label
 from .saves_status import status
@@ -316,7 +316,7 @@ def run_saves(settings: Settings, task: Task, job: Job) -> str:
     def name(game: str) -> str:
         """Nom affiché d'une clé au journal de la tâche (jamais la clé)."""
         if game not in shown:
-            shown[game] = game if game.startswith((DIR_PREFIX, SWITCH_PREFIX)) or not game else key_label(settings, game)
+            shown[game] = key_label(settings, game) if game else game
         return shown[game]
 
     for item in items:
