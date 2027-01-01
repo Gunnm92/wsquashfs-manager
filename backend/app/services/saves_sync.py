@@ -368,10 +368,11 @@ def size_of(entry: dict | None) -> int:
 
 
 SIZE_TOLERANCE = 0.10    # tailles à moins de 10 % de la plus lourde : comptées comme égales
+LIGHT_FLOOR = 0.50       # base connue : sous cette part du poids de l'autre, le seul côté changé ne gagne plus
 
 
 def ahead(a_size: int, a_newest: int, b_size: int, b_newest: int) -> int:
-    """Règle de la taille, commune à `best` et à `decide` (base inconnue) : > 0 si la copie a est la
+    """Règle de la taille, commune à `best` et à `decide` (base inconnue seulement) : > 0 si la copie a est la
     plus avancée, < 0 si c'est b, 0 si on ne peut pas trancher. Une copie avec partie l'emporte sur une
     copie sans partie (taille 0) ; sinon la plus lourde, quand l'autre fait moins de 90 % de son poids ;
     à 10 % près, la plus récente ; même date : 0."""
@@ -381,6 +382,13 @@ def ahead(a_size: int, a_newest: int, b_size: int, b_newest: int) -> int:
     if min(a_size, b_size) < floor:
         return 1 if a_size > b_size else -1
     return (a_newest > b_newest) - (a_newest < b_newest)
+
+
+def too_light(changed: int, other: int) -> bool:
+    """Base connue : la partie du seul côté changé a perdu plus de la moitié du poids de l'autre (ou n'a
+    plus de partie). Seuil plus bas que SIZE_TOLERANCE : un jeu qui fait tourner ses sauvegardes
+    automatiques maigrit sans rien perdre (Age of Mythology, 25 Mo puis 20 Mo)."""
+    return changed < other * LIGHT_FLOOR
 
 
 def best(states: list[dict]) -> dict | None:
@@ -416,9 +424,8 @@ def decide(base: str, client: str, manager: str, *, client_newest: int, manager_
     - « remonter » : le client est en avance (le manager archive sa version) ;
     - « descendre » : le client est en retard (le manager lui pousse sa version) ;
     - « conflit » : à départager, rien n'est remplacé.
-    Base connue : un seul côté a changé depuis la base, il gagne, sauf si sa partie est nettement plus
-    légère que l'autre (`ahead` : sans partie face à une partie, ou moins de 90 % de son poids) :
-    conflit, la plus lourde n'est jamais remplacée par la plus légère ; les deux ont changé : conflit. Base inconnue : règle de la taille
+    Base connue : un seul côté a changé depuis la base, il gagne, sauf si sa partie pèse moins de la
+    moitié de l'autre (`too_light`) : conflit ; les deux ont changé : conflit. Base inconnue : règle de la taille
     (`ahead`) ; taille inconnue d'un côté : conflit, jamais la date seule. Mêmes cas que decideSync
     du lanceur (contract/cases/sync-decisions.yaml)."""
     if not client:
@@ -434,12 +441,12 @@ def decide(base: str, client: str, manager: str, *, client_newest: int, manager_
     if base:
         if client != base and manager != base:
             return "conflit"
-        winner = "remonter" if client != base else "descendre"
+        client_changed = client != base
         if client_size is not None and manager_size is not None:
-            order = ahead(client_size, 0, manager_size, 0)     # la taille seule, pas la date
-            if (order < 0 and winner == "remonter") or (order > 0 and winner == "descendre"):
-                return "conflit"    # le côté changé est nettement plus léger : il ne remplace pas
-        return winner
+            changed, other = (client_size, manager_size) if client_changed else (manager_size, client_size)
+            if too_light(changed, other):
+                return "conflit"
+        return "remonter" if client_changed else "descendre"
     if client_size is None or manager_size is None:
         return "conflit"
     order = ahead(client_size, client_newest, manager_size, manager_newest)

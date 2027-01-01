@@ -1,5 +1,18 @@
 # Done
 
+## TASK-049: Sauvegardes : base connue, seuil de la règle de la taille à 50 % (faux conflit des sauvegardes automatiques tournantes)
+**Priority:** P1 | **Tags:** saves, lanceur
+**Updated:** 2027-01-01 13:28
+
+Age of Mythology Retold, 31/12/2026 : conflit « manager / SteamBox » alors que seule SteamBox avait joué. Le jeu fait tourner ses sauvegardes automatiques : la partie passe de 25,0 Mo à 20,3 Mo (81 %), sous les 90 % de TASK-042.
+
+Demande de l'utilisateur (01/01/2027) : quand la base est connue et qu'un seul côté a changé, le conflit ne se déclenche plus que sous 50 % du poids de l'autre. Castlevania (22 %) reste bloqué. Base inconnue : inchangé (10 %). Manager et lanceur, avec les tests ; ne rien pousser sans accord.
+
+### Plan
+
+Fait : base connue avec un seul côté changé, ce côté ne perd plus que sous 50 % du poids de l'autre (`too_light` du manager, `tooLight` du lanceur). Base inconnue et `best` : inchangés (10 %). Contrat : 4 cas ajoutés (Age of Mythology des deux points de vue, 50 % pile, juste dessous), copies identiques ; SPEC.md et docs/agent.md à jour. Tests : manager 1 341, frontend 78, ruff et mypy ; lanceur go test et lint. Scénarios FUSE : par la CI. Non commité ; lanceur et image du manager à publier sur accord.
+
+---
 ## TASK-048: Thèmes de l'interface, choisis dans les Réglages
 **Priority:** P2
 **Updated:** 2026-12-28 22:11

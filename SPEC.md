@@ -254,8 +254,8 @@ explicite, la machine source étant choisie.
   `contract/cases/save-noise.yaml`). Gardée sous `game` dans chaque `.json`.
 - **Décision** (`decide`, mêmes cas que `decideSync` du lanceur :
   `contract/cases/sync-decisions.yaml`) : base connue, le seul côté qui a changé
-  gagne, sauf une copie sans partie face à une copie qui en a (conflit) ; les deux
-  ont changé : conflit. Base inconnue : sans dernier état commun, la copie qui contient une partie gagne sur une copie sans partie, sinon la plus lourde (à moins de 10 % d'écart, la plus récente) ; taille inconnue : conflit à départager, jamais la date seule. La taille, la date et le contenu sont ceux de la partie, sans journaux ni caches (contract/cases/save-noise.yaml). Une copie sans partie
+  gagne, sauf si sa partie pèse moins de la moitié de l'autre, ou s'il n'en a plus
+  (`too_light` : conflit) ; les deux ont changé : conflit. Base inconnue : sans dernier état commun, la copie qui contient une partie gagne sur une copie sans partie, sinon la plus lourde (à moins de 10 % d'écart, la plus récente) ; taille inconnue : conflit à départager, jamais la date seule. La taille, la date et le contenu sont ceux de la partie, sans journaux ni caches (contract/cases/save-noise.yaml). Une copie sans partie
   face à un manager vide n'est pas gardée. La copie d'un client est mesurée
   après téléchargement (agent < 21) ou par sa liste (`game_size`, agent 21). Nom de
   jeu : sans `/`, sans `..`, sans point initial, 200 caractères au plus.

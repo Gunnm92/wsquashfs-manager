@@ -5,6 +5,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 **Entry template** (insert after this header, before existing entries):
 
 ```markdown
+## TASK-049 — 2027-01-01
+**What:** Sauvegardes : base connue, un seul côté changé, conflit seulement sous 50 % du poids de l'autre (au lieu de 90 %), manager et lanceur.
+**Decisions:** Les sauvegardes automatiques tournantes (Age of Mythology, 81 %) passent ; Castlevania (22 %) reste bloqué ; base inconnue inchangée (10 %).
+**Outcome:** Non commité ; lanceur et image du manager à publier ensemble.
+
+---
+
 ## TASK-048 — 2026-12-28
 **What:** Galerie de thèmes dans Réglages › Apparence : Nuit, Noir OLED, Clair, Nord, Rétro, Prune.
 **Decisions:** Choix retenu par navigateur, appliqué au clic sans « Enregistrer » ; un thème = un bloc de couleurs de base, le reste en est déduit. Pas de thème vert (Forêt remplacé par Prune).
